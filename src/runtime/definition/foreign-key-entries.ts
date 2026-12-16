@@ -38,9 +38,8 @@ type OwnTarget<C extends Columns, V, Key extends boolean> = {
 type PairedReferences<C extends Columns, Listed> = Listed extends readonly [infer Only]
   ? readonly [OwnTarget<C, ValueAt<C, Only>, true>] | (() => readonly [Target<ValueAt<C, Only>>])
   : Listed extends readonly unknown[]
-    ?
-        | { readonly [I in keyof Listed]: OwnTarget<C, ValueAt<C, Listed[I]>, boolean> }
-        | (() => { readonly [I in keyof Listed]: KeyPart<ValueAt<C, Listed[I]>> })
+    ? | { readonly [I in keyof Listed]: OwnTarget<C, ValueAt<C, Listed[I]>, boolean> }
+      | (() => { readonly [I in keyof Listed]: KeyPart<ValueAt<C, Listed[I]>> })
     : never;
 
 /** Checks each entry's `references` against its `columns`, once inference has them. */

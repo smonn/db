@@ -14,7 +14,7 @@ import { errorBody, failureDocument, UsageError } from "./failure.ts";
 const displayed = (path: string): string => path.replace("/work/", "");
 
 describe("errorBody", () => {
-  it.each([
+  it.each<[unknown, object]>([
     [new UsageError("name a command"), { code: "usage", message: "name a command" }],
     [
       new DevDatabaseLockedError("can't commit: locked"),

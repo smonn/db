@@ -35,8 +35,8 @@ const misuses = () => {
   void unfinished.set({ email: sql.expr<number>`1` });
   // @ts-expect-error a callback returns an Expr
   void unfinished.set({ n: () => 1 });
-  // @ts-expect-error set is not where
-  void unfinished.where;
+  // set is not where
+  expectTypeOf(unfinished).not.toHaveProperty("where");
 };
 
 type RunArgument = Parameters<Client["run"]>[0];

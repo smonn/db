@@ -86,10 +86,10 @@ const misuses = () => {
     .onConflict((u) => [u.id]);
   // @ts-expect-error a column whose identity may be always
   void either.doUpdate(() => ({ id: 1 }));
-  // @ts-expect-error doNothing ends the clause
-  void conflict.doNothing().where;
-  // @ts-expect-error one conflict clause
-  void conflict.doUpdate(() => ({ note: "n" })).onConflict;
+  // doNothing ends the clause
+  expectTypeOf(conflict.doNothing()).not.toHaveProperty("where");
+  // one conflict clause
+  expectTypeOf(conflict.doUpdate(() => ({ note: "n" }))).not.toHaveProperty("onConflict");
   // @ts-expect-error a number is no text
   void conflict.doUpdate(() => ({ note: "n" })).where((existing) => existing.note.eq(1));
 };
@@ -99,6 +99,10 @@ type AllArgument = Parameters<Client["all"]>[0];
 type OneArgument = Parameters<Client["one"]>[0];
 
 describe("onConflict types", () => {
+  it("refuses a wrong key, a wrong type, and a second conflict clause", () => {
+    expectTypeOf(misuses).toBeFunction();
+  });
+
   it("takes a key's columns in any order, and a partial unique index's", () => {
     expectTypeOf(
       insert(items)
@@ -156,5 +160,3 @@ describe("onConflict types", () => {
     ).toExtend<RunArgument>();
   });
 });
-
-void misuses;
