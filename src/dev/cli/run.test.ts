@@ -25,19 +25,14 @@ const db = useTestDatabase();
 const dev = useTestDatabase();
 
 let folder: string;
-let stdout: string;
 let stderr: string;
 
 beforeEach(async () => {
   previousHash = undefined;
   folder = await mkdtemp(join(tmpdir(), "smonn-db-run-"));
   await mkdir(join(folder, "migrations"));
-  stdout = "";
   stderr = "";
-  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    stdout += String(chunk);
-    return true;
-  });
+  vi.spyOn(process.stdout, "write").mockReturnValue(true);
   vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
     stderr += String(chunk);
     return true;
