@@ -2,7 +2,7 @@
 
 A Postgres-first TypeScript toolkit: define your database in TypeScript, migrate it with plain SQL, and query it with code that maps one-to-one onto the SQL it runs.
 
-> **Status:** design phase. The package is published on npm.
+> **Status:** early releases (v0.x), published on npm. The API may change before 1.0.
 
 ## Getting started
 
