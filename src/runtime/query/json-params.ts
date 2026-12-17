@@ -11,6 +11,14 @@ export function isPlainJsonb(definition: Table["columns"][string]): boolean {
   );
 }
 
+export function isPlainJsonbArray(definition: Table["columns"][string]): boolean {
+  return (
+    definition.state.array &&
+    definition.state.domainType === undefined &&
+    elementSqlType(definition) === "jsonb"
+  );
+}
+
 // postgres.js types a bare JS boolean or bigint param as bool or int8, which no jsonb column takes,
 // so a value goes out as JSON text and Postgres casts it.
 export function jsonText(table: Table, column: string, value: unknown): string {

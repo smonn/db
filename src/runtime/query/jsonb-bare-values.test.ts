@@ -14,6 +14,7 @@ const db = defineDatabase({
     flags: defineTable((c) => ({
       id: c.integer().primaryKey(),
       j: c.jsonb(),
+      js: c.jsonb().array(),
     })),
   },
 });
@@ -21,7 +22,7 @@ const flags = db.public.flags;
 
 beforeEach(async () => {
   await testDatabase.driver.execute(
-    "drop table if exists public.flags; create table public.flags (id integer primary key, j jsonb)",
+    "drop table if exists public.flags; create table public.flags (id integer primary key, j jsonb, js jsonb[])",
   );
 });
 
@@ -29,7 +30,7 @@ describe.each([true, false])("a bare %s in a jsonb column", (value) => {
   it("round-trips through insert", async () => {
     await client.run(insert(flags).values({ id: 1, j: value }));
 
-    expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: value }]);
+    expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: value, js: null }]);
   });
 
   it("is written by update", async () => {
@@ -58,6 +59,28 @@ describe.each([true, false])("a bare %s in a jsonb column", (value) => {
     await client.run(insert(flags).values({ id: 2, j: !value }));
 
     const rows = await client.all(from(flags).where((r) => r.j.eq(value)));
+
+    expect(rows.map((row) => row.id)).toStrictEqual([1]);
+  });
+});
+
+describe.each([true, false])("a bare %s in a jsonb list", (value) => {
+  it("is matched by in and left out by notIn", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+    await client.run(insert(flags).values({ id: 2, j: !value }));
+
+    const matched = await client.all(from(flags).where((r) => r.j.in([value])));
+    const left = await client.all(from(flags).where((r) => r.j.notIn([value])));
+
+    expect(matched.map((row) => row.id)).toStrictEqual([1]);
+    expect(left.map((row) => row.id)).toStrictEqual([2]);
+  });
+
+  it("is found by includes in a jsonb array column", async () => {
+    await client.run(insert(flags).values({ id: 1, js: [value] }));
+    await client.run(insert(flags).values({ id: 2, js: [!value] }));
+
+    const rows = await client.all(from(flags).where((r) => r.js.includes(value)));
 
     expect(rows.map((row) => row.id)).toStrictEqual([1]);
   });
