@@ -7,21 +7,34 @@ export type RenderedSql = {
 
 type Part = { readonly text: string } | { readonly value: unknown };
 
+const statements = new WeakSet<object>();
+
+/** Marks `piece` as a whole statement, so a Fragment built around it says so: it flattens into the new one. */
+export function markStatement<T extends Fragment>(piece: T): T {
+  statements.add(piece);
+  return piece;
+}
+
 /** SQL text with its values held apart, so no value is ever spliced into the text. */
 export class Fragment {
   readonly #parts: readonly Part[];
+  readonly #holdsStatement: boolean;
 
   constructor(strings: readonly string[], values: readonly unknown[]) {
     const parts: Part[] = [];
+    let holdsStatement = false;
     for (const [index, text] of strings.entries()) {
       parts.push({ text });
       if (index < values.length) {
         const value = values[index];
-        if (value instanceof Fragment) parts.push(...value.#parts);
-        else parts.push({ value });
+        if (value instanceof Fragment) {
+          parts.push(...value.#parts);
+          holdsStatement ||= statements.has(value) || value.#holdsStatement;
+        } else parts.push({ value });
       }
     }
     this.#parts = parts;
+    this.#holdsStatement = holdsStatement;
   }
 
   /**
@@ -31,6 +44,16 @@ export class Fragment {
   static inline(piece: unknown, inline: (value: unknown) => string): string | undefined {
     if (!(piece instanceof Fragment)) return undefined;
     return piece.#parts.map((part) => ("text" in part ? part.text : inline(part.value))).join("");
+  }
+
+  /** Whether a statement was built into it, which `fragment` flattened into its own text. */
+  holdsStatement(): boolean {
+    return this.#holdsStatement;
+  }
+
+  /** The values it binds, a nested fragment's included, in order. */
+  values(): unknown[] {
+    return this.#parts.flatMap((part) => ("value" in part ? [part.value] : []));
   }
 
   /** Numbers the values `$1`, `$2`, and so on, as the Driver's `query` binds them. */
