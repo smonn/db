@@ -59,3 +59,11 @@ test("the PR title check lives only in the metadata workflow", () => {
   expect(ci).not.toContain("check:pr");
   expect(metadata).toContain("run: pnpm check:pr");
 });
+
+test("a new push cancels a pull request's older run, but a merge to main never cancels another's", () => {
+  expect(ci).toContain(`
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+`);
+});
