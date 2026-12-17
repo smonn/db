@@ -233,7 +233,7 @@ describe("column operands", () => {
       public: {
         notes: defineTable((c) => ({
           mood: c.enum(mood),
-          plain: c.domain(defineDomain((d) => d.enum(mood))),
+          plain: c.domain(defineDomain((d) => d.enum(defineEnum(["sad", "ok"])))),
         })),
       },
     });

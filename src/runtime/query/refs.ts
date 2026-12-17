@@ -1,6 +1,6 @@
 import type { ScalarClass, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { comparedParam, encodeElement, encodeList } from "./codecs.ts";
+import { comparedColumn, comparedParam, encodeElement, encodeList } from "./codecs.ts";
 import { assertComparable, type ComparedColumn } from "./comparable.ts";
 import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
 
@@ -145,9 +145,16 @@ function entryOf(value: unknown): RefEntry | undefined {
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
 }
 
+function comparedSource(source: ColumnSource): Fragment {
+  const definition = source.table.columns[source.key];
+  const sql = columnSql(source);
+  return definition === undefined ? sql : comparedColumn(source.table, source.key, definition, sql);
+}
+
 function refOf(source: ColumnSource, definition: Column): AnyRef {
   const { table, key: name, alias } = source;
   const column = () => columnSql(source);
+  const comparable = () => comparedColumn(table, name, definition, column());
   const compared = {
     alias,
     column: table.columnNames[name] ?? name,
@@ -157,11 +164,12 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     const other = entryOf(operand);
     if (other === undefined) {
       return predicate(
-        () => fragment`${column()} ${operator} ${comparedParam(table, name, definition, operand)}`,
+        () =>
+          fragment`${comparable()} ${operator} ${comparedParam(table, name, definition, operand)}`,
       );
     }
     assertComparable(compared, other.compared);
-    return predicate(() => fragment`${column()} ${operator} ${columnSql(other.source)}`);
+    return predicate(() => fragment`${comparable()} ${operator} ${comparedSource(other.source)}`);
   };
   const ref: AnyRef = {
     name,
@@ -172,9 +180,13 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     lt: (value) => compare(fragment`<`, value),
     lte: (value) => compare(fragment`<=`, value),
     in: (values) =>
-      predicate(() => fragment`${column()} = any(${encodeList(table, name, definition, values)})`),
+      predicate(
+        () => fragment`${comparable()} = any(${encodeList(table, name, definition, values)})`,
+      ),
     notIn: (values) =>
-      predicate(() => fragment`${column()} <> all(${encodeList(table, name, definition, values)})`),
+      predicate(
+        () => fragment`${comparable()} <> all(${encodeList(table, name, definition, values)})`,
+      ),
     includes: (value) =>
       predicate(() => fragment`${encodeElement(table, name, value)} = any(${column()})`),
     like: (pattern) => predicate(() => fragment`${column()} like ${pattern}`),
