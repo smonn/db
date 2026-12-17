@@ -231,7 +231,7 @@ importers:
         specifier: ^7.0.2004
         version: 7.0.2009
       postgres:
-        specifier: ^4.0.0
+        specifier: ^4.3.0
         version: 4.3.0
       rev-dep:
         specifier: ^3.3.0
