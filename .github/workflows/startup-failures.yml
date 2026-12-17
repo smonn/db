@@ -1,0 +1,26 @@
+name: Startup failures
+
+# Fails when a workflow had a startup_failure run in the past 8 days. Such a run starts no job, so nothing else reports it (#872).
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  startup:
+    name: Startup
+    runs-on: ubuntu-24.04
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm check:startup

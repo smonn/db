@@ -15,9 +15,14 @@ const testFiles = globSync("{src,scripts}/**/*.test.ts", { cwd: import.meta.dirn
 );
 const databaseTests = testFiles.filter((file) => usesDatabase.test(read(file)));
 
+// Node 24's V8 can free a WebAssembly wrapper twice when Workers load .ts files, which kills the
+// test process with a SIGSEGV (nodejs/node#66366). Drop the flag once Node 24 has V8's 9b8ca54d5a.
+const execArgv = process.versions.node.startsWith("24.") ? ["--no-wasm-code-gc"] : [];
+
 const config: ViteUserConfig = defineConfig({
   test: {
     env: testEnv(),
+    execArgv,
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts", "scripts/**/*.ts"],

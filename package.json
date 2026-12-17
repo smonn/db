@@ -42,6 +42,7 @@
     "check:oidc": "node scripts/check-oidc-jobs.ts",
     "check:parent": "node scripts/check-issue-parent.ts",
     "check:readme": "node scripts/check-readme-examples.ts",
+    "check:startup": "node scripts/check-startup-failures.ts",
     "check:static": "node scripts/check.ts --static",
     "check:upstream": "node scripts/check-closed-upstream.ts",
     "check:pr": "node scripts/check-pr.ts",
