@@ -150,7 +150,7 @@ sequenceDiagram
   CLI->>Git: resolve --onto, or the remote's default branch
   CLI->>Git: list the folder's changed, untracked, and gitignored paths
   CLI->>Gen: rebase, with those paths and a MigrationSource that dev/cli builds over git
-  Gen->>Gen: refuse any top-level .sql or .sql.tmp path but current.sql
+  Gen->>Gen: refuse an ignored folder, then any top-level .sql or .sql.tmp path but current.sql
   Gen->>Src: list the base ref's Committed migrations
   Src->>Git: ls-tree and cat-file at the base ref
   Gen->>FS: read the Committed migrations
@@ -161,6 +161,7 @@ sequenceDiagram
 `rebase` moves the Committed migrations that the base ref lacks onto its tip, rewriting their sequence and headers, offline and with no database. `--onto <ref>` names the ref, by default `refs/remotes/origin/HEAD`. `dev/cli` reads the ref's files with `git ls-tree` and `git cat-file`, and needs git 2.30 or newer for `rev-parse --end-of-options`. It writes nothing and refuses when:
 
 - the folder is missing;
+- git ignores the folder itself or a parent folder;
 - git shows a changed, untracked, or gitignored top-level `.sql` or `.sql.tmp` file in it other than `current.sql`;
 - the base ref's chain is broken;
 - the folder lacks a base file, or holds a same-named file with different content;

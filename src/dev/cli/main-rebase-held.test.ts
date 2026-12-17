@@ -126,6 +126,31 @@ describe("main rebase, with files git doesn't hold", () => {
     expect(await readFile(join(folder, X.filename), "utf8")).toBe(X.content);
   });
 
+  it.each([
+    ["the folder", "migrations/\n", "migrations"],
+    ["a parent folder", "build/\n", "build/migrations"],
+  ])("refuses before any stash when git ignores %s", async (_name, ignore, path) => {
+    git("init", "-q", "-b", "main");
+    await writeFile(join(cli.dir, ".gitignore"), ignore);
+    git("add", ".gitignore");
+    git("commit", "-q", "-m", "ignore");
+    const folder = join(cli.dir, path);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, A.filename), A.content);
+    const config = join(cli.dir, "ignored.config.ts");
+    await writeFile(
+      config,
+      (await readFile(project.config, "utf8")).replace("./migrations", `./${path}`),
+    );
+
+    expect(await main(["rebase", "--onto", "main", "--config", config])).toBe(1);
+    expect(cli.stderr).toBe(
+      `${folder} is ignored by git, itself or a parent folder, so git can't hold its migrations or set them aside; stop ignoring it, then rerun rebase\n`,
+    );
+    expect(git("stash", "list")).toBe("");
+    expect(await readdir(folder)).toStrictEqual([A.filename]);
+  });
+
   it("finishes on a rerun after the step it names when a migration is staged as deleted", async () => {
     await forkedRepo();
     const folder = join(cli.dir, "migrations");

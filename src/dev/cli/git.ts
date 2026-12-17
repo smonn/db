@@ -60,7 +60,11 @@ export function gitMigrationSource(directory: string, ref: string): MigrationSou
   };
 }
 
-/** The paths under `directory`, relative to it, that differ from the last commit, are untracked, or are gitignored. */
+/**
+ * The paths under `directory`, relative to it, that differ from the last commit, are untracked, or
+ * are gitignored. When git ignores the directory or a parent, git lists that one folder and the
+ * path comes out empty.
+ */
 export async function unheldPaths(directory: string): Promise<string[]> {
   const prefix = (await git(directory, ["rev-parse", "--show-prefix"])).trim();
   const args: GitArgs = [
