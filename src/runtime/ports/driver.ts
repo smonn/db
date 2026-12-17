@@ -16,7 +16,9 @@ export type Queryable = {
 export type Session = Queryable & {
   /**
    * Rolls back when `fn` rejects. If the rollback fails too, rejects with an AggregateError of
-   * both. Transactions don't nest.
+   * both. Rejects too when `fn` catches a failed statement and resolves, since Postgres rolls the
+   * transaction back at commit; a `fn` that rolls back to a savepoint after the error still
+   * commits. Transactions don't nest.
    */
   transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
 };

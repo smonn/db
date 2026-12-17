@@ -28,6 +28,8 @@ function connectionError(error: unknown): boolean {
 
 type ReservedConnection = {
   readonly statements: Queryable;
+  /** Sends `commit` and returns the command tag Postgres answered with. */
+  readonly commit: () => Promise<string>;
   /** Whether a statement on this connection failed because its connection is gone. */
   readonly ended: () => boolean;
 };
@@ -57,6 +59,7 @@ function reservedConnection(reserved: ReservedSql): ReservedConnection {
       query: (text, params) => send(() => connection.query(text, params)),
       execute: (script) => send(() => connection.execute(script)),
     },
+    commit: async () => (await send(() => reserved.unsafe("commit").simple())).command,
     ended: () => lost !== undefined,
   };
 }
@@ -90,10 +93,11 @@ function reservedSession(connection: ReservedConnection): Session {
     ...session,
     async transaction(fn) {
       await session.execute("begin");
+      let result;
+      let tag;
       try {
-        const result = await fn(session);
-        await session.execute("commit");
-        return result;
+        result = await fn(session);
+        tag = await connection.commit();
       } catch (error) {
         if (connection.ended()) {
           throw error;
@@ -109,6 +113,14 @@ function reservedSession(connection: ReservedConnection): Session {
         }
         throw error;
       }
+      // A failed statement aborts the transaction, and Postgres then answers `commit` with the tag
+      // ROLLBACK and no error (#871). No transaction is open by then, so nothing more is sent.
+      if (tag === "ROLLBACK") {
+        throw new Error(
+          "transaction rolled back at commit: a failed statement inside it aborted the transaction",
+        );
+      }
+      return result;
     },
   };
 }
