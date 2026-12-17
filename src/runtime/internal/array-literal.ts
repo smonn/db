@@ -26,6 +26,17 @@ function quoted(cursor: Cursor): string {
   throw malformed(text);
 }
 
+// The characters Postgres's `array_in` skips (`scanner_isspace`), not everything `\s` or `trim` match.
+const arraySpace = new Set([" ", "\t", "\n", "\r", "\v", "\f"]);
+
+function trimArraySpace(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && arraySpace.has(text.charAt(start))) start += 1;
+  while (end > start && arraySpace.has(text.charAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+}
+
 function unquoted(cursor: Cursor, delimiter: string): { raw: string; value: string } {
   const { text } = cursor;
   let value = "";
@@ -39,11 +50,14 @@ function unquoted(cursor: Cursor, delimiter: string): { raw: string; value: stri
     value += text.charAt(cursor.at);
     cursor.at += 1;
   }
-  return { raw: text.slice(start, cursor.at).trim(), value: value.trim() };
+  return {
+    raw: trimArraySpace(text.slice(start, cursor.at)),
+    value: trimArraySpace(value),
+  };
 }
 
 function skipSpace(cursor: Cursor): void {
-  while (/\s/u.test(cursor.text.charAt(cursor.at))) cursor.at += 1;
+  while (arraySpace.has(cursor.text.charAt(cursor.at))) cursor.at += 1;
 }
 
 function element<T>(

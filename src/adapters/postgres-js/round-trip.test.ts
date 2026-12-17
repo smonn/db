@@ -45,6 +45,8 @@ const hostile = fc.string({
     "'",
     "\n",
     "\t",
+    "\u2000",
+    "\u00A0",
     ";",
     "(",
     ")",
@@ -57,11 +59,6 @@ const text = fc
     fc.constantFrom("", "NULL", "null", " ", "{}", '"', "\\", "é", "日本語", "😀", "a\nb"),
   )
   .filter((value) => !value.includes("\0"));
-
-// Postgres leaves a non-ASCII space such as U+2000 unquoted in array text, and parseArrayLiteral
-// trims leading and trailing non-ASCII whitespace, so an element that starts or ends with one
-// reads back shortened, and one holding only that space reads back as an empty array.
-const arrayText = text.filter((value) => !/^[^\S\t\n\v\f\r ]|[^\S\t\n\v\f\r ]$/u.test(value));
 
 function day(value: Date): string {
   const iso = value.toISOString();
@@ -117,8 +114,8 @@ const columns: readonly Column[] = [
   { type: "real", value: floatParam(fc.float()), settle: fround },
   { type: "double precision", value: floatParam(fc.double()) },
   { type: "boolean", value: fc.boolean() },
-  { type: "text", value: text, element: arrayText },
-  { type: "varchar", value: text, element: arrayText },
+  { type: "text", value: text },
+  { type: "varchar", value: text },
   { type: "uuid", value: fc.uuid() },
   ...["jsonb", "json"].map((type) => ({ type, value: jsonParam, element: jsonElement })),
   { type: "oid", value: fc.nat(4294967295) },
