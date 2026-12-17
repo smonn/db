@@ -20,6 +20,7 @@ describe("defineDatabase", () => {
       explicitName: undefined,
       renamedFrom: undefined,
       foreignKeys: [],
+      domainNames: new Map(),
     };
     expect(db.public.users).toStrictEqual({
       schema: "public",

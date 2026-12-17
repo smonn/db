@@ -84,6 +84,24 @@ describe("defineDatabase casing", () => {
     expect(view).toHaveProperty(["public", "People", "name"], "People");
   });
 
+  it("gives each table the SQL names of the Database's domains, in any schema", () => {
+    const postCount = defineDomain((c) => c.integer());
+    const tally = defineDomain((c) => c.integer(), { name: "TallyType" });
+    const mood = defineEnum(["a"]);
+    const people = defineTable((c) => ({ id: c.text() }));
+    const db = defineDatabase(
+      { typeLib: { postCount, tally, mood }, public: { people } },
+      { casing: "snake_case" },
+    );
+    const named = new Map([
+      [postCount, { schema: "type_lib", name: "post_count" }],
+      [tally, { schema: "type_lib", name: "TallyType" }],
+    ]);
+
+    expect(db.public.people.domainNames).toStrictEqual(named);
+    expect(sqlDefinition(db)).toHaveProperty(["public", "people", "domainNames"], named);
+  });
+
   it("takes an override without casing too", () => {
     const db = defineDatabase({
       public: { people: defineTable((c) => ({ id: c.text().name("person_id") })) },
@@ -117,6 +135,7 @@ describe("defineDatabase casing", () => {
       name: "members",
       columns: { member_id: members.columns.memberId, team_ref: members.columns.teamRef },
       columnNames: { member_id: "member_id", team_ref: "team_ref" },
+      domainNames: new Map(),
       primaryKey: ["member_id", "team_ref"],
       foreignKeys: [
         {
