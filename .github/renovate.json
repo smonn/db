@@ -5,6 +5,7 @@
   "semanticCommits": "enabled",
   "minimumReleaseAge": "3 days",
   "rebaseWhen": "conflicted",
+  "lockFileMaintenance": { "enabled": true },
   "customManagers": [
     {
       "description": "A bump of the actionlint version also needs the new release sums in the same file.",
