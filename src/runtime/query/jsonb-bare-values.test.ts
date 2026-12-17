@@ -1,0 +1,127 @@
+import * as fc from "fast-check";
+import { beforeEach, describe, expect, it } from "vitest";
+import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { defineDatabase, defineTable } from "../definition/index.ts";
+import { createClient } from "./client.ts";
+import { from } from "./from.ts";
+import { insert } from "./insert.ts";
+import { update } from "./update.ts";
+
+const testDatabase = useTestDatabase();
+const client = createClient(testDatabase.driver);
+
+const db = defineDatabase({
+  public: {
+    flags: defineTable((c) => ({
+      id: c.integer().primaryKey(),
+      j: c.jsonb(),
+      js: c.jsonb().array(),
+    })),
+  },
+});
+const flags = db.public.flags;
+
+beforeEach(async () => {
+  await testDatabase.driver.execute(
+    "drop table if exists public.flags; create table public.flags (id integer primary key, j jsonb, js jsonb[])",
+  );
+});
+
+describe.each([true, false])("a bare %s in a jsonb column", (value) => {
+  it("round-trips through insert", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+
+    expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: value, js: null }]);
+  });
+
+  it("is written by update", async () => {
+    await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
+
+    await client.run(update(flags).set({ j: value }).allRows());
+
+    expect(await client.all(from(flags))).toMatchObject([{ j: value }]);
+  });
+
+  it("is written by an upsert's doUpdate", async () => {
+    await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
+
+    await client.run(
+      insert(flags)
+        .values({ id: 1, j: value })
+        .onConflict((r) => [r.id])
+        .doUpdate(() => ({ j: value })),
+    );
+
+    expect(await client.all(from(flags))).toMatchObject([{ j: value }]);
+  });
+
+  it("is matched by eq", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+    await client.run(insert(flags).values({ id: 2, j: !value }));
+
+    const rows = await client.all(from(flags).where((r) => r.j.eq(value)));
+
+    expect(rows.map((row) => row.id)).toStrictEqual([1]);
+  });
+});
+
+describe.each([true, false])("a bare %s in a jsonb list", (value) => {
+  it("is matched by in and left out by notIn", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+    await client.run(insert(flags).values({ id: 2, j: !value }));
+
+    const matched = await client.all(from(flags).where((r) => r.j.in([value])));
+    const left = await client.all(from(flags).where((r) => r.j.notIn([value])));
+
+    expect(matched.map((row) => row.id)).toStrictEqual([1]);
+    expect(left.map((row) => row.id)).toStrictEqual([2]);
+  });
+
+  it("is found by includes in a jsonb array column", async () => {
+    await client.run(insert(flags).values({ id: 1, js: [value] }));
+    await client.run(insert(flags).values({ id: 2, js: [!value] }));
+
+    const rows = await client.all(from(flags).where((r) => r.js.includes(value)));
+
+    expect(rows.map((row) => row.id)).toStrictEqual([1]);
+  });
+});
+
+describe("a value with no JSON form in a jsonb column", () => {
+  it.each([
+    ["function", () => 1],
+    ["symbol", Symbol("s")],
+  ])("fails on a %s", async (_, value) => {
+    await expect(client.run(insert(flags).values({ id: 1, j: value }))).rejects.toThrow(
+      /column "j" of "public"\."flags" as JSON/u,
+    );
+  });
+});
+
+describe("a bare bigint in a jsonb column", () => {
+  it("fails naming the column", async () => {
+    await expect(client.run(insert(flags).values({ id: 1, j: 5n }))).rejects.toThrow(
+      /column "j" of "public"\."flags" as JSON/u,
+    );
+  });
+});
+
+// Postgres rejects a NUL in jsonb text.
+const json = fc
+  .jsonValue()
+  .filter((value) => !JSON.stringify(value).includes("\\u0000"))
+  .map((value): unknown => JSON.parse(JSON.stringify(value)));
+
+describe("any JSON value in a jsonb column", () => {
+  it("reads back through the builder as written, booleans included", async () => {
+    await fc.assert(
+      fc.asyncProperty(json, async (written) => {
+        await client.run(insert(flags).values({ id: 1, j: written }));
+        const rows = await client.all(from(flags));
+        await testDatabase.driver.execute("delete from public.flags");
+        expect(rows[0]?.j).toStrictEqual(written);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

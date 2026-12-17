@@ -1,6 +1,6 @@
 import type { ScalarClass, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { comparedColumn, comparedParam, encodeElement, encodeList } from "./codecs.ts";
+import { comparedColumn, comparedParam, elementParam, encodeList } from "./codecs.ts";
 import { assertComparable, type ComparedColumn } from "./comparable.ts";
 import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
 
@@ -188,7 +188,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
         () => fragment`${comparable()} <> all(${encodeList(table, name, definition, values)})`,
       ),
     includes: (value) =>
-      predicate(() => fragment`${encodeElement(table, name, value)} = any(${column()})`),
+      predicate(() => fragment`${elementParam(table, name, definition, value)} = any(${column()})`),
     like: (pattern) => predicate(() => fragment`${column()} like ${pattern}`),
     ilike: (pattern) => predicate(() => fragment`${column()} ilike ${pattern}`),
     ...sortable(() => qualifiedColumn(source)),
