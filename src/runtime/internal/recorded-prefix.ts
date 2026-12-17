@@ -1,6 +1,7 @@
 /**
  * How many leading recorded rows match the chain hash by hash, in sequence order. The migrator's
- * check, generate's catch-up path, and commit's check each stop where this stops.
+ * check and generate's catch-up path call it, and commit's check reaches it through
+ * `compareRecorded`; each stops where this stops.
  */
 export function matchingPrefix(
   recorded: readonly { readonly hash: string }[],
