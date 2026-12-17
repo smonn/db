@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  untilMigrationLockAttempted,
   useTestDatabase,
   whileMigrationLockHeld,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
@@ -16,18 +15,18 @@ describe("reset and a lock wait that stops", () => {
     );
     const controller = new AbortController();
 
-    await whileMigrationLockHeld(db.driver, async () => {
-      const resetting = reset({
+    const resetting = (): ReturnType<typeof reset> =>
+      reset({
         driver: db.driver,
         fileSystem: memoryFileSystem(),
         migrations: "db/migrations",
         erase: true,
         signal: controller.signal,
       });
-      await untilMigrationLockAttempted(db.driver);
-      controller.abort();
-      await expect(resetting).rejects.toThrow("stopped waiting for the migrator's lock");
-    });
+
+    await expect(whileMigrationLockHeld(db.driver, resetting, controller)).rejects.toThrow(
+      "stopped waiting for the migrator's lock",
+    );
 
     const { rows } = await db.driver.query("select to_regclass('public.leftover') as found");
     expect(rows[0]?.["found"]).toBe("leftover");

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Queryable } from "../ports/index.ts";
 import {
-  untilMigrationLockAttempted,
   useTestDatabase,
   whileMigrationLockHeld,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
@@ -162,14 +161,14 @@ describe("acquireMigrationLock", () => {
 
   it("stops waiting on a lock another session holds", async () => {
     const controller = new AbortController();
-    await whileMigrationLockHeld(db.driver, async () => {
-      const waiting = db.driver.session((session) =>
+    const waiting = (): Promise<void> =>
+      db.driver.session((session) =>
         acquireMigrationLock(session, { intervalMs: 10, signal: controller.signal }),
       );
-      await untilMigrationLockAttempted(db.driver);
-      controller.abort();
-      await expect(waiting).rejects.toThrow("stopped waiting for the migrator's lock");
-    });
+
+    await expect(whileMigrationLockHeld(db.driver, waiting, controller)).rejects.toThrow(
+      "stopped waiting for the migrator's lock",
+    );
   });
 
   it("polls while another session holds the lock, without queuing for it, then takes it", async () => {

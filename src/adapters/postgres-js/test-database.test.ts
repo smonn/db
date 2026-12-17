@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import postgres from "postgres";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -74,6 +75,22 @@ describe("whileMigrationLockHeld", () => {
 
     expect(held.queued).toBe(1);
     expect(held.finishedWhileHeld).toBe(false);
+  });
+
+  it("keeps the lock until an aborted contender settles", async () => {
+    const controller = new AbortController();
+    const tryLock = `select pg_try_advisory_lock(${MIGRATION_LOCK_KEY}) as locked`;
+    const contender = (): Promise<unknown> =>
+      db.driver.session(async (session) => {
+        const aborted = once(controller.signal, "abort");
+        await session.query(tryLock);
+        await aborted;
+        return (await session.query(tryLock)).rows[0]?.["locked"];
+      });
+
+    const held = await whileMigrationLockHeld(db.driver, contender, controller);
+
+    expect(held.result).toBe(false);
   });
 
   it("rejects with the contender's error", async () => {
