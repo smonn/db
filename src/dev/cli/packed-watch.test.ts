@@ -5,11 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { MIGRATION_LOCK_KEY } from "../../runtime/internal/index.ts";
 import { run, usePackedPackage } from "./packed-package.test-helper.ts";
 
 const db = useTestDatabase();
-// The advisory lock a runtime `migrate` holds while it applies files.
-const MIGRATION_LOCK_KEY = "76666326447283";
 const packed = usePackedPackage();
 let project: string;
 
