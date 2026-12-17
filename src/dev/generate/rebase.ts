@@ -19,7 +19,7 @@ export type RebaseOptions = {
   readonly base: MigrationSource;
   /** The base ref's name, for messages, such as `origin/main`. */
   readonly onto: string;
-  /** The paths under `migrations`, relative to it, that differ from the last commit, are untracked, or are gitignored. */
+  /** The paths under `migrations`, relative to it, that differ from the last commit, are untracked, or are gitignored. An empty path means git ignores the folder itself, or a parent. */
   readonly unheld: readonly string[];
 };
 
@@ -38,7 +38,7 @@ type Move = {
  * file's sequence and headers (ADR-0008). Files the base ref holds stay byte for byte. Refuses,
  * writing nothing, unless the folder holds every base file, each moving file still matches its
  * Hash, and the moving files chain onto each other from a file the base ref holds. Refuses first
- * when git doesn't hold the folder as committed, so git can always restore what it overwrites.
+ * when git ignores the folder or doesn't hold it as committed, so git can always restore what it overwrites.
  */
 export async function rebase(options: RebaseOptions): Promise<RebaseResult> {
   const { fileSystem, migrations, onto } = options;
@@ -99,12 +99,18 @@ async function applyMoves(
 }
 
 // From the repository root, since git removes a folder the stash empties and `git -C <folder>` can't enter it.
-// A name the stash and rebase both hold makes pop skip that file, restore the rest, and keep the entry. Untracked and gitignored files live in the stash's third parent, so `stash@{0}^3`.
+// A name the stash and rebase both hold, or a tracked file rebase renames, makes pop fail or conflict and keep the entry. Tracked changes live in `stash@{0}`; untracked and gitignored files live in its third parent, `stash@{0}^3`.
 const RESTORE_HINT =
-  "Afterwards run git stash pop from the repository root to restore them; if pop says a file already exists, git restored the rest and kept the stash: move rebase's file aside, run git restore --source='stash@{0}^3' -- <that file>, merge the two by hand, then run git stash drop";
+  "Afterwards run git stash pop from the repository root to restore them; if pop fails or conflicts, git keeps the stash: move rebase's file aside, run git restore --source='stash@{0}' -- <that file> for a tracked file, or git restore --source='stash@{0}^3' -- <that file> for an untracked or gitignored one, merge the two by hand, then run git stash drop";
 
 /** Only the top-level files rebase reads or writes count: Committed migrations and leftover `.sql.tmp` files. */
 function checkHeld(unheld: readonly string[], migrations: string): void {
+  // An empty path is the folder itself: git ignores it, or a parent, and a whole-folder stash can't hold it.
+  if (unheld.includes("")) {
+    throw new Error(
+      `${migrations} is ignored by git, itself or a parent folder, so git can't hold its migrations or set them aside; stop ignoring it, then rerun rebase`,
+    );
+  }
   const topLevel = unheld.filter((path) => !path.includes("/"));
   const paths = [
     ...committedFilenames(topLevel),

@@ -1,6 +1,6 @@
-import { fragment } from "../sql/index.ts";
+import { boundValues, fragment, holdsStatement, markStatement } from "../sql/index.ts";
 import { isExpr, isOrdering, writtenExpr, type Expr } from "./expr.ts";
-import { refSql } from "./refs.ts";
+import { refSql, sourceOf } from "./refs.ts";
 import { brand, statementKind, type Query, type Statement } from "./statement.ts";
 
 type Sql = {
@@ -8,7 +8,8 @@ type Sql = {
    * A whole hand-written statement, for what the builder can't express. Give the row type,
    * `` sql<Row>`select ...` ``, to read rows with `client.all` or `client.one`; without one it
    * is a Statement for `client.run`. Each interpolated value is bound as a param. A statement, an
-   * Expr, or an ordering inside one is refused.
+   * Expr, an ordering, or a column ref is refused, as one inside an array or a `fragment` is. Write
+   * a column or an Expr in `sql.expr`.
    *
    * The postgres.js driver binds a `Date`, or an array of them, without a type, so Postgres takes
    * the type from the other side of the comparison or assignment. That fits a column or an
@@ -21,50 +22,82 @@ type Sql = {
   /**
    * An expression of type `V` for `where`, `select`, `returning`, `orderBy`, `values`, and `set`. A
    * column ref renders as its column, an Expr inlines in parentheses, and any other value binds
-   * as a param, with no codec. It refuses a statement, so it holds no subquery, and an ordering.
+   * as a param, with no codec. It refuses a statement, so it holds no subquery, and an ordering. A
+   * ref or an Expr inside an array or a `fragment` would bind as a param, so that is refused too.
    */
   expr<V = unknown>(strings: TemplateStringsArray, ...values: unknown[]): Expr<V>;
 };
 
-function refuseNonValues(tag: string, values: readonly unknown[]): void {
+type Refusal = { plural: string; noun: string; contained: string; hint: string };
+
+function refusalOf(plural: string, noun: string, hint: string, contained = noun): Refusal {
+  return { plural, noun, contained, hint };
+}
+
+function statementRefusal(noun: string): Refusal {
+  return refusalOf("statements", noun, "", "a statement");
+}
+
+/** What an Expr or a ref is, where `sql.expr` can't render it in place. */
+function renderedRefusal(value: unknown, within: boolean): Refusal | undefined {
+  const hint = within
+    ? ", which sql.expr takes only as a value of its own"
+    : ", which goes in sql.expr";
+  if (isExpr(value)) return refusalOf("expressions", "an Expr", hint);
+  if (sourceOf(value) !== undefined) return refusalOf("column refs", "a column ref", hint);
+  return undefined;
+}
+
+/**
+ * What `value` is that a bound value may not be. `inlines` is whether the tag renders an Expr or
+ * a ref in place, which `sql.expr` does for a whole value but never for one inside another.
+ */
+function refusal(value: unknown, inlines: boolean, within: boolean): Refusal | undefined {
+  const kind = statementKind(value);
+  if (kind !== undefined) return statementRefusal(kind);
+  if (isOrdering(value)) return refusalOf("orderings", "an ordering", ", which goes in orderBy");
+  return inlines && !within ? undefined : renderedRefusal(value, within);
+}
+
+/** What an array or a fragment binds as params, whatever its items are. */
+function itemsOf(value: unknown): readonly unknown[] {
+  if (Array.isArray(value)) return value;
+  return boundValues(value);
+}
+
+function heldRefusal(value: unknown, inlines: boolean): Refusal | undefined {
+  if (holdsStatement(value)) return statementRefusal("a statement");
+  for (const item of itemsOf(value)) {
+    const found = refusal(item, inlines, true) ?? heldRefusal(item, inlines);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function refuseNonValues(tag: string, values: readonly unknown[], inlines: boolean): void {
   for (const [index, value] of values.entries()) {
-    const kind = statementKind(value);
-    if (kind !== undefined) {
-      throw new TypeError(`${tag} takes values, not statements: value ${index + 1} is ${kind}`);
-    }
-    if (containsStatement(value)) {
+    const own = refusal(value, inlines, false);
+    if (own !== undefined) {
       throw new TypeError(
-        `${tag} takes values, not statements: value ${index + 1} contains a statement`,
+        `${tag} takes values, not ${own.plural}: value ${index + 1} is ${own.noun}${own.hint}`,
       );
     }
-    if (isOrdering(value)) {
+    const held = heldRefusal(value, inlines);
+    if (held !== undefined) {
       throw new TypeError(
-        `${tag} takes values, not orderings: value ${index + 1} is an ordering, which goes in orderBy`,
+        `${tag} takes values, not ${held.plural}: value ${index + 1} contains ${held.contained}${held.hint}`,
       );
     }
   }
-}
-
-function containsStatement(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.some((item) => statementKind(item) !== undefined || containsStatement(item))
-  );
 }
 
 function statement<R>(strings: TemplateStringsArray, ...values: unknown[]): Query<R> {
-  refuseNonValues("sql", values);
-  const index = values.findIndex((value) => isExpr(value));
-  if (index !== -1) {
-    throw new TypeError(
-      `sql takes values, not expressions: value ${index + 1} is an Expr, which goes in sql.expr`,
-    );
-  }
-  return brand<Query<R>>(fragment(strings, ...values));
+  refuseNonValues("sql", values, false);
+  return brand<Query<R>>(markStatement(fragment(strings, ...values)));
 }
 
 function expr<V = unknown>(strings: TemplateStringsArray, ...values: unknown[]): Expr<V> {
-  refuseNonValues("sql.expr", values);
+  refuseNonValues("sql.expr", values, true);
   return writtenExpr<V>(() =>
     fragment(
       strings,
