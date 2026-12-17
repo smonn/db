@@ -1,8 +1,9 @@
-import postgres, { type Sql } from "postgres";
+import postgres, { type ReservedSql, type Sql } from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Driver, DriverRow, Queryable } from "../../runtime/ports/index.ts";
 import { postgresJsConnect } from "./connect.ts";
 import { postgresJsDriver } from "./driver.ts";
+import { leasing } from "./leasing.test-helper.ts";
 import { testServerUrl, useTestDatabase } from "./test-database.test-helper.ts";
 import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
@@ -212,14 +213,15 @@ describe("postgresJsDriver when a session's reset fails", () => {
       connection: postgresJsConnection,
     });
     const reserve = sql.reserve.bind(sql);
-    vi.spyOn(sql, "reserve").mockImplementation(async () => {
+    const standIn = async (): Promise<ReservedSql> => {
       const reserved = await reserve();
       const unsafe = reserved.unsafe.bind(reserved);
       vi.spyOn(reserved, "unsafe").mockImplementation((text, ...rest) =>
         unsafe(text.includes("rollback") ? (swaps.shift() ?? text) : text, ...rest),
       );
       return reserved;
-    });
+    };
+    vi.spyOn(sql, "reserve").mockImplementation(() => leasing(standIn()));
     driver = postgresJsDriver(sql);
   });
   afterAll(() => sql.end());

@@ -495,7 +495,11 @@ Results go to stdout and errors to stderr, as plain text with no colors. `genera
 
 ### Changing types under a live pool
 
-The driver prepares each query and caches the statement per connection by its SQL text. After DDL retypes a column, or drops and recreates an enum or domain, a pool that was open before the change reuses the stale statement, and the same query fails, with `invalid input syntax for type integer` or `cache lookup failed for type`. Recreate the pool after `generate` or `migrate` changes such a type. A long-running dev server needs a restart, or a new pool, to see the change, and beside `generate --watch` that can be any save.
+The driver prepares each query and caches the statement per connection by its SQL text, so a pool that was open before DDL changed a type holds stale statements. Call `await sql.close()` after `generate` or `migrate` changes a column's type, renames a column, or recreates an enum or domain: it closes the connections once their queries finish, and the pool opens new ones. Until then:
+
+- A change that keeps the type's OID, such as `varchar(10)` to `varchar(20)`, another collation, a domain over the old type, a recreated domain, or a renamed column read through `select *`, fails each cached query that reads the column with `cached plan must not change result type`. Outside a transaction, the query fails until its connection closes. Inside one, the first transaction on each connection fails, and running it again works.
+- A change to another type, such as `integer` to `text`, fails only inside a transaction, with an error such as `invalid input syntax for type integer`. The first transaction on each connection fails, and running it again works.
+- A param can still convert to the column's old type first, with no error. After an `integer` column becomes `text`, an insert cached before the change stores `1` for `"001"`.
 
 ### Enums and domains
 
@@ -530,7 +534,7 @@ export default defineDatabase({
 
 Labels stay in the order you list them, which is the order the enum compares in. A domain's base is a bare type, such as `c.integer()`, or an enum, such as `c.enum(mood)`; it can't be an array or another domain. `notNull`, `default`, and `checks` (keyed by constraint name, with `value` naming the value checked) go in its options. Both also take `name` for an SQL name its key can't give.
 
-Call `.array()` before any modifier, to make it a one-dimensional array of its type, as `lately` does. Only `.name()`, `.renamedFrom()`, `.index()`, and `.codec()` may come before it. Postgres can't make elements NOT NULL, so its row type is `("sad" | "ok" | "good" | null)[]`, and `.notNull()` and `.default()` apply to the whole column, as `.notNull()` does here. A builder query returns these arrays parsed, with `null` for a NULL element. In a `json[]` or `jsonb[]` column each element is one JSON value, so an element that is a JS array stays one value instead of adding a dimension. Raw `sql` gets what postgres.js parses: an enum or domain array whose type existed when the connection opened arrives as an array of strings, with a NULL element as the string `"NULL"`, and one whose type was created later arrives as array text such as `{a,NULL}`. Open a new connection to get the first form.
+Call `.array()` before any modifier, to make it a one-dimensional array of its type, as `lately` does. Only `.name()`, `.renamedFrom()`, `.index()`, and `.codec()` may come before it. Postgres can't make elements NOT NULL, so its row type is `("sad" | "ok" | "good" | null)[]`, and `.notNull()` and `.default()` apply to the whole column, as `.notNull()` does here. A builder query returns these arrays parsed, with `null` for a NULL element. In a `json[]` or `jsonb[]` column each element is one JSON value, so an element that is a JS array stays one value instead of adding a dimension. Raw `sql` gets what postgres.js parses, and it reads the database's types once per pool, at the latest when a query first meets an enum or domain. An enum or domain array whose type that read found arrives as an array of its base type's values, with `null` for a NULL element, and any other arrives as array text such as `{a,NULL}`. Create a new pool to get the first form.
 
 ### Codecs
 

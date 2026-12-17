@@ -35,12 +35,11 @@ describe("postgresJsConnect", () => {
     }
   });
 
-  // sql.end() never settles after a backend ended mid-statement (porsager/postgres#1226).
   it("closes a connection whose backend ended mid-statement", async () => {
     const connection = await db.connect(db.name);
     const failed = connection.driver.session((s) => s.query("select pg_sleep(30)"));
     await Promise.all([
-      expect(failed).rejects.toMatchObject({ code: "CONNECTION_CLOSED" }),
+      expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
       terminateBackendRunning(db.driver, "pg_sleep(30)"),
     ]);
 
