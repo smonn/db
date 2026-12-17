@@ -49,6 +49,7 @@ function tableOf(
     schema: names.schema(schema),
     name: names.entry(schema, name),
     columnNames: names.columns(schema, name),
+    domainNames: names.domains,
     foreignKeys: foreignKeysOf(places, schema, name, keyed).map((key) => withSqlTarget(names, key)),
   };
 }

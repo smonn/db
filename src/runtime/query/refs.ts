@@ -1,6 +1,6 @@
 import type { ScalarClass, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { encodeElement, encodeList, encodeValue } from "./codecs.ts";
+import { comparedParam, encodeElement, encodeList } from "./codecs.ts";
 import { assertComparable, type ComparedColumn } from "./comparable.ts";
 import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
 
@@ -157,7 +157,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     const other = entryOf(operand);
     if (other === undefined) {
       return predicate(
-        () => fragment`${column()} ${operator} ${encodeValue(table, name, operand)}`,
+        () => fragment`${column()} ${operator} ${comparedParam(table, name, definition, operand)}`,
       );
     }
     assertComparable(compared, other.compared);

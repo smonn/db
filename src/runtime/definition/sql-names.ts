@@ -2,7 +2,7 @@ import { quoteIdentifier } from "../internal/index.ts";
 import type { Columns } from "./column.ts";
 import { isDomain, type Domain } from "./domain.ts";
 import { isEnum, type Enum } from "./enum.ts";
-import type { TableDefinition } from "./table.ts";
+import type { TableDefinition, TypeName } from "./table.ts";
 
 type Entry = TableDefinition | Enum | Domain;
 
@@ -15,6 +15,7 @@ export type SqlNames = {
   schema(key: string): string;
   entry(schema: string, key: string): string;
   columns(schema: string, table: string): ColumnNames;
+  readonly domains: ReadonlyMap<Domain, TypeName>;
 };
 
 const ENTRY_FIX =
@@ -92,13 +93,20 @@ export function sqlNamesOf(schemas: Schemas, cased: (key: string) => string): Sq
   const schemaNames = new Map(listed.map(({ key, name }) => [key, name]));
   refuseClashes(schemaNames, "The schema keys", "rename one of the schemas");
   const named = new Map<string, SchemaNames>();
+  const domains = new Map<Domain, TypeName>();
   for (const { key, entries, name } of listed) {
-    named.set(key, schemaNamesOf(entries, cased, name));
+    const names = schemaNamesOf(entries, cased, name);
+    named.set(key, names);
+    for (const [entryKey, entryName] of names.entries) {
+      const entry = entries[entryKey];
+      if (isDomain(entry)) domains.set(entry, { schema: name, name: entryName });
+    }
   }
   return {
     schema: (key) => schemaNames.get(key) ?? key,
     entry: (schema, key) => named.get(schema)?.entries.get(key) ?? key,
     columns: (schema, table) => named.get(schema)?.columns.get(table) ?? {},
+    domains,
   };
 }
 

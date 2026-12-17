@@ -1,7 +1,7 @@
 import type { Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import { isTextArray } from "./array-text.ts";
-import { decoderFor, encodeAssigned, withDecoder, type Decode } from "./codecs.ts";
+import { assignedParam, decoderFor, withDecoder, type Decode } from "./codecs.ts";
 import { isExpr, isOrdering, termOf, type Expr } from "./expr.ts";
 import {
   columnSql,
@@ -26,7 +26,7 @@ export function has(row: Record<string, unknown>, name: string): boolean {
 
 /** An Expr inlines and runs no codec; any other value binds through the column's codec. */
 export function cellOf(table: Table, name: string, value: unknown): Fragment {
-  return isExpr(value) ? termOf(value) : fragment`${encodeAssigned(table, name, value)}`;
+  return isExpr(value) ? termOf(value) : assignedParam(table, name, value);
 }
 
 /** Throws for a key that is no column of `table`. */

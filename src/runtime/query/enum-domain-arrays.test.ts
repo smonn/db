@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defineDatabase, defineDomain, defineEnum, defineTable } from "../definition/index.ts";
-import { createClient, from, insert } from "./index.ts";
+import { createClient, from, insert, sql } from "./index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 
 const testDatabase = useTestDatabase();
@@ -114,7 +114,15 @@ const filled = {
 
 const empty = { id: 2, ...Object.fromEntries(columns.map((name) => [name, []])) };
 
+// postgres.js v4 loads the database's types when a query first meets one it doesn't know, and
+// writes a param of a type it loaded differently from one of a type created later.
+const loadedBefore = createClient(testDatabase.ownPool({ max: 1 }));
+
 beforeAll(async () => {
+  await testDatabase.driver.execute(
+    "create type public.met as enum ('a'); create table public.meets (m public.met)",
+  );
+  await loadedBefore.run(sql`insert into public.meets values (${"a"})`);
   // The connection is already open, so these types are new to it. Created once, because
   // postgres.js caches prepared statements by their text and a dropped type would break them.
   await testDatabase.driver.execute(setup);
@@ -131,6 +139,12 @@ describe("enum and domain arrays through the query builder", () => {
     const rows = await client.all(from(db.public.t));
 
     expect(rows).toStrictEqual([filled, empty]);
+  });
+
+  it("round-trips on a connection that loaded its types before these existed", async () => {
+    await loadedBefore.run(insert(db.public.t).valuesMany([filled, empty]));
+
+    expect(await loadedBefore.all(from(db.public.t))).toStrictEqual([filled, empty]);
   });
 
   it("reads a NULL column as null and keeps a selected key as the column's name", async () => {

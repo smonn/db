@@ -1,9 +1,13 @@
 import type { Columns } from "./column.ts";
+import type { Domain } from "./domain.ts";
 import type { ForeignKey } from "./foreign-keys.ts";
 import type { TableIndex } from "./indexes.ts";
 import type { DeclaredForeignKey } from "./references.ts";
 import type { KeySet } from "./table-extras.ts";
 import type { UniqueConstraint } from "./table-keys.ts";
+
+/** Where a type sits in the Database, as SQL names it. */
+export type TypeName = { readonly schema: string; readonly name: string };
 
 /** A table without its name or schema, which `defineDatabase` gives it. */
 export type TableDefinition<
@@ -40,6 +44,8 @@ export type Table<
   readonly name: string;
   /** Each column key's SQL name. */
   readonly columnNames: Readonly<Record<string, string>>;
+  /** The SQL name of each domain in the Database, by the value a column's `domainType` holds. */
+  readonly domainNames: ReadonlyMap<Domain, TypeName>;
   /** The foreign keys its columns and second callback declare: `columns` are keys, which the SQL view names in SQL, and `target` is named in SQL, as `schema` and `name` are. */
   readonly foreignKeys: readonly ForeignKey[];
 };
