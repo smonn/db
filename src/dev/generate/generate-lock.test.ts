@@ -140,15 +140,13 @@ describe("generate and a lock wait that stops", () => {
     const fileSystem = memoryFileSystem();
     const controller = new AbortController();
 
-    await whileMigrationLockHeld(db.driver, async () => {
-      const generating = generate({
-        ...generateOptions(db, fileSystem, WIDGETS),
-        signal: controller.signal,
-      });
-      await untilMigrationLockAttempted(db.driver);
-      controller.abort();
-      await expect(generating).rejects.toThrow("stopped waiting for the migrator's lock");
-    });
+    const generating = whileMigrationLockHeld(
+      db.driver,
+      () => generate({ ...generateOptions(db, fileSystem, WIDGETS), signal: controller.signal }),
+      controller,
+    );
+
+    await expect(generating).rejects.toThrow("stopped waiting for the migrator's lock");
 
     expect([...fileSystem.files.keys()]).toStrictEqual([]);
     expect(await advisoryLocksHeld(db.driver)).toBe(0);

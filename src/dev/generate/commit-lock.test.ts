@@ -135,12 +135,13 @@ describe("commit and a lock wait that stops", () => {
     const fileSystem = await generated();
     const controller = new AbortController();
 
-    await whileMigrationLockHeld(db.driver, async () => {
-      const committing = commit({ ...commitOptions(fileSystem), signal: controller.signal });
-      await untilMigrationLockAttempted(db.driver);
-      controller.abort();
-      await expect(committing).rejects.toThrow("stopped waiting for the migrator's lock");
-    });
+    const committing = whileMigrationLockHeld(
+      db.driver,
+      () => commit({ ...commitOptions(fileSystem), signal: controller.signal }),
+      controller,
+    );
+
+    await expect(committing).rejects.toThrow("stopped waiting for the migrator's lock");
 
     expect([...fileSystem.files.keys()]).toStrictEqual(["db/migrations/current.sql"]);
     expect(await advisoryLocksHeld(db.driver)).toBe(0);
