@@ -142,13 +142,16 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
  * domain array's param is cast to the array of the domain, not of its base. Casting the column
  * instead would keep Postgres from using an index on it.
  */
-export function comparedParam(table: Table, column: string, operand: unknown): Fragment {
+export function comparedParam(
+  table: Table,
+  column: string,
+  definition: Column,
+  operand: unknown,
+): Fragment {
   const param = fragment`${encodeValue(table, column, operand)}`;
-  const definition = table.columns[column];
-  const domain = definition?.state.domainType;
-  if (definition === undefined || domain === undefined) return param;
-  if (domainArrayCast(definition) === undefined) return param;
-  const named = table.domainNames.get(domain);
+  const { domainType } = definition.state;
+  if (domainType === undefined || domainArrayCast(definition) === undefined) return param;
+  const named = table.domainNames.get(domainType);
   if (named === undefined) {
     const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
     throw new Error(

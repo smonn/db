@@ -157,7 +157,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     const other = entryOf(operand);
     if (other === undefined) {
       return predicate(
-        () => fragment`${column()} ${operator} ${comparedParam(table, name, operand)}`,
+        () => fragment`${column()} ${operator} ${comparedParam(table, name, definition, operand)}`,
       );
     }
     assertComparable(compared, other.compared);
