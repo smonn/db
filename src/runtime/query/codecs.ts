@@ -1,4 +1,4 @@
-import type { Table } from "../definition/index.ts";
+import type { Enum, Table } from "../definition/index.ts";
 import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
@@ -138,6 +138,17 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
   return cast === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${cast}`;
 }
 
+function enumOfDomain({ state }: Column): Enum | undefined {
+  return state.array ? undefined : state.domainType?.base.enumType;
+}
+
+function missingFromDatabase(table: Table, column: string, what: string): Error {
+  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+  return new Error(
+    `Can't compare column ${quoteIdentifier(column)} of ${where}: its ${what} is not in the Database; roll it up beside the tables in a schema`,
+  );
+}
+
 /**
  * The param a comparison binds for `operand`. Arrays compare only with the identical type, so a
  * domain array's param is cast to the array of the domain, not of its base. Casting the column
@@ -153,13 +164,29 @@ export function comparedParam(
   const { domainType } = definition.state;
   if (domainType === undefined || domainArrayCast(definition) === undefined) return param;
   const named = table.domainNames.get(domainType);
-  if (named === undefined) {
-    const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
-    throw new Error(
-      `Can't compare column ${quoteIdentifier(column)} of ${where}: its domain is not in the Database; roll it up beside the tables in a schema`,
-    );
-  }
+  if (named === undefined) throw missingFromDatabase(table, column, "domain");
   return fragment`${param}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
+}
+
+/**
+ * The column as a comparison reads it. Postgres has no operator for a domain over an enum, not
+ * even with itself, so the column is read as its enum. That is a relabel with no work to do, so the
+ * planner still matches the column's index.
+ */
+export function comparedColumn(
+  table: Table,
+  column: string,
+  definition: Column,
+  sql: Fragment,
+): Fragment {
+  const { domainType } = definition.state;
+  const enumType = enumOfDomain(definition);
+  if (domainType === undefined || enumType === undefined) return sql;
+  const domain = table.domainNames.get(domainType);
+  if (domain === undefined) throw missingFromDatabase(table, column, "domain");
+  const named = table.enumNames.get(enumType);
+  if (named === undefined) throw missingFromDatabase(table, column, "enum");
+  return fragment`${sql}::${identifier(named.schema)}.${identifier(named.name)}`;
 }
 
 function readArray(table: Table, column: string, definition: Column, value: unknown): unknown {
