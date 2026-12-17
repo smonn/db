@@ -1,0 +1,18 @@
+# Read by pr-risk and sync-and-merge from the default branch. Gives each changed file a review level.
+# Rule: <glob> <low|medium|high>. The last matching line wins; a path no line matches stays high.
+# A high-risk PR needs this label, added after its last push, before an agent merges it.
+label: review:approved
+
+/docs/ low
+/README.md low
+/GLOSSARY.md low
+/src/ medium
+/scripts/ medium
+/compose.yaml medium
+
+# Agent steering and release guards stay high, so an agent can't lower its own review bar.
+/AGENTS.md high
+/CODING_STANDARDS.md high
+/.claude/ high
+/scripts/check-oidc-jobs.ts high
+/scripts/clear-stale-review.ts high
