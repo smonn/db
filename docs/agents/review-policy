@@ -4,6 +4,7 @@
 label: review:approved
 
 /docs/ low
+/.out-of-scope/ low
 /README.md low
 /GLOSSARY.md low
 /src/ medium
