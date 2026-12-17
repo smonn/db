@@ -34,6 +34,10 @@ async function migrate(from: string, to: string, row: string): Promise<string> {
 describe("a retype to an enum", () => {
   it.each([
     ["text", "public.mood", `'a'`],
+    ["character varying", "public.mood", `'a'`],
+    ["character varying(20)", "public.mood", `'a'`],
+    ["character(3)", "public.mood", `'a'`],
+    ["character varying(20)[]", "public.mood[]", `'{a,b}'`],
     ["public.mood", "public.feeling", `'a'`],
     ["text[]", "public.mood[]", `'{a,b}'`],
     ["public.mood[]", "public.feeling[]", `'{a,a}'`],
@@ -60,6 +64,8 @@ describe("a retype to an enum", () => {
 
   it.each([
     ["integer", "public.mood"],
+    ["public.mytext", "public.mood"],
+    ["texts", "public.mood"],
     ["text", "public.mood[]"],
     ["public.mood[]", "public.mood"],
     ["text[]", "text"],
