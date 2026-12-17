@@ -1,13 +1,14 @@
 import {
   arePayloadsEqual,
   factAt,
+  parentOf,
   type Catalog,
   type ColumnRename,
   type Fact,
   type Rename,
   type TableRename,
 } from "../catalog/index.ts";
-import type { Action } from "./actions.ts";
+import type { Action, Catalogs } from "./actions.ts";
 import { typeRenameAction } from "./type-renames.ts";
 
 /** The names of the fact `from` holds for a rename, under the new name. */
@@ -63,9 +64,10 @@ function renameOf(add: Added, was: string): Action {
 /**
  * Turns a dropped and an added check, key, or index of one parent with the same payload into one
  * rename, with no Hazard (ADR-0024). Two candidates on either side are ambiguous, so they stay a
- * drop and an add.
+ * drop and an add, as does a rename to a name `from` still holds in one of its name spaces.
  */
-export function renameByPayload(actions: readonly Action[]): Action[] {
+export function renameByPayload(actions: readonly Action[], { from, to }: Catalogs): Action[] {
+  const held = heldNames(from);
   const paired = new Set<Action>();
   const renames: Action[] = [];
   for (const [dropKind, addKind] of PAIRS) {
@@ -74,11 +76,8 @@ export function renameByPayload(actions: readonly Action[]): Action[] {
     for (const add of adds) {
       const drop = soleMatch(drops, add);
       if (drop === undefined || soleMatch(adds, drop) === undefined) continue;
-      // The name stays taken until the drop, which runs after the renames: a fact of that name
-      // changed, or the add is a rebuild of it.
-      if (
-        drops.some(({ fact }) => fact.parent === add.fact.parent && fact.name === add.fact.name)
-      ) {
+      // Each fact holding a name keeps it until its drop, which runs after the renames.
+      if (nameSpaces(to, add.fact).some((space) => held.has(placeOf(space, add.fact.name)))) {
         continue;
       }
       paired.add(drop).add(add);
@@ -87,6 +86,44 @@ export function renameByPayload(actions: readonly Action[]): Action[] {
   }
   return [...actions.filter((action) => !paired.has(action)), ...renames];
 }
+
+/** Each place a fact of `catalog` holds a name in one of its name spaces. */
+function heldNames(catalog: Catalog): ReadonlySet<string> {
+  const held = new Set<string>();
+  for (const fact of catalog.values()) {
+    for (const space of nameSpaces(catalog, fact)) held.add(placeOf(space, fact.name));
+    if (fact.kind === "identity") {
+      const table = parentOf(catalog, parentOf(catalog, fact));
+      held.add(placeOf(relations(catalog, table), fact.payload.sequence));
+    }
+  }
+  return held;
+}
+
+type NameSpace = (catalog: Catalog, fact: Fact) => string;
+
+/** The schema's relations: tables, sequences, indexes, and the index behind a key. */
+const relations: NameSpace = (catalog, fact) =>
+  `relation\0${fact.kind === "table" ? fact.parent : parentOf(catalog, fact).parent}`;
+
+/** The constraints of a table or domain. */
+const constraints: NameSpace = (_catalog, fact) => `constraint\0${fact.parent}`;
+
+const SPACES: Partial<Record<Fact["kind"], readonly NameSpace[]>> = {
+  table: [relations],
+  index: [relations],
+  "primary key": [relations, constraints],
+  unique: [relations, constraints],
+  "foreign key": [constraints],
+  "domain check": [constraints],
+};
+
+/** The name spaces `fact` holds its name in. */
+function nameSpaces(catalog: Catalog, fact: Fact): string[] {
+  return (SPACES[fact.kind] ?? []).map((space) => space(catalog, fact));
+}
+
+const placeOf = (space: string, name: string): string => `${space}\0${name}`;
 
 /** The one of `candidates` under the same parent as `other`, with the same payload. */
 function soleMatch(candidates: readonly Action[], other: Action): Action | undefined {

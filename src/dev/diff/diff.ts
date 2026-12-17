@@ -49,7 +49,7 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
     );
   }
   return {
-    ...emit(foreignKeysAround(renameByPayload(actions), catalogs), catalogs),
+    ...emit(foreignKeysAround(renameByPayload(actions, catalogs), catalogs), catalogs),
     hints: renameHints(from, to),
   };
 }

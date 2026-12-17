@@ -182,3 +182,66 @@ describe("renames by payload", () => {
     ]);
   });
 });
+
+describe("a rename to a name another fact still holds", () => {
+  it.each<[string, Partial<Names>, Partial<Names>]>([
+    ["a dropped unique's index", { indexes: ["i"], uniques: ["k"] }, { indexes: ["k"] }],
+    ["another table's dropped index", { indexes: ["i"], indexesOnB: ["k"] }, { indexes: ["k"] }],
+    ["a dropped identity's sequence", { indexes: ["i"], sequences: ["k"] }, { indexes: ["k"] }],
+    ["a dropped foreign key", { uniques: ["u"], foreignKeys: ["k"] }, { uniques: ["k"] }],
+    ["a dropped primary key's index", { indexes: ["i"], primaryKeys: ["k"] }, { indexes: ["k"] }],
+  ])("drops and adds when %s holds it", (_holder, from, to) => {
+    expect(diff(tables(from), tables(to)).sql).not.toContain("rename");
+  });
+
+  it("drops and adds an index named like a dropped table", () => {
+    const from = baseTables();
+    from.table("app", "k");
+    from.index("app", "a", "i", plain("y"));
+
+    const { sql } = diff(from.build(), tables({ indexes: ["k"] }));
+
+    expect(sql).not.toContain("rename");
+  });
+
+  it("renames an index to the name of a dropped foreign key, which holds only a constraint name", () => {
+    expect(statements({ indexes: ["i"], foreignKeys: ["k"] }, { indexes: ["k"] })).toContain(
+      `alter index "app"."i" rename to "k";`,
+    );
+  });
+
+  it("renames an index to the name of a dropped index in another schema", () => {
+    const from = baseTables();
+    from.schema("other");
+    from.table("other", "t");
+    from.column("other", "t", "y", { type: "integer", notNull: true });
+    from.index("other", "t", "k", plain("y"));
+    from.index("app", "a", "i", plain("y"));
+    const to = baseTables();
+    to.schema("other");
+    to.table("other", "t");
+    to.column("other", "t", "y", { type: "integer", notNull: true });
+    to.index("app", "a", "k", plain("y"));
+
+    const { sql } = diff(from.build(), to.build());
+
+    expect(sql).toContain(`alter index "app"."i" rename to "k";`);
+  });
+
+  it("renames a key to the name of a dropped foreign key on another table", () => {
+    const from = baseTables();
+    from.unique("app", "a", "u", { columns: ["y"], nullsNotDistinct: false });
+    from.foreignKey("app", "b", "k", {
+      columns: ["y"],
+      target,
+      onDelete: "no action",
+      onUpdate: "no action",
+      match: "simple",
+      deferrable: "not deferrable",
+    });
+
+    const { sql } = diff(from.build(), tables({ uniques: ["k"] }));
+
+    expect(sql).toContain(`alter table "app"."a" rename constraint "u" to "k";`);
+  });
+});

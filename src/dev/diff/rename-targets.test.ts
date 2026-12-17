@@ -6,7 +6,6 @@ import {
   type Rename,
 } from "../catalog/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
-import { diff } from "./diff.ts";
 import { renameAction } from "./renames.ts";
 
 const DOMAIN = { base: "text", default: null, defaultVolatile: false, notNull: false };
@@ -95,7 +94,8 @@ function keys(names: Record<string, string>): Catalog {
 }
 
 describe("a rename by payload beside a drop of the same name elsewhere", () => {
-  it("renames the key of one table while another table drops a key of the new name", () => {
+  // The index behind each unique takes its name in the schema's relations.
+  it("drops and adds the key of one table while another table drops a key of the new name", () => {
     const from = keys({ a: "k1", b: "k2" });
     const to = catalogWith((b) => {
       b.table("app", "a");
@@ -106,9 +106,9 @@ describe("a rename by payload beside a drop of the same name elsewhere", () => {
     });
 
     expect(bareDiff(from, to).trim().split("\n\n")).toStrictEqual([
-      `alter table "app"."a" rename constraint "k1" to "k2";`,
+      `alter table "app"."a" drop constraint "k1";`,
       `alter table "app"."b" drop constraint "k2";`,
+      `alter table "app"."a" add constraint "k2" unique ("c");`,
     ]);
-    expect(diff(from, to).hazards).toStrictEqual([]);
   });
 });
