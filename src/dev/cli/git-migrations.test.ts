@@ -69,6 +69,20 @@ describe("unheldPaths", () => {
     expect(paths.toSorted()).toStrictEqual(["000001-a.sql", "ignored.txt", "new.sql"]);
   });
 
+  it("lists the folder itself as an empty path when git ignores it", async () => {
+    await repo.write(".gitignore", "migrations/\n");
+    await repo.write("migrations/000001-a.sql", "-- a\n");
+
+    expect(await unheldPaths(join(repo.dir, "migrations"))).toStrictEqual([""]);
+  });
+
+  it("lists the folder itself as an empty path when git ignores a parent", async () => {
+    await repo.write(".gitignore", "build/\n");
+    await repo.write("build/db/migrations/000001-a.sql", "-- a\n");
+
+    expect(await unheldPaths(join(repo.dir, "build/db/migrations"))).toStrictEqual([""]);
+  });
+
   it("lists nothing when the directory matches the last commit", async () => {
     await repo.write("migrations/000001-a.sql", "-- a\n");
     repo.git("add", "-A");
