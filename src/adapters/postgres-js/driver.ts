@@ -1,7 +1,9 @@
-import postgres, { type ParameterOrJSON, type ReservedSql, type Sql } from "postgres";
+import postgres, { type ReservedSql, type Sql } from "postgres";
 import type { Driver, Queryable, Session } from "../../runtime/ports/index.ts";
 import { bindDateParams } from "./date-params.ts";
 import { hasPostgresJsConnection, hasPostgresJsTypes } from "./value-types.ts";
+
+type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 
 // Without params, postgres.js switches to the simple protocol unless `simple` is false, which its
 // types leave out of UnsafeQueryOptions.
@@ -70,7 +72,7 @@ function queryable(connection: ReservedSql | Sql): Queryable {
       // serializer writes it: an array type's as array text, jsonb's as JSON.
       const values = bound.values.map((value) =>
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- postgres.js serializes any param value.
-        Array.isArray(value) ? connection.typed(value, 0) : (value as ParameterOrJSON<never>),
+        Array.isArray(value) ? connection.typed(value, 0) : (value as ParameterOrJSON),
       );
       const result = await connection.unsafe(bound.text, values, prepared);
       return { rows: [...result], count: result.count ?? 0 };

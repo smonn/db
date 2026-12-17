@@ -1,4 +1,3 @@
-import type postgres from "postgres";
 import {
   elementText,
   formatArrayLiteral,
@@ -10,14 +9,22 @@ import {
   type ArrayValue,
 } from "../../runtime/internal/index.ts";
 
-const bigint: postgres.PostgresType<bigint> = {
+/** postgres.js's `PostgresType` with every field present, as postgres.js v4 makes each optional. */
+type ValueType<T> = {
+  readonly to: number;
+  readonly from: number[];
+  readonly serialize: (value: T) => unknown;
+  readonly parse: (text: string) => T;
+};
+
+const bigint: ValueType<bigint> = {
   to: 20,
   from: [20],
   serialize: (value) => value.toString(),
   parse: BigInt,
 };
 
-const date: postgres.PostgresType<string> = {
+const date: ValueType<string> = {
   to: 1082,
   from: [1082],
   serialize: (value) => value,
@@ -25,7 +32,7 @@ const date: postgres.PostgresType<string> = {
 };
 
 // A string passes through for Postgres to read, which is how postgresJsDriver sends a Date.
-const timestamp: postgres.PostgresType<Date> = {
+const timestamp: ValueType<Date> = {
   to: 1114,
   from: [1114],
   serialize: (value: Date | string) => (typeof value === "string" ? value : formatTimestamp(value)),
@@ -33,7 +40,7 @@ const timestamp: postgres.PostgresType<Date> = {
 };
 
 // A string passes through too. A number reads as postgres.js's own timestamptz serializer reads it.
-const timestamptz: postgres.PostgresType<Date> = {
+const timestamptz: ValueType<Date> = {
   to: 1184,
   from: [1184],
   serialize: (value: Date | string | number) =>
@@ -43,14 +50,14 @@ const timestamptz: postgres.PostgresType<Date> = {
   parse: parseTimestamp,
 };
 
-const bytea: postgres.PostgresType<Uint8Array> = {
+const bytea: ValueType<Uint8Array> = {
   to: 17,
   from: [17],
   serialize: (value) => `\\x${Buffer.from(value).toString("hex")}`,
   parse: parseBytea,
 };
 
-type ArrayType<T> = postgres.PostgresType<ArrayValue<T>>;
+type ArrayType<T> = ValueType<ArrayValue<T>>;
 
 // Array text a query layer already wrote passes through; a JS array is written here, once
 // Postgres has typed the param it fills. postgres.js's `fetch_types` skips an array type that has
@@ -108,11 +115,11 @@ const arrays = {
  * Pass it with `postgresJsConnection`: `postgres(url, { types: postgresJsTypes, connection: postgresJsConnection })`.
  */
 export const postgresJsTypes: {
-  readonly bigint: postgres.PostgresType<bigint>;
-  readonly date: postgres.PostgresType<string>;
-  readonly timestamp: postgres.PostgresType<Date>;
-  readonly timestamptz: postgres.PostgresType<Date>;
-  readonly bytea: postgres.PostgresType<Uint8Array>;
+  readonly bigint: ValueType<bigint>;
+  readonly date: ValueType<string>;
+  readonly timestamp: ValueType<Date>;
+  readonly timestamptz: ValueType<Date>;
+  readonly bytea: ValueType<Uint8Array>;
   readonly textArray: ArrayType<string>;
   readonly numberArray: ArrayType<number>;
   readonly booleanArray: ArrayType<boolean>;
