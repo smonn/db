@@ -64,7 +64,6 @@ describe("watch", () => {
   });
 
   it("reports a failed catch-up in flight when the signal aborts", async () => {
-    const stopping: Promise<void>[] = [];
     const written = { after: (): void => {} };
     const real = nodeFileSystem();
     const watching = project.startWatch({
@@ -80,15 +79,14 @@ describe("watch", () => {
     await db.driver.execute("create view public.names as select name from public.widgets");
     const count = await watching.quiet();
 
-    written.after = () => {
-      stopping.push(watching.stop());
-    };
-    await project.writeTable("id: c.integer()");
-    await vi.waitFor(() => {
-      expect(stopping).toHaveLength(1);
+    // Resolves once the run has written current.sql and stopped: no poll deadline to outrun.
+    const stopped = new Promise<void>((resolve) => {
+      written.after = () => {
+        resolve(watching.stop());
+      };
     });
-    await watching.watching;
-    await Promise.all(stopping);
+    await project.writeTable("id: c.integer()");
+    await stopped;
 
     expect(watching.runs).toHaveLength(count + 1);
     expect(errorOf(watching.runs.at(-1))).toBeInstanceOf(CatchUpFailedError);
