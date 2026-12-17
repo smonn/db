@@ -57,6 +57,7 @@ function removeOrphans(root: string): void {
 function start(root: string, name: string): void {
   removeOrphans(root);
   let port = runningPort(root, name);
+  const reused = port !== undefined;
   if (port === undefined) {
     // Port 0 lets Docker choose a free host port.
     const up = compose(root, name, ["up", "-d", "--wait"], { ...process.env, POSTGRES_PORT: "0" });
@@ -68,8 +69,10 @@ function start(root: string, name: string): void {
     join(root, ".env.test"),
     `DATABASE_URL=postgres://postgres:postgres@localhost:${port}/postgres\n`,
   );
-  // Compose names a service's container <project>-<service>-<replica>.
-  console.log(`Container ${name}-postgres-1 is on port ${port}; wrote .env.test`);
+  // Compose names a service's container <project>-<service>-<replica>. Saying whether it was
+  // reused tells a caller sharing the worktree whether the container is theirs to stop.
+  const verb = reused ? "Reused running" : "Started";
+  console.log(`${verb} container ${name}-postgres-1 on port ${port}; wrote .env.test`);
 }
 
 function stop(root: string, name: string): void {
