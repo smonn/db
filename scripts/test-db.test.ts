@@ -111,7 +111,7 @@ describe("main", () => {
     expect(docker.mock.calls[2]?.[2].cwd).toBe(root);
     expect(docker.mock.calls[2]?.[2].encoding).toBe("utf8");
     expect(console.log).toHaveBeenCalledWith(
-      `Container ${name}-postgres-1 is on port 32768; wrote .env.test`,
+      `Started container ${name}-postgres-1 on port 32768; wrote .env.test`,
     );
     expect(docker.mock.calls[2]?.[2].env?.["POSTGRES_PORT"]).toBe("0");
     expect(readFileSync(envFile(), "utf8")).toBe(
@@ -129,6 +129,9 @@ describe("main", () => {
       `docker compose -p ${name} port postgres 5432`,
     ]);
     expect(readFileSync(envFile(), "utf8")).toContain("localhost:32770/");
+    expect(console.log).toHaveBeenCalledWith(
+      `Reused running container ${name}-postgres-1 on port 32770; wrote .env.test`,
+    );
   });
 
   test("throws with compose's output when up fails", () => {
