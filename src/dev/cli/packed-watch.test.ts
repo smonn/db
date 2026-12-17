@@ -108,6 +108,9 @@ describe("the packed package's generate --watch", () => {
 
   it("prints NDJSON events with --json: a good run, a failed run, a fixed run, and a stop", async () => {
     await writeDefinition("id: c.integer()");
+    // A stale Shadow gives the first run a progress line to print.
+    await db.driver.execute("drop database if exists smonn_db_shadow_1_0badc0de");
+    await db.driver.execute("create database smonn_db_shadow_1_0badc0de template template0");
     const child = spawn(
       join(project, "node_modules/.bin/smonndb"),
       ["generate", "--watch", "--json"],
@@ -146,6 +149,9 @@ describe("the packed package's generate --watch", () => {
       child.kill("SIGINT");
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
+      expect(stdout).toMatch(/^(\{.*\}\n)+$/u);
+      expect(stdout).not.toContain("dropped stale database");
+      expect(stderr).toContain('dropped stale database "smonn_db_shadow_1_0badc0de"');
       expect(events()).toMatchObject([
         { event: "started", definition: "definition.ts", migrations: "migrations" },
         { event: "run", ok: true, outcome: "initial", trigger: [] },
