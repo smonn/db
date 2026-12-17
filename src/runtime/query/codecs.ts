@@ -1,5 +1,5 @@
 import type { Table } from "../definition/index.ts";
-import { elementText, formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
+import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
@@ -67,18 +67,19 @@ function arrayWriteFailure(table: Table, column: string, cause: unknown): Error 
 }
 
 // Array text leaves no array for a driver to type by its first element, and Postgres types the
-// param from the column it meets, as ADR-0023 asks.
+// param from the column it meets, as ADR-0023 asks. A json or jsonb element is one value, so it is
+// written as JSON text first: a JS array in it must not read as another dimension.
 function arrayText(
   table: Table,
   column: string,
   definition: Column,
   value: readonly unknown[],
 ): string {
-  const formatElement = jsonTypes.has(elementSqlType(definition))
-    ? (element: unknown) => JSON.stringify(element)
-    : elementText;
+  const json = jsonTypes.has(elementSqlType(definition));
   try {
-    return formatArrayLiteral(value, formatElement);
+    return formatArrayLiteral(
+      json ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+    );
   } catch (error) {
     throw arrayWriteFailure(table, column, error);
   }
@@ -240,15 +241,5 @@ export function encodeList(
   definition: Column,
   values: readonly unknown[],
 ): string {
-  const encoded = values.map(elementEncoder(table, column));
-  if (!jsonTypes.has(elementSqlType(definition))) {
-    return arrayText(table, column, definition, encoded);
-  }
-  try {
-    return formatArrayLiteral(
-      encoded.map((value) => (value === null ? null : JSON.stringify(value))),
-    );
-  } catch (error) {
-    throw arrayWriteFailure(table, column, error);
-  }
+  return arrayText(table, column, definition, values.map(elementEncoder(table, column)));
 }
