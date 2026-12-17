@@ -1,5 +1,5 @@
 /**
- * Lists each workflow with a `startup_failure` run in the past 7 days, and exits 1 when there is
+ * Lists each workflow with a `startup_failure` run in the past 8 days, and exits 1 when there is
  * one. A workflow that fails at startup runs no job, so nothing reports it: GitHub blocked
  * `pull_request_target` on public repositories on 2026-12-02, and Clear stale review then failed
  * at startup 19 times before anyone looked (#872). Each line holds the workflow's name, its
@@ -12,7 +12,8 @@
 import { spawnSync } from "node:child_process";
 import { array, field, nullable, parseJson, record, string, type Reader } from "./github-json.ts";
 
-const WINDOW_DAYS = 7;
+// One day over the weekly schedule, so a late-starting run still overlaps the last one's window.
+const WINDOW_DAYS = 8;
 
 export type Run = { name: string | null; path: string; html_url: string; created_at: string };
 

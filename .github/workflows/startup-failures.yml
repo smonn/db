@@ -1,6 +1,6 @@
 name: Startup failures
 
-# Fails when a workflow had a startup_failure run in the past 7 days. Such a run starts no job, so nothing else reports it (#872).
+# Fails when a workflow had a startup_failure run in the past 8 days. Such a run starts no job, so nothing else reports it (#872).
 on:
   schedule:
     - cron: "0 5 * * 1"

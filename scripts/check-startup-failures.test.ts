@@ -15,7 +15,7 @@ const recorded = readFileSync(
 
 const now = new Date("2026-12-17T12:30:45.678Z");
 const path =
-  "repos/{owner}/{repo}/actions/runs?status=startup_failure&per_page=100&created=>=2026-12-10T12:30:45Z";
+  "repos/{owner}/{repo}/actions/runs?status=startup_failure&per_page=100&created=>=2026-12-09T12:30:45Z";
 
 function reply(stdout: string, status = 0, stderr = ""): void {
   spawn.mockReturnValue({
@@ -51,8 +51,8 @@ afterEach(() => {
 });
 
 describe("windowStart", () => {
-  test("is seven days before now, to the second, in the form the created filter takes", () => {
-    expect(windowStart(now)).toBe("2026-12-10T12:30:45Z");
+  test("is eight days before now, to the second, in the form the created filter takes", () => {
+    expect(windowStart(now)).toBe("2026-12-09T12:30:45Z");
   });
 });
 
@@ -157,7 +157,7 @@ describe("main", () => {
     reply(pages([]));
     main(now);
     expect(console.log).toHaveBeenCalledExactlyOnceWith(
-      "No workflow had a startup failure in the past 7 days.",
+      "No workflow had a startup failure in the past 8 days.",
     );
     expect(console.error).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();
@@ -174,7 +174,7 @@ describe("main", () => {
   });
 
   test.each([
-    ["is not JSON", "<html>", /^gh api repos.*created=>=2026-12-10T12:30:45Z: invalid JSON/u],
+    ["is not JSON", "<html>", /^gh api repos.*created=>=2026-12-09T12:30:45Z: invalid JSON/u],
     ["has no workflow_runs", JSON.stringify([{ total_count: 0 }]), /\$\[0\]\.workflow_runs/u],
     [
       "holds a run without a link",
