@@ -122,4 +122,4 @@ A type v0.1 doesn't classify carries every Hazard, since only the gate can say i
 
 ## Postgres versions
 
-v0.1 supports Postgres 18 and newer, and CI runs 18 and, once released, 19. `generate` and `reset` refuse an older server with an error naming the minimum. `generate` checks in `withShadowDatabases` and `introspect`, which read `server_version_num`; `reset` checks before it drops or replays anything. `introspect` branches in TypeScript when a catalog differs between versions.
+v0.1 supports Postgres 18 and newer, and CI runs 18 and 19. `generate` and `reset` refuse an older server with an error naming the minimum. `generate` checks in `withShadowDatabases` and `introspect`, which read `server_version_num`; `reset` checks before it drops or replays anything. `introspect` branches in TypeScript when a catalog differs between versions.

@@ -41,6 +41,13 @@
       "allowedVersions": "<25"
     },
     {
+      "description": "CI pins one Postgres image per major it tests, so each pin takes digest updates only. Add or drop a major by hand, with the README's claim.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "@types/node stays on the runtime's major, which scripts/check-node-version.ts enforces. Raise the cap in the PR that moves the Node.js runtime to a new major.",
       "matchDepNames": ["@types/node"],
       "allowedVersions": "<27"

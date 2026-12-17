@@ -31,6 +31,7 @@ test("the code workflow keeps its job names, and the metadata workflow names its
       "Typecheck",
       "Lint",
       "Test",
+      "Test (Postgres 19)",
       "Test (Node 24)",
       "Required",
     ]),
@@ -41,6 +42,12 @@ test("the code workflow keeps its job names, and the metadata workflow names its
 test("the Required job waits on the Node 24 tests, which pin the README's oldest Node major", () => {
   expect(/needs: \[[^\]]*test-node-24[^\]]*\]/u.test(ci)).toBe(true);
   expect(ci).toContain('node-version: "24.');
+});
+
+test("the Required job waits on the Postgres 19 tests, and the Test job stays on 18", () => {
+  expect(/needs: \[[^\]]*test-postgres-19[^\]]*\]/u.test(ci)).toBe(true);
+  expect(/^ {2}test:\n(?: {4}.*\n)*? {8}image: postgres:18@/mu.test(ci)).toBe(true);
+  expect(/^ {2}test-postgres-19:\n(?: {4}.*\n)*? {8}image: postgres:19@/mu.test(ci)).toBe(true);
 });
 
 test("the Required job waits on the mutation dry run", () => {

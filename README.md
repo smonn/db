@@ -8,7 +8,7 @@ A Postgres-first TypeScript toolkit: define your database in TypeScript, migrate
 
 `@smonn/db` is on npm, so the `pnpm add` below installs it. To try unreleased code, run `pnpm pack` in a checkout, which writes `smonn-db-<version>.tgz`, and install that with `pnpm add ./smonn-db-<version>.tgz postgres`.
 
-This needs Node 24 or later, `pnpm`, and a Postgres 18 server with an empty database to use as your Dev database.
+This needs Node 24 or later, `pnpm`, and a Postgres 18 or 19 server with an empty database to use as your Dev database.
 
 Start a project and install the package, which also gives you the `smonndb` command, with the `postgres` driver:
 
