@@ -27,6 +27,26 @@ describe("parseArrayLiteral", () => {
     );
   });
 
+  it("keeps non-ASCII whitespace at an element's edges", () => {
+    expect(parseArrayLiteral("{\u2000a\u2000,\u00A0b\u00A0,c\u2000,\u00A0d}", text)).toStrictEqual([
+      "\u2000a\u2000",
+      "\u00A0b\u00A0",
+      "c\u2000",
+      "\u00A0d",
+    ]);
+  });
+
+  it("keeps an element made only of non-ASCII whitespace", () => {
+    expect(parseArrayLiteral("{\u2000,\u00A0\u2000}", text)).toStrictEqual([
+      "\u2000",
+      "\u00A0\u2000",
+    ]);
+  });
+
+  it("still skips ASCII whitespace around elements", () => {
+    expect(parseArrayLiteral("{ \t\n\r\v\fa\f , b\v}", text)).toStrictEqual(["a", "b"]);
+  });
+
   it("reads nested arrays", () => {
     expect(parseArrayLiteral("{{1,2},{NULL,4}}", Number)).toStrictEqual([
       [1, 2],
