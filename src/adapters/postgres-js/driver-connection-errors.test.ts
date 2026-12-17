@@ -101,6 +101,16 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
     expect(rows).toStrictEqual([{ one: 1 }]);
   });
 
+  it.each([
+    ["resends", "RevalidateCachedQuery", 2],
+    ["doesn't resend", "CheckCachedPlan", 1],
+  ])("%s a 0A000 raised by %s", async (_name, routine, sends) => {
+    const stale = Object.assign(await serverError("ERROR", "0A000"), { routine });
+    rules = [rule(isLost, stale, 1)];
+    await driver.session((session) => session.query(lost).catch(() => null));
+    expect(sentThat(isLost)).toHaveLength(sends);
+  });
+
   it.each(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"])(
     "rejects a later statement with a %s without sending it",
     async (code) => {
