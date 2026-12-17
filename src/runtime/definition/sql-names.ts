@@ -16,6 +16,7 @@ export type SqlNames = {
   entry(schema: string, key: string): string;
   columns(schema: string, table: string): ColumnNames;
   readonly domains: ReadonlyMap<Domain, TypeName>;
+  readonly enums: ReadonlyMap<Enum, TypeName>;
 };
 
 const ENTRY_FIX =
@@ -94,12 +95,14 @@ export function sqlNamesOf(schemas: Schemas, cased: (key: string) => string): Sq
   refuseClashes(schemaNames, "The schema keys", "rename one of the schemas");
   const named = new Map<string, SchemaNames>();
   const domains = new Map<Domain, TypeName>();
+  const enums = new Map<Enum, TypeName>();
   for (const { key, entries, name } of listed) {
     const names = schemaNamesOf(entries, cased, name);
     named.set(key, names);
     for (const [entryKey, entryName] of names.entries) {
       const entry = entries[entryKey];
       if (isDomain(entry)) domains.set(entry, { schema: name, name: entryName });
+      if (isEnum(entry)) enums.set(entry, { schema: name, name: entryName });
     }
   }
   return {
@@ -107,6 +110,7 @@ export function sqlNamesOf(schemas: Schemas, cased: (key: string) => string): Sq
     entry: (schema, key) => named.get(schema)?.entries.get(key) ?? key,
     columns: (schema, table) => named.get(schema)?.columns.get(table) ?? {},
     domains,
+    enums,
   };
 }
 

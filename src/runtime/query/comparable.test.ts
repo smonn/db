@@ -5,11 +5,13 @@ import { assertComparable } from "./comparable.ts";
 const mood = defineEnum(["sad", "ok"]);
 const twin = defineEnum(["sad", "ok"]);
 const moodDomain = defineDomain((c) => c.enum(mood));
+const twinDomain = defineDomain((c) => c.enum(twin));
 const textDomain = defineDomain((c) => c.text());
 const { columns } = defineTable((c) => ({
   mood: c.enum(mood),
   twin: c.enum(twin),
   moodDomain: c.domain(moodDomain),
+  twinDomain: c.domain(twinDomain),
   moods: c.enum(mood).array(),
   twins: c.enum(twin).array(),
   integer: c.integer(),
@@ -41,17 +43,19 @@ describe("assertComparable", () => {
     expect(compare("text", "textDomain")).not.toThrow();
     expect(compare("varchars", "longVarchars")).not.toThrow();
     expect(compare("moodDomain", "moodDomain")).not.toThrow();
+    expect(compare("moodDomain", "mood")).not.toThrow();
+    expect(compare("mood", "moodDomain")).not.toThrow();
   });
 
   it("refuses an enum, a domain over one, or an array against any other type, naming both", () => {
     expect(compare("mood", "twin")).toThrow(
       'Can\'t compare "t"."mood" with "u"."twin": Postgres compares an enum, a domain over one, or an array only with the identical type',
     );
-    expect(compare("moodDomain", "mood")).toThrow(
-      'Can\'t compare "t"."moodDomain" with "u"."mood"',
+    expect(compare("moodDomain", "twin")).toThrow(
+      'Can\'t compare "t"."moodDomain" with "u"."twin"',
     );
-    expect(compare("mood", "moodDomain")).toThrow(
-      'Can\'t compare "t"."mood" with "u"."moodDomain"',
+    expect(compare("mood", "twinDomain")).toThrow(
+      'Can\'t compare "t"."mood" with "u"."twinDomain"',
     );
     expect(compare("moods", "twins")).toThrow('Can\'t compare "t"."moods" with "u"."twins"');
     expect(compare("integers", "bigints")).toThrow(

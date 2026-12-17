@@ -136,6 +136,7 @@ describe("defineDatabase casing", () => {
       columns: { member_id: members.columns.memberId, team_ref: members.columns.teamRef },
       columnNames: { member_id: "member_id", team_ref: "team_ref" },
       domainNames: new Map(),
+      enumNames: new Map(),
       primaryKey: ["member_id", "team_ref"],
       foreignKeys: [
         {

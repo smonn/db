@@ -17,8 +17,14 @@ function needsIdenticalType(state: ComparedColumn["state"]): boolean {
   );
 }
 
-/** The type itself: the domain or enum object, or the SQL name without its modifiers. */
+/**
+ * The type itself: the domain or enum object, or the SQL name without its modifiers. A domain over
+ * an enum reads as its enum, since `comparedColumn` casts it to that.
+ */
 function typeOf(state: ComparedColumn["state"]): unknown {
+  if (!state.array && state.domainType?.base.enumType !== undefined) {
+    return state.domainType.base.enumType;
+  }
   return state.domainType ?? state.enumType ?? state.sqlType.replace(/\(.*\)$/u, "");
 }
 
