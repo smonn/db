@@ -117,9 +117,18 @@ function typeHazards(before: string, after: string, named: NamedTypes): readonly
   if (fromElement !== undefined && toElement !== undefined) {
     return arrayRetypeHazards(fromElement, toElement, named);
   }
-  // Scalar to array and back stay unparsed below, which gets every hazard.
-  const from = parse(before, named.enums);
-  const to = parse(after, named.enums);
+  return scalarHazards(before, after, named.enums);
+}
+
+// Scalar to array and back stay unparsed, which gets every hazard.
+function scalarHazards(
+  before: string,
+  after: string,
+  enums: ReadonlySet<string>,
+): readonly HazardKind[] {
+  if (enums.has(before) || enums.has(after)) return enumRetypeHazards(before, after, enums);
+  const from = parse(before, enums);
+  const to = parse(after, enums);
   if (from === undefined || to === undefined) return HAZARD_KINDS;
   return pairHazards(from, to);
 }
@@ -154,7 +163,6 @@ function domainPairHazards(
 }
 
 function pairHazards(from: Type, to: Type): readonly HazardKind[] {
-  if (from.name === "enum" || to.name === "enum") return enumRetypeHazards(from, to);
   return [
     ...(losesData(from, to) ? (["data_loss"] as const) : []),
     ...(rewrites(from, to) ? REWRITE : []),
@@ -171,12 +179,18 @@ function arrayRetypeHazards(from: string, to: string, named: NamedTypes): readon
 }
 
 /**
- * Text to an enum, an enum to text, and one enum to another rewrite. A row that fits no label
- * fails the statement, so it loses nothing. Any other pair with an enum gets every hazard.
+ * Text, varchar, char, or an enum to an enum, and an enum to text, varchar, or char, rewrite. A
+ * row that fits no label fails the statement, so it loses nothing. Any other pair with an enum
+ * gets every hazard.
  */
-function enumRetypeHazards(from: Type, to: Type): readonly HazardKind[] {
-  const known = (type: Type): boolean => type.name === "enum" || type.name === "text";
-  return known(from) && known(to) ? REWRITE : HAZARD_KINDS;
+function enumRetypeHazards(
+  before: string,
+  after: string,
+  enums: ReadonlySet<string>,
+): readonly HazardKind[] {
+  const known = (type: string): boolean =>
+    enums.has(type) || /^(?:text|character varying(?:\(\d+\))?|character(?:\(\d+\))?)$/u.test(type);
+  return known(before) && known(after) ? REWRITE : HAZARD_KINDS;
 }
 
 /**

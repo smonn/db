@@ -163,7 +163,7 @@ describe("generate and a Dev database that holds the other kind of type", () => 
     );
 
     await expect(failure).rejects.toThrow(
-      `the Dev database didn't catch up, so it was left as it was: Generate can't replace the enum "public"."mood" with a domain of the same name in one migration: it creates types before it drops them, so the two would clash; run smonndb reset to rebuild it from the files`,
+      `the Dev database didn't catch up, so it was left as it was: Generate can't replace the enum "public"."mood" with a domain of the same name in one migration: each column of the type keeps the name, so it would need a retype through text that generate writes only for an enum whose labels change; run smonndb reset to rebuild it from the files`,
     );
     expect(fileSystem.files.get(CURRENT)).toContain("create domain");
   });
