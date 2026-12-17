@@ -50,6 +50,7 @@ function tableOf(
     name: names.entry(schema, name),
     columnNames: names.columns(schema, name),
     domainNames: names.domains,
+    enumNames: names.enums,
     foreignKeys: foreignKeysOf(places, schema, name, keyed).map((key) => withSqlTarget(names, key)),
   };
 }
