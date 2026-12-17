@@ -1,6 +1,7 @@
 import type { Table } from "../definition/index.ts";
 import { elementText, formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
+import { fragment, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
 
 type Column = Table["columns"][string];
@@ -86,7 +87,7 @@ function arrayText(
 /**
  * Runs the column's codec on a value headed for the driver, on each element of an array column,
  * then writes an array column's value as array text; NULL passes through. Use it for a
- * comparison operand; a value written to a column goes through `encodeAssigned`.
+ * comparison operand; a value written to a column goes through `assignedParam`.
  */
 export function encodeValue(table: Table, column: string, value: unknown): unknown {
   if (value === null || value === undefined) return value;
@@ -105,17 +106,50 @@ function isJsonDomain(definition: Column): boolean {
   );
 }
 
+// postgres.js v4 writes a domain's param with its base type's serializer once it has loaded the
+// domain, and as plain text before that. These bases' serializers rewrite text this layer has
+// already written, so such a param goes out as `text` and Postgres casts it.
+function domainArrayCast(definition: Column): Fragment | undefined {
+  const { array, domainType } = definition.state;
+  if (!array || domainType === undefined) return undefined;
+  const base = elementSqlType(definition);
+  if (jsonTypes.has(base)) return fragment`jsonb[]`;
+  return base === "bytea" ? fragment`bytea[]` : undefined;
+}
+
 /**
- * `encodeValue` for a value an insert assigns. A param assigned to a domain column keeps the
- * domain's OID, which the driver has no serializer for, so a json or jsonb domain's value is
+ * The param for a value written to a column: insert values, update `set`, upsert `doUpdate`. A
+ * param assigned to a domain column keeps the domain's OID, so a json or jsonb domain's value is
  * written as JSON here. A comparison's param takes the base type, which the driver serializes.
- * Use it for every value written to a column: insert values, update `set`, upsert `doUpdate`.
  */
-export function encodeAssigned(table: Table, column: string, value: unknown): unknown {
+export function assignedParam(table: Table, column: string, value: unknown): Fragment {
   const encoded = encodeValue(table, column, value);
   const definition = table.columns[column];
-  if (encoded === null || encoded === undefined || definition === undefined) return encoded;
-  return isJsonDomain(definition) ? JSON.stringify(encoded) : encoded;
+  if (encoded === null || encoded === undefined || definition === undefined) {
+    return fragment`${encoded}`;
+  }
+  if (isJsonDomain(definition)) return fragment`${JSON.stringify(encoded)}::text::jsonb`;
+  const cast = domainArrayCast(definition);
+  return cast === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${cast}`;
+}
+
+/**
+ * The param a comparison binds for `operand`, and `left`, the SQL of the column it compares. Both
+ * are cast when the column is a domain array that needs it, since arrays compare only with the
+ * identical type.
+ */
+export function comparedParam(
+  table: Table,
+  column: string,
+  left: Fragment,
+  operand: unknown,
+): { readonly left: Fragment; readonly param: Fragment } {
+  const param = fragment`${encodeValue(table, column, operand)}`;
+  const definition = table.columns[column];
+  const cast = definition === undefined ? undefined : domainArrayCast(definition);
+  return cast === undefined
+    ? { left, param }
+    : { left: fragment`${left}::${cast}`, param: fragment`${param}::text::${cast}` };
 }
 
 function readArray(table: Table, column: string, definition: Column, value: unknown): unknown {
