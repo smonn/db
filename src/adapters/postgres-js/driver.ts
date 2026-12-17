@@ -8,23 +8,30 @@ type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 
 // Without params, postgres.js switches to the simple protocol unless `simple` is false.
 const prepared = { prepare: true, simple: false };
+const unprepared = { prepare: false, simple: false };
 
 const inFailedTransaction = "25P02";
 const queryCanceled = "57014";
 
-// A connection lost any other way than by a FATAL from the server. postgres.js 3 also passed on the
-// raw socket codes, which v4 sets as the cause of a CONNECTION_CLOSED (#364).
-const connectionGone = new Set([
-  "CONNECTION_CLOSED",
-  "CONNECTION_DESTROYED",
-  "ECONNRESET",
-  "EPIPE",
-  "ETIMEDOUT",
-]);
+// A connection lost any other way than by a FATAL from the server. postgres.js sets a socket error as
+// the cause of one of these (#364).
+const connectionGone = new Set(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"]);
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error ? String(error.code) : undefined;
+}
+
+// A statement past the client's `query_timeout` rejects with a QUERY_TIMEOUT, whose cause says how it
+// ended: the server canceled it, or never answered the cancel, so postgres.js closed the connection.
+function timeoutCause(error: unknown): string | undefined {
+  return error instanceof Error && errorCode(error) === "QUERY_TIMEOUT"
+    ? errorCode(error.cause)
+    : undefined;
+}
 
 function connectionError(error: unknown): boolean {
   if (error instanceof PostgresError) return error.severity === "FATAL";
-  return error instanceof Error && "code" in error && connectionGone.has(String(error.code));
+  return connectionGone.has(errorCode(error) ?? "") || timeoutCause(error) === "CANCEL_UNANSWERED";
 }
 
 type ReservedConnection = {
@@ -38,7 +45,7 @@ type ReservedConnection = {
 // Only the connection's own statements judge this: `fn` may throw a socket error from its own I/O,
 // or rethrow another connection's (#221).
 function reservedConnection(reserved: ReservedSql): ReservedConnection {
-  const connection = queryable(reserved);
+  const connection = queryable(reserved, "in order");
   let lost: { readonly error: unknown } | undefined;
   async function send<T>(statement: () => Promise<T>): Promise<T> {
     if (lost !== undefined) {
@@ -62,7 +69,9 @@ function reservedConnection(reserved: ReservedSql): ReservedConnection {
   };
 }
 
+const booleanOid = 16;
 const byteaOid = 17;
+const bigintOid = 20;
 
 function typedParam(connection: ReservedSql | Sql, value: unknown): ParameterOrJSON {
   // A client with `infer: true` types an array param by its first element, so a bigint array would
@@ -72,21 +81,50 @@ function typedParam(connection: ReservedSql | Sql, value: unknown): ParameterOrJ
   // Untyped bytes go out as `0,255` wherever Postgres doesn't name bytea itself: for text, or for a
   // domain over bytea that postgres.js hasn't loaded.
   if (value instanceof Uint8Array) return connection.typed(value, byteaOid);
+  // Untyped, these are text wherever the query names no type, so `$1 < $2` finds 10n below 9n.
+  if (typeof value === "boolean") return connection.typed(value, booleanOid);
+  if (typeof value === "bigint") return connection.typed(value, bigintOid);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- postgres.js serializes any param value.
   return value as ParameterOrJSON;
 }
 
-function queryable(connection: ReservedSql | Sql): Queryable {
+// Postgres refuses a cached statement whose result columns changed. It checks before running the
+// statement, so a resend can't write twice. An error with a `where` came from inside a procedure,
+// which may have committed first.
+function stalePlan(error: unknown): boolean {
+  return (
+    error instanceof PostgresError &&
+    error.code === "0A000" &&
+    error.routine === "RevalidateCachedQuery" &&
+    error.where === undefined
+  );
+}
+
+// A reserved connection runs statements "in order": one resent after a later statement could follow
+// the rollback meant to undo it.
+function queryable(connection: ReservedSql | Sql, order: "any order" | "in order"): Queryable {
+  let sent = 0;
   return {
     async query(text, params = []) {
+      sent += 1;
+      const turn = sent;
       // A client with `infer: true` types a Date param as timestamptz, which Postgres converts to a
       // timestamp in the session's zone. Sent as untyped UTC text, it takes its column's type.
       const bound = bindDateParams(text, params);
       const values = bound.values.map((value) => typedParam(connection, value));
-      const result = await connection.unsafe(bound.text, values, prepared);
+      const result = await connection
+        .unsafe(bound.text, values, prepared)
+        .catch((error: unknown) => {
+          // postgres.js resends only when a column's type OID changed, not its length or domain.
+          if (!stalePlan(error) || (order === "in order" && turn !== sent)) throw error;
+          return connection.unsafe(bound.text, values, unprepared).catch((resent: unknown) => {
+            throw sqlState(resent) === inFailedTransaction ? error : resent;
+          });
+        });
       return { rows: [...result], count: result.count ?? 0 };
     },
     async execute(script) {
+      sent += 1;
       await connection.unsafe(script).simple();
     },
   };
@@ -152,7 +190,8 @@ function sqlState(error: unknown): string | undefined {
 
 // A FATAL error or a postgres.js connection error means the backend is gone.
 function backendAlive(error: unknown): boolean {
-  return error instanceof PostgresError && error.severity === "ERROR";
+  if (error instanceof PostgresError) return error.severity === "ERROR";
+  return timeoutCause(error) === queryCanceled;
 }
 
 // A leaked statement_timeout governs every statement until the script clears it, so a busy server
@@ -186,7 +225,8 @@ async function returnToPool(reserved: ReservedSql): Promise<void> {
     await afterRollback(reserved, reset);
   } catch (error) {
     if (backendAlive(error)) {
-      await afterRollback(reserved, endBackend).catch(() => {
+      await afterRollback(reserved, endBackend).catch((endError: unknown) => {
+        if (connectionError(endError)) return;
         reserved.release();
         throw error;
       });
@@ -201,10 +241,10 @@ async function returnToPool(reserved: ReservedSql): Promise<void> {
  * `postgres(url, { types: postgresJsTypes, connection: postgresJsConnection })`, or rows hold
  * postgres.js's default values, or values in the database's DateStyle and bytea_output.
  *
- * Bytes are bound as bytea. Any other param is bound without a type, so Postgres reads it as the
- * type of its column or other operand: an array is written as array text, or as JSON for a json or
- * jsonb. Each use of a repeated `$n` that holds a `Date` is typed on its own, so one
- * `Date` can meet a `timestamp` and a `timestamptz`. Where nothing names a type, such as
+ * Bytes are bound as bytea, a boolean as boolean, and a bigint as bigint. Any other param is bound
+ * without a type, so Postgres reads it as the type of its column or other operand: an array is
+ * written as array text, or as JSON for a json or jsonb. Each use of a repeated `$n` that holds a
+ * `Date` is typed on its own, so one `Date` can meet a `timestamp` and a `timestamptz`. Where nothing names a type, such as
  * `$1 - interval '1 hour'`, write the cast: `$1::timestamptz - interval '1 hour'`. That holds for
  * every use of a repeated `$n`: `ts >= $1 and ts < $1 + interval '1 day'` fails, and it works
  * with `$1::timestamptz` on both uses.
@@ -221,7 +261,7 @@ export function postgresJsDriver(sql: Sql): Driver {
     );
   }
   const driver: Driver = {
-    ...queryable(sql),
+    ...queryable(sql, "any order"),
     transaction(fn) {
       return driver.session((session) => session.transaction(fn));
     },

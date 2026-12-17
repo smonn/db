@@ -101,7 +101,7 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
     expect(rows).toStrictEqual([{ one: 1 }]);
   });
 
-  it.each(["CONNECTION_CLOSED", "CONNECTION_DESTROYED", "ECONNRESET", "EPIPE", "ETIMEDOUT"])(
+  it.each(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"])(
     "rejects a later statement with a %s without sending it",
     async (code) => {
       const lostError = Object.assign(new Error(`connection lost: ${code}`), { code });
@@ -129,7 +129,7 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
   it.each([
     ["an Error with another code", Object.assign(new Error("denied"), { code: "EACCES" })],
     ["an Error with no code", new Error("failed")],
-    ["a thrown object that isn't an Error", { code: "EPIPE" }],
+    ["a thrown object that isn't an Error", { code: "CONNECTION_CLOSED" }],
   ])("sends a later statement after %s", async (_name, error) => {
     rules = [rule(isLost, error)];
     await driver.session(async (session) => {
@@ -158,6 +158,13 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
     rules = [rule(resetsSession, await serverError("ERROR", "57014"), 5)];
     await driver.session(() => Promise.resolve());
     expect(sentThat(resetsSession)).toHaveLength(5);
+    expect(sentThat(endsBackend)).toStrictEqual([quietEnd]);
+  });
+
+  it("resolves a session whose connection is lost while its backend is ended", async () => {
+    const lostError = Object.assign(new Error("connection lost"), { code: "CONNECTION_CLOSED" });
+    rules = [rule(resetsSession, await serverError("ERROR")), rule(endsBackend, lostError)];
+    await expect(driver.session(() => Promise.resolve("done"))).resolves.toBe("done");
     expect(sentThat(endsBackend)).toStrictEqual([quietEnd]);
   });
 
