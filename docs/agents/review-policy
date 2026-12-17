@@ -13,6 +13,7 @@ label: review:approved
 
 # Agent steering and release guards stay high, so an agent can't lower its own review bar.
 /AGENTS.md high
+/docs/agents/ high
 /CODING_STANDARDS.md high
 /.claude/ high
 /scripts/check-oidc-jobs.ts high
