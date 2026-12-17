@@ -265,11 +265,13 @@ export async function afterMigrationLockPolled<T>(
 /**
  * Holds the migration lock in a session of its own, starts `contender`, and waits until it tries
  * for the lock. Reports whether it finished and how many lock requests queued while the lock was
- * held, then releases the lock and awaits the contender's result.
+ * held, then releases the lock and awaits the contender's result. Given `abort`, it aborts that and
+ * lets the contender settle before the release, so the contender can't take the freed lock (#827).
  */
 export function whileMigrationLockHeld<T>(
   driver: Driver,
   contender: () => Promise<T>,
+  abort?: AbortController,
 ): Promise<{ readonly finishedWhileHeld: boolean; readonly queued: number; readonly result: T }> {
   return driver.session(async (holder) => {
     await acquireMigrationLock(holder);
@@ -286,6 +288,8 @@ export function whileMigrationLockHeld<T>(
       await untilMigrationLockAttempted(driver, { holderPid, gaveUp: () => finishedWhileHeld });
       queued = await queuedAdvisoryLocks(driver);
       held = finishedWhileHeld;
+      abort?.abort();
+      if (abort !== undefined) await settled;
     } finally {
       await holder.query("select pg_advisory_unlock_all()");
       await settled;
