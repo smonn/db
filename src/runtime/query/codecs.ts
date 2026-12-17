@@ -3,6 +3,7 @@ import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
+import { isPlainJsonb, jsonbParam, jsonText } from "./json-params.ts";
 
 type Column = Table["columns"][string];
 type RuntimeCodec = NonNullable<Column["~codec"]>;
@@ -132,8 +133,9 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
   const definition = table.columns[column];
   if (definition === undefined) return fragment`${encoded}`;
   if (isJsonDomain(definition)) {
-    return fragment`${encoded === null ? null : JSON.stringify(encoded)}::text::jsonb`;
+    return fragment`${encoded === null ? null : jsonText(table, column, encoded)}::text::jsonb`;
   }
+  if (isPlainJsonb(definition)) return jsonbParam(table, column, encoded);
   const cast = domainArrayCast(definition);
   return cast === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${cast}`;
 }
@@ -160,6 +162,8 @@ export function comparedParam(
   definition: Column,
   operand: unknown,
 ): Fragment {
+  if (isPlainJsonb(definition))
+    return jsonbParam(table, column, encodeValue(table, column, operand));
   const param = fragment`${encodeValue(table, column, operand)}`;
   const { domainType } = definition.state;
   if (domainType === undefined || domainArrayCast(definition) === undefined) return param;

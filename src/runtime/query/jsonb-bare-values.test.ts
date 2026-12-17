@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { defineDatabase, defineTable } from "../definition/index.ts";
+import { createClient } from "./client.ts";
+import { from } from "./from.ts";
+import { insert } from "./insert.ts";
+import { update } from "./update.ts";
+
+const testDatabase = useTestDatabase();
+const client = createClient(testDatabase.driver);
+
+const db = defineDatabase({
+  public: {
+    flags: defineTable((c) => ({
+      id: c.integer().primaryKey(),
+      j: c.jsonb(),
+    })),
+  },
+});
+const flags = db.public.flags;
+
+beforeEach(async () => {
+  await testDatabase.driver.execute(
+    "drop table if exists public.flags; create table public.flags (id integer primary key, j jsonb)",
+  );
+});
+
+describe.each([true, false])("a bare %s in a jsonb column", (value) => {
+  it("round-trips through insert", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+
+    expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: value }]);
+  });
+
+  it("is written by update", async () => {
+    await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
+
+    await client.run(update(flags).set({ j: value }).allRows());
+
+    expect(await client.all(from(flags))).toMatchObject([{ j: value }]);
+  });
+
+  it("is written by an upsert's doUpdate", async () => {
+    await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
+
+    await client.run(
+      insert(flags)
+        .values({ id: 1, j: value })
+        .onConflict((r) => [r.id])
+        .doUpdate(() => ({ j: value })),
+    );
+
+    expect(await client.all(from(flags))).toMatchObject([{ j: value }]);
+  });
+
+  it("is matched by eq", async () => {
+    await client.run(insert(flags).values({ id: 1, j: value }));
+    await client.run(insert(flags).values({ id: 2, j: !value }));
+
+    const rows = await client.all(from(flags).where((r) => r.j.eq(value)));
+
+    expect(rows.map((row) => row.id)).toStrictEqual([1]);
+  });
+});
+
+describe("a bare bigint in a jsonb column", () => {
+  it("fails naming the column", async () => {
+    await expect(client.run(insert(flags).values({ id: 1, j: 5n }))).rejects.toThrow(
+      /column "j" of "public"\."flags" as JSON/u,
+    );
+  });
+});

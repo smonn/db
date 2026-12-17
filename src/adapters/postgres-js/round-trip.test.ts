@@ -79,9 +79,6 @@ const json = fc
   .filter((value) => !JSON.stringify(value).includes("\\u0000"))
   .map((value): unknown => JSON.parse(JSON.stringify(value)));
 
-// postgres.js types a JS boolean param as bool, which Postgres won't assign to a jsonb column.
-const jsonParam = json.filter((value) => typeof value !== "boolean");
-
 // An element that is a JS array reads as another dimension of the array.
 const jsonElement = json.filter((value) => !Array.isArray(value));
 
@@ -117,7 +114,7 @@ const columns: readonly Column[] = [
   { type: "text", value: text },
   { type: "varchar", value: text },
   { type: "uuid", value: fc.uuid() },
-  ...["jsonb", "json"].map((type) => ({ type, value: jsonParam, element: jsonElement })),
+  ...["jsonb", "json"].map((type) => ({ type, value: json, element: jsonElement })),
   { type: "oid", value: fc.nat(4294967295) },
   { type: "box", value: box },
   { type: "bytea", value: fc.uint8Array({ maxLength: 16 }), output: true },
@@ -166,13 +163,22 @@ type Shape = {
   readonly value: fc.Arbitrary<unknown>;
   readonly settle: (value: unknown) => unknown;
   readonly output: boolean;
+  // A bare boolean or bigint binds as bool or int8, so a json value goes out as JSON text.
+  readonly asJson?: boolean;
 };
 
 const shapes: readonly Shape[] = columns.flatMap((column) => {
   const { type, settle = (value: unknown): unknown => value, output = false } = column;
   const element = column.element ?? column.value;
   return [
-    { name: type, type, value: fc.option(column.value, { nil: null }), settle, output },
+    {
+      name: type,
+      type,
+      value: fc.option(column.value, { nil: null }),
+      settle,
+      output,
+      asJson: type === "json" || type === "jsonb",
+    },
     { name: `${type}[]`, type: `${type}[]`, value: list(element), settle: deep(settle), output },
     { name: `${type}[][]`, type: `${type}[]`, value: grid(element), settle: deep(settle), output },
   ];
@@ -186,10 +192,15 @@ beforeAll(async () => {
   );
 });
 
-function roundTrip(driver: Driver, table: string, value: unknown, zone: string): Promise<unknown> {
+function roundTrip(driver: Driver, shape: Shape, value: unknown, zone: string): Promise<unknown> {
+  const table = tables.get(shape.name)!;
   return driver.transaction(async (tx) => {
     await tx.execute(`set local time zone '${zone}'`);
-    const { rows } = await tx.query(`insert into ${table} (v) values ($1) returning v`, [value]);
+    const asText = shape.asJson === true && value !== null;
+    const { rows } = await tx.query(
+      `insert into ${table} (v) values ($1${asText ? `::text::${shape.type}` : ""}) returning v`,
+      [asText ? JSON.stringify(value) : value],
+    );
     return rows[0]?.["v"];
   });
 }
@@ -198,10 +209,9 @@ function check(driver: () => Driver, only: (shape: Shape) => boolean): void {
   it.each(shapes.filter((shape) => only(shape)).map((shape) => [shape.name, shape] as const))(
     "reads %s back as written",
     async (_, shape) => {
-      const table = tables.get(shape.name)!;
       await fc.assert(
         fc.asyncProperty(shape.value, zones, async (value, zone) => {
-          const read = await roundTrip(driver(), table, value, zone);
+          const read = await roundTrip(driver(), shape, value, zone);
           expect(shape.settle(read)).toStrictEqual(value);
         }),
         // Bounded so the file adds only seconds to the Test job; fast-check prints a failure's seed.
