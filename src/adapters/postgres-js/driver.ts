@@ -2,6 +2,8 @@ import { PostgresError, type ReservedSql, type Sql } from "postgres";
 import type postgres from "postgres";
 import type { Driver, Queryable, Session } from "../../runtime/ports/index.ts";
 import { bindDateParams } from "./date-params.ts";
+import { connectionError, inFailedTransaction, sqlState } from "./errors.ts";
+import { returnToPool } from "./pool-return.ts";
 import { hasPostgresJsConnection, hasPostgresJsTypes } from "./value-types.ts";
 
 type ParameterOrJSON = postgres.ParameterOrJSON<never>;
@@ -9,30 +11,6 @@ type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 // Without params, postgres.js switches to the simple protocol unless `simple` is false.
 const prepared = { prepare: true, simple: false };
 const unprepared = { prepare: false, simple: false };
-
-const inFailedTransaction = "25P02";
-const queryCanceled = "57014";
-
-// A connection lost any other way than by a FATAL from the server. postgres.js sets a socket error as
-// the cause of one of these (#364).
-const connectionGone = new Set(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"]);
-
-function errorCode(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error ? String(error.code) : undefined;
-}
-
-// A statement past the client's `query_timeout` rejects with a QUERY_TIMEOUT, whose cause says how it
-// ended: the server canceled it, or never answered the cancel, so postgres.js closed the connection.
-function timeoutCause(error: unknown): string | undefined {
-  return error instanceof Error && errorCode(error) === "QUERY_TIMEOUT"
-    ? errorCode(error.cause)
-    : undefined;
-}
-
-function connectionError(error: unknown): boolean {
-  if (error instanceof PostgresError) return error.severity === "FATAL";
-  return connectionGone.has(errorCode(error) ?? "") || timeoutCause(error) === "CANCEL_UNANSWERED";
-}
 
 type ReservedConnection = {
   readonly statements: Queryable;
@@ -172,80 +150,17 @@ function reservedSession(connection: ReservedConnection): Session {
   };
 }
 
-// DISCARD ALL minus DEALLOCATE ALL, which would drop the statements postgres.js caches per
-// connection, so a cached statement would fail inside the next transaction on it. RESET ALL keeps
-// the startup settings.
-const discardAllButStatements =
-  "set statement_timeout = 0; reset all; close all; set session authorization default; unlisten *; select pg_advisory_unlock_all(); discard plans; discard temp; discard sequences";
-
-// The backend exits once idle, so no statement of the driver's fails with it.
-const endBackendOnceIdle = "set idle_session_timeout = 1";
-
-// A rollback with no open transaction warns, so client_min_messages hides it, and the rollback
-// undoes that set. An aborted transaction refuses the set, so it gets the plain rollback.
-type AfterRollback = { readonly quiet: string; readonly plain: string };
-const quietRollback = "set client_min_messages = error; rollback";
-const reset: AfterRollback = {
-  quiet: `${quietRollback}; ${discardAllButStatements}`,
-  plain: `rollback; ${discardAllButStatements}`,
-};
-const endBackend: AfterRollback = {
-  quiet: `${quietRollback}; ${endBackendOnceIdle}`,
-  plain: `rollback; ${endBackendOnceIdle}`,
-};
-
-const resetAttempts = 5;
-
-function sqlState(error: unknown): string | undefined {
-  return error instanceof PostgresError ? error.code : undefined;
-}
-
-// A FATAL error or a postgres.js connection error means the backend is gone.
-function backendAlive(error: unknown): boolean {
-  if (error instanceof PostgresError) return error.severity === "ERROR";
-  return timeoutCause(error) === queryCanceled;
-}
-
-// A leaked statement_timeout governs every statement until the script clears it, so a busy server
-// can cancel one, and the run starts again from whatever state the cancel left.
-async function afterRollback(
-  reserved: ReservedSql,
-  scripts: AfterRollback,
-  script = scripts.quiet,
-  attempt = 1,
-): Promise<void> {
-  try {
-    await reserved.unsafe(script).simple();
-  } catch (error) {
-    const next = attempt === resetAttempts ? undefined : retryScript(sqlState(error), scripts);
-    if (next === undefined) throw error;
-    await afterRollback(reserved, scripts, next, attempt + 1);
+function checkClient(sql: Sql): void {
+  if (!hasPostgresJsTypes(sql.options.parsers)) {
+    throw new Error(
+      "postgresJsDriver needs a client created with postgres(url, { types: postgresJsTypes })",
+    );
   }
-}
-
-function retryScript(code: string | undefined, scripts: AfterRollback): string | undefined {
-  if (code === inFailedTransaction) return scripts.plain;
-  if (code === queryCanceled) return scripts.quiet;
-  return undefined;
-}
-
-// Releases the connection once it's reset. If the reset fails, the connection never goes back: its
-// backend ends, and postgres.js drops it from the pool. Only when the backend can't be ended does it
-// go back, and the reset's error surfaces.
-async function returnToPool(reserved: ReservedSql): Promise<void> {
-  try {
-    await afterRollback(reserved, reset);
-  } catch (error) {
-    if (backendAlive(error)) {
-      await afterRollback(reserved, endBackend).catch((endError: unknown) => {
-        if (connectionError(endError)) return;
-        reserved.release();
-        throw error;
-      });
-    }
-    return;
+  if (!hasPostgresJsConnection(sql.options.connection)) {
+    throw new Error(
+      "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO and bytea_output=hex",
+    );
   }
-  reserved.release();
 }
 
 /**
@@ -262,16 +177,7 @@ async function returnToPool(reserved: ReservedSql): Promise<void> {
  * with `$1::timestamptz` on both uses.
  */
 export function postgresJsDriver(sql: Sql): Driver {
-  if (!hasPostgresJsTypes(sql.options.parsers)) {
-    throw new Error(
-      "postgresJsDriver needs a client created with postgres(url, { types: postgresJsTypes })",
-    );
-  }
-  if (!hasPostgresJsConnection(sql.options.connection)) {
-    throw new Error(
-      "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO and bytea_output=hex",
-    );
-  }
+  checkClient(sql);
   const driver: Driver = {
     ...queryable(sql, "any order"),
     transaction(fn) {
