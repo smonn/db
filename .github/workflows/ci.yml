@@ -9,8 +9,10 @@ on:
 permissions:
   contents: read
 
+# Each merge to main keeps its own run, so a failure names the merge that broke it. A new push to a
+# pull request cancels the older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
