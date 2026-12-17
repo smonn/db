@@ -497,8 +497,8 @@ Results go to stdout and errors to stderr, as plain text with no colors. `genera
 
 The driver prepares each query and caches the statement per connection by its SQL text, so a pool that was open before DDL changed a type holds stale statements. Call `await sql.close()` after `generate` or `migrate` changes a column's type or recreates an enum or domain: it closes the connections once their queries finish, and the pool opens new ones. Until then:
 
-- Outside a transaction, a query whose statement went stale is prepared and sent again, unless the driver sent something after it on the same connection first, such as the next statement of its session. On a pool of one connection, every query and session shares that connection. A query that isn't sent again fails with the error below.
-- Inside a transaction it can't be. The first transaction to use the stale statement on each connection fails, with an error such as `cached plan must not change result type`, and running it again works.
+- A change that keeps the type's OID, such as `varchar(10)` to `varchar(20)`, another collation, a domain over the old type, or a recreated domain, fails each cached query that reads the column with `cached plan must not change result type`. Outside a transaction, the query fails until its connection closes. Inside one, the first transaction on each connection fails, and running it again works.
+- A change to another type, such as `integer` to `text`, fails only inside a transaction, with an error such as `invalid input syntax for type integer`. The first transaction on each connection fails, and running it again works.
 - A param can still convert to the column's old type first, with no error. After an `integer` column becomes `text`, an insert cached before the change stores `1` for `"001"`.
 
 ### Enums and domains

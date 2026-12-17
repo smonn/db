@@ -1,8 +1,8 @@
-import { PostgresError, type ReservedSql, type Sql } from "postgres";
+import type { ReservedSql, Sql } from "postgres";
 import type postgres from "postgres";
 import type { Driver, Queryable, Session } from "../../runtime/ports/index.ts";
 import { bindDateParams } from "./date-params.ts";
-import { connectionError, inFailedTransaction, sqlState } from "./errors.ts";
+import { connectionError } from "./errors.ts";
 import { returnToPool } from "./pool-return.ts";
 import { hasPostgresJsConnection, hasPostgresJsTypes } from "./value-types.ts";
 
@@ -10,12 +10,6 @@ type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 
 // Without params, postgres.js switches to the simple protocol unless `simple` is false.
 const prepared = { prepare: true, simple: false };
-const unprepared = { prepare: false, simple: false };
-
-// Counts what the driver sends on a connection. A stale statement is resent only while nothing has
-// followed it there: a resend behind a later commit, rollback, or reset would run outside the
-// transaction or session state it was sent in.
-type Lane = { sent: number };
 
 type ReservedConnection = {
   readonly statements: Queryable;
@@ -29,8 +23,8 @@ type ReservedConnection = {
 // that error, which says why. postgres.js would reject them with a bare CONNECTION_CLOSED.
 // Only the connection's own statements judge this: `fn` may throw a socket error from its own I/O,
 // or rethrow another connection's (#221).
-function reservedConnection(reserved: ReservedSql, lane: Lane): ReservedConnection {
-  const connection = queryable(reserved, lane);
+function reservedConnection(reserved: ReservedSql): ReservedConnection {
+  const connection = queryable(reserved);
   let lost: { readonly error: unknown } | undefined;
   async function send<T>(statement: () => Promise<T>): Promise<T> {
     if (lost !== undefined) {
@@ -50,10 +44,7 @@ function reservedConnection(reserved: ReservedSql, lane: Lane): ReservedConnecti
       query: (text, params) => send(() => connection.query(text, params)),
       execute: (script) => send(() => connection.execute(script)),
     },
-    commit: async () => {
-      lane.sent += 1;
-      return (await send(() => reserved.unsafe("commit").simple())).command;
-    },
+    commit: async () => (await send(() => reserved.unsafe("commit").simple())).command,
     ended: () => lost !== undefined,
   };
 }
@@ -77,41 +68,17 @@ function typedParam(connection: ReservedSql | Sql, value: unknown): ParameterOrJ
   return value as ParameterOrJSON;
 }
 
-// Postgres refuses a cached statement whose result columns changed. It checks before running the
-// statement, so a resend can't write twice. An error with a `where` came from inside a procedure,
-// which may have committed first.
-function stalePlan(error: unknown): boolean {
-  return (
-    error instanceof PostgresError &&
-    error.code === "0A000" &&
-    error.routine === "RevalidateCachedQuery" &&
-    error.where === undefined
-  );
-}
-
-// Without a lane, statements run in any order: on a pool of several connections, where postgres.js
-// refuses `begin`, each one commits alone.
-function queryable(connection: ReservedSql | Sql, lane: Lane | undefined): Queryable {
+function queryable(connection: ReservedSql | Sql): Queryable {
   return {
     async query(text, params = []) {
-      const turn = lane === undefined ? undefined : (lane.sent += 1);
       // A client with `infer: true` types a Date param as timestamptz, which Postgres converts to a
       // timestamp in the session's zone. Sent as untyped UTC text, it takes its column's type.
       const bound = bindDateParams(text, params);
       const values = bound.values.map((value) => typedParam(connection, value));
-      const result = await connection
-        .unsafe(bound.text, values, prepared)
-        .catch((error: unknown) => {
-          // postgres.js resends only when a column's type OID changed, not its length or domain.
-          if (!stalePlan(error) || (lane !== undefined && turn !== lane.sent)) throw error;
-          return connection.unsafe(bound.text, values, unprepared).catch((resent: unknown) => {
-            throw sqlState(resent) === inFailedTransaction ? error : resent;
-          });
-        });
+      const result = await connection.unsafe(bound.text, values, prepared);
       return { rows: [...result], count: result.count ?? 0 };
     },
     async execute(script) {
-      if (lane !== undefined) lane.sent += 1;
       await connection.unsafe(script).simple();
     },
   };
@@ -184,23 +151,14 @@ function checkClient(sql: Sql): void {
  */
 export function postgresJsDriver(sql: Sql): Driver {
   checkClient(sql);
-  // One connection carries the pool's statements and every session's, so they share a lane.
-  const pooled = sql.options.max === 1 ? { sent: 0 } : undefined;
   const driver: Driver = {
-    ...queryable(sql, pooled),
+    ...queryable(sql),
     transaction(fn) {
       return driver.session((session) => session.transaction(fn));
     },
     async session(fn) {
-      const lane = pooled ?? { sent: 0 };
-      // A pool statement resent once the session has the connection would follow the session's.
-      lane.sent += 1;
       const reserved = await sql.reserve();
-      const connection = reservedConnection(reserved, lane);
-      const release = () => {
-        lane.sent += 1;
-        return returnToPool(reserved);
-      };
+      const connection = reservedConnection(reserved);
       let result;
       try {
         result = await fn(reservedSession(connection));
@@ -210,7 +168,7 @@ export function postgresJsDriver(sql: Sql): Driver {
           throw error;
         }
         try {
-          await release();
+          await returnToPool(reserved);
         } catch (resetError) {
           throw new AggregateError(
             [error, resetError],
@@ -221,7 +179,7 @@ export function postgresJsDriver(sql: Sql): Driver {
         throw error;
       }
       if (!connection.ended()) {
-        await release();
+        await returnToPool(reserved);
       }
       return result;
     },
