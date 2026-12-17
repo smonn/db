@@ -8,6 +8,8 @@ import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-h
 import { run, usePackedPackage } from "./packed-package.test-helper.ts";
 
 const db = useTestDatabase();
+// The advisory lock a runtime `migrate` holds while it applies files.
+const MIGRATION_LOCK_KEY = "76666326447283";
 const packed = usePackedPackage();
 let project: string;
 
@@ -108,9 +110,6 @@ describe("the packed package's generate --watch", () => {
 
   it("prints NDJSON events with --json: a good run, a failed run, a fixed run, and a stop", async () => {
     await writeDefinition("id: c.integer()");
-    // A stale Shadow gives the first run a progress line to print.
-    await db.driver.execute("drop database if exists smonn_db_shadow_1_0badc0de");
-    await db.driver.execute("create database smonn_db_shadow_1_0badc0de template template0");
     const child = spawn(
       join(project, "node_modules/.bin/smonndb"),
       ["generate", "--watch", "--json"],
@@ -126,6 +125,9 @@ describe("the packed package's generate --watch", () => {
     child.stderr?.on("data", (chunk: string) => {
       stderr += chunk;
     });
+    // A migrator that holds the lock makes the first run print a progress line.
+    const holder = await db.connectSingle(db.name);
+    await holder.driver.query(`select pg_advisory_lock(${MIGRATION_LOCK_KEY})`);
     const events = (): unknown[] =>
       stdout
         .split("\n")
@@ -140,6 +142,13 @@ describe("the packed package's generate --watch", () => {
       );
     try {
       const exited = once(child, "exit");
+      await vi.waitFor(
+        () => {
+          expect(stderr).toContain("waiting for the migrator's lock");
+        },
+        { timeout: 20_000, interval: 50 },
+      );
+      await holder.driver.query(`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`);
       await untilEvents(2);
 
       await writeFile(join(project, "definition.ts"), 'throw new Error("broken definition");\n');
@@ -150,8 +159,7 @@ describe("the packed package's generate --watch", () => {
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
       expect(stdout).toMatch(/^(\{.*\}\n)+$/u);
-      expect(stdout).not.toContain("dropped stale database");
-      expect(stderr).toContain('dropped stale database "smonn_db_shadow_1_0badc0de"');
+      expect(stdout).not.toContain("waiting for the migrator's lock");
       expect(events()).toMatchObject([
         { event: "started", definition: "definition.ts", migrations: "migrations" },
         { event: "run", ok: true, outcome: "initial", trigger: [] },
@@ -177,6 +185,7 @@ describe("the packed package's generate --watch", () => {
       });
     } finally {
       await killIfRunning(child);
+      await holder.close();
     }
   });
 });
