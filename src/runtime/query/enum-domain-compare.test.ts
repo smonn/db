@@ -12,7 +12,12 @@ const t = defineTable((c) => ({
   id: c.integer().notNull(),
   d: c.domain(domMood),
 }));
-const db = defineDatabase({ public: { mood, domMood, t } }, { casing: "snake_case" });
+const u = defineTable((c) => ({
+  id: c.integer().notNull(),
+  d: c.domain(domMood),
+  m: c.enum(mood),
+}));
+const db = defineDatabase({ public: { mood, domMood, t, u } }, { casing: "snake_case" });
 
 beforeAll(async () => {
   await testDatabase.driver.execute(`
@@ -20,11 +25,12 @@ beforeAll(async () => {
     create domain public.dom_mood as public.mood;
     create table public.t (id integer not null, d public.dom_mood);
     create index t_d_idx on public.t (d);
+    create table public.u (id integer not null, d public.dom_mood, m public.mood);
   `);
 });
 
 beforeEach(async () => {
-  await testDatabase.driver.execute("truncate public.t");
+  await testDatabase.driver.execute("truncate public.t, public.u");
   await client.run(
     insert(db.public.t).valuesMany([
       { id: 1, d: "sad" },
@@ -146,5 +152,54 @@ describe("a comparison with an enum domain column", () => {
         .where((r) => r.d.eq("ok"))
         .toSql(),
     ).toThrow(`Can't compare column "d" of "public"."t": its enum is not in the Database`);
+  });
+
+  describe("against another column", () => {
+    beforeEach(async () => {
+      await client.run(
+        insert(db.public.u).valuesMany([
+          { id: 1, d: "ok", m: "ok" },
+          { id: 2, d: "ok", m: "glad" },
+          { id: 3, d: "sad", m: "sad" },
+        ]),
+      );
+    });
+
+    it.each([
+      [
+        "eq between two enum domain columns",
+        from(db.public.t)
+          .innerJoin(db.public.u, (a, b) => a.d.eq(b.d))
+          .select((_a, b) => ({ id: b.id }))
+          .orderBy((_a, b) => b.id.asc()),
+        [1, 2, 3],
+      ],
+      [
+        "gt between two enum domain columns",
+        from(db.public.t)
+          .innerJoin(db.public.u, (a, b) => a.d.gt(b.d))
+          .select((_a, b) => ({ id: b.id }))
+          .orderBy((_a, b) => b.id.asc()),
+        [1, 2, 3, 3],
+      ],
+      [
+        "eq between an enum domain column and an enum column",
+        from(db.public.t)
+          .innerJoin(db.public.u, (a, b) => a.d.eq(b.m))
+          .select((_a, b) => ({ id: b.id }))
+          .orderBy((_a, b) => b.id.asc()),
+        [1, 2, 3],
+      ],
+      [
+        "lt between an enum domain column and an enum column",
+        from(db.public.t)
+          .innerJoin(db.public.u, (a, b) => a.d.lt(b.m))
+          .select((_a, b) => ({ id: b.id }))
+          .orderBy((_a, b) => b.id.asc()),
+        [1, 2, 2],
+      ],
+    ] as const)("runs %s", async (_name, query, expected) => {
+      expect(await ids(query)).toStrictEqual(expected);
+    });
   });
 });

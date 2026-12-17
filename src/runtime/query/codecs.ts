@@ -151,8 +151,8 @@ function missingFromDatabase(table: Table, column: string, what: string): Error 
 
 /**
  * The param a comparison binds for `operand`. Arrays compare only with the identical type, so a
- * domain array's param is cast to the array of the domain, not of its base. Casting the column
- * instead would keep Postgres from using an index on it.
+ * domain array's param is cast to the array of the domain, not of its base. Casting a domain array
+ * column instead would keep Postgres from using an index on it.
  */
 export function comparedParam(
   table: Table,

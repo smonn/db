@@ -145,6 +145,12 @@ function entryOf(value: unknown): RefEntry | undefined {
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
 }
 
+function comparedSource(source: ColumnSource): Fragment {
+  const definition = source.table.columns[source.key];
+  const sql = columnSql(source);
+  return definition === undefined ? sql : comparedColumn(source.table, source.key, definition, sql);
+}
+
 function refOf(source: ColumnSource, definition: Column): AnyRef {
   const { table, key: name, alias } = source;
   const column = () => columnSql(source);
@@ -163,7 +169,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       );
     }
     assertComparable(compared, other.compared);
-    return predicate(() => fragment`${column()} ${operator} ${columnSql(other.source)}`);
+    return predicate(() => fragment`${comparable()} ${operator} ${comparedSource(other.source)}`);
   };
   const ref: AnyRef = {
     name,
