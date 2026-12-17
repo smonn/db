@@ -14,6 +14,9 @@ export default {
   // workers sharing the runner, a full run often outlasts the default factor of 1.5, and the
   // mutant reads as a timeout though it would be killed or survive (#605).
   timeoutFactor: 3,
+  // The default 5 minutes sits near the dry run's 150s to 300s on CI runners, so a slow
+  // runner times out (#883).
+  dryRunTimeoutMinutes: 10,
   // Stryker rewrites the tsconfig through the TypeScript JS API, which TypeScript 7 doesn't ship.
   // Ours has no `extends` or `references` to rewrite, so name no file.
   tsconfigFile: "",
