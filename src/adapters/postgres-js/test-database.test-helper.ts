@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import postgres, { type Sql } from "postgres";
+import postgres, { PostgresError, type Sql } from "postgres";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { acquireMigrationLock, MIGRATION_LOCK_KEY } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, Queryable } from "../../runtime/ports/index.ts";
@@ -19,10 +19,7 @@ export type TestDatabase = {
   /** The connection URL of this database. */
   readonly url: string;
   readonly driver: Driver;
-  /**
-   * Opens a pool of its own on this database, for a test that breaks a connection. postgres.js
-   * hands a connection whose backend ended mid-statement a stale error and never ends it (#154).
-   */
+  /** Opens a pool of its own on this database, for a test that breaks a connection. */
   readonly ownPool: (options?: OwnPoolOptions) => Driver;
   /** Opens another database on the same server; the caller closes it. */
   readonly connect: Connect;
@@ -37,7 +34,7 @@ const missingServerUrl =
 
 /** Explains a rejected login (SQLSTATE class 28), which most often means another project's Postgres holds the port. */
 export function explainConnectionError(error: unknown, serverUrl: string): unknown {
-  if (!(error instanceof postgres.PostgresError) || !error.code.startsWith("28")) {
+  if (!(error instanceof PostgresError) || !error.code.startsWith("28")) {
     return error;
   }
   const { host } = new URL(serverUrl);

@@ -1,7 +1,8 @@
-import postgres, { type Sql } from "postgres";
+import postgres, { PostgresError, type ReservedSql, type Sql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Driver } from "../../runtime/ports/index.ts";
 import { postgresJsDriver } from "./driver.ts";
+import { leasing } from "./leasing.test-helper.ts";
 import { testServerUrl, useTestDatabase } from "./test-database.test-helper.ts";
 import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
@@ -26,9 +27,9 @@ function rule(matches: (text: string) => boolean, error: unknown, times = Infini
 }
 
 /** A real error from the server, with the severity and SQLSTATE a test needs it to carry. */
-async function serverError(severity: string, code = "22012"): Promise<postgres.PostgresError> {
+async function serverError(severity: string, code = "22012"): Promise<PostgresError> {
   const error = await db.driver.query("select 1 / 0").catch((caught: unknown) => caught);
-  if (!(error instanceof postgres.PostgresError)) throw new TypeError("expected a PostgresError");
+  if (!(error instanceof PostgresError)) throw new TypeError("expected a PostgresError");
   return Object.assign(error, { severity, code });
 }
 
@@ -53,7 +54,7 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
       connection: postgresJsConnection,
     });
     const reserve = sql.reserve.bind(sql);
-    vi.spyOn(sql, "reserve").mockImplementation(async () => {
+    const standIn = async (): Promise<ReservedSql> => {
       const reserved = await reserve();
       held.push(reserved);
       const release = reserved.release.bind(reserved);
@@ -79,7 +80,8 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
         return Object.assign(rejected, { simple: () => rejected }) as never;
       });
       return reserved;
-    });
+    };
+    vi.spyOn(sql, "reserve").mockImplementation(() => leasing(standIn()));
     driver = postgresJsDriver(sql);
   });
   afterAll(() => sql.end());
@@ -112,6 +114,17 @@ describe("postgresJsDriver when a statement is rejected with an error of the tes
       expect(sent).toStrictEqual([lost]);
     },
   );
+
+  it("rejects a later statement after a FATAL error without sending it", async () => {
+    const fatal = await serverError("FATAL", "57P01");
+    rules = [rule(isLost, fatal)];
+    const later = await driver.session(async (session) => {
+      await session.query(lost).catch(() => null);
+      return session.query("select 1").catch((error: unknown) => error);
+    });
+    expect(later).toBe(fatal);
+    expect(sent).toStrictEqual([lost]);
+  });
 
   it.each([
     ["an Error with another code", Object.assign(new Error("denied"), { code: "EACCES" })],

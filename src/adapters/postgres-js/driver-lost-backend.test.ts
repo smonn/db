@@ -9,15 +9,13 @@ import {
 
 const db = useTestDatabase();
 
-// postgres.js throws an uncaught TypeError when a statement goes to a connection whose backend
-// has ended (#154), which fails the run.
 describe("postgresJsDriver when the backend ends mid-statement", () => {
   const doomed = "select pg_sleep(30)";
 
   it("rejects a session with the statement's error", async () => {
     const failed = db.ownPool().session((session) => session.query(doomed));
     await Promise.all([
-      expect(failed).rejects.toMatchObject({ code: "CONNECTION_CLOSED" }),
+      expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
       terminateBackendRunning(db.driver, doomed),
     ]);
   });
@@ -25,7 +23,7 @@ describe("postgresJsDriver when the backend ends mid-statement", () => {
   it("rejects a transaction with the statement's error", async () => {
     const failed = db.ownPool().transaction((tx) => tx.execute(doomed));
     await Promise.all([
-      expect(failed).rejects.toMatchObject({ code: "CONNECTION_CLOSED" }),
+      expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
       terminateBackendRunning(db.driver, doomed),
     ]);
   });
@@ -41,16 +39,14 @@ describe("postgresJsDriver when the backend ends during a rollback", () => {
       return Promise.reject(new Error("boom"));
     });
     await Promise.all([
-      expect(failed).rejects.toMatchObject({ cause: { code: "CONNECTION_CLOSED" } }),
+      expect(failed).rejects.toMatchObject({ cause: { code: "57P01", severity: "FATAL" } }),
       terminateBackendRunning(db.driver, doomed),
     ]);
   });
 });
 
-// postgres.js rejects the statement with the plain socket error, and a statement sent after it
-// crashes the process or never settles (#221).
 describe("postgresJsDriver when the reserved connection's socket resets mid-statement", () => {
-  const reset = { code: "ECONNRESET" };
+  const reset = { code: "CONNECTION_CLOSED", cause: { code: "ECONNRESET" } };
   const served = { rows: [{ one: 1 }] };
   let proxy: TcpProxy | undefined;
   let pool: Driver;
@@ -131,12 +127,15 @@ describe("postgresJsDriver when fn throws a connection error that isn't its conn
     return pool.query(writes);
   }
 
-  it("rolls back on an ECONNRESET that fn raised itself", async () => {
-    const error = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
-    await expect(writesAfterRollback(error)).resolves.toMatchObject({ rows: [{ writes: 0 }] });
-  });
+  it.each(["ECONNRESET", "CONNECTION_CLOSED"])(
+    "rolls back on %s that fn raised itself",
+    async (code) => {
+      const error = Object.assign(new Error(`read ${code}`), { code });
+      await expect(writesAfterRollback(error)).resolves.toMatchObject({ rows: [{ writes: 0 }] });
+    },
+  );
 
-  it("rolls back on a CONNECTION_CLOSED from another connection", async () => {
+  it("rolls back on the FATAL error of another connection", async () => {
     const [foreign] = await Promise.all([
       db
         .ownPool()
@@ -144,7 +143,7 @@ describe("postgresJsDriver when fn throws a connection error that isn't its conn
         .catch((error: unknown) => error),
       terminateBackendRunning(db.driver, doomed),
     ]);
-    expect(foreign).toMatchObject({ code: "CONNECTION_CLOSED" });
+    expect(foreign).toMatchObject({ code: "57P01", severity: "FATAL" });
     await expect(writesAfterRollback(foreign)).resolves.toMatchObject({ rows: [{ writes: 0 }] });
   });
 });

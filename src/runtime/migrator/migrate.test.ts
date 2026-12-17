@@ -122,7 +122,7 @@ describe("migrate", () => {
 
     const failed = migrate({ driver: db.ownPool(), source: source(CREATE_USERS, sleeping) });
     await Promise.all([
-      expect(failed).rejects.toMatchObject({ code: "CONNECTION_CLOSED" }),
+      expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
       terminateBackendRunning(db.driver, "pg_sleep(30)"),
     ]);
     expect(await recorded()).toStrictEqual([

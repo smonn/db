@@ -60,8 +60,8 @@ const bytea: ValueType<Uint8Array> = {
 type ArrayType<T> = ValueType<ArrayValue<T>>;
 
 // Array text a query layer already wrote passes through; a JS array is written here, once
-// Postgres has typed the param it fills. postgres.js's `fetch_types` skips an array type that has
-// both a parser and a serializer, so these stay in place for every built-in array.
+// Postgres has typed the param it fills. postgres.js loads only the array types a database adds, so
+// these stay in place for every built-in array.
 function arrayType<T>(
   oids: readonly [number, ...number[]],
   parseElement: (text: string) => T,
@@ -110,8 +110,7 @@ const arrays = {
  * through as Postgres writes them), timestamp and timestamptz as a `Date`, and bytea as a plain
  * `Uint8Array`. Reading a timestamp of `infinity`, `-infinity`, or past a Date's range throws.
  * Every built-in array type reads as an array of those values, with a NULL element as `null`.
- * Pass an array parameter as a plain JS array. Don't use postgres.js's `sql.array()`: it skips
- * these OIDs, so it types the parameter as the scalar element (`sql.array([1n, 2n])` throws).
+ * Pass an array parameter as a plain JS array.
  * Pass it with `postgresJsConnection`: `postgres(url, { types: postgresJsTypes, connection: postgresJsConnection })`.
  */
 export const postgresJsTypes: {

@@ -16,8 +16,9 @@ const defineConfigUrl = pathToFileURL(join(import.meta.dirname, "../config/index
 
 const cli = useCliProject();
 
-// postgres.js's sql.end() never settles after a backend ended mid-statement (porsager/postgres#1226).
-// That left bin.ts's top-level await pending, so Node exited 13 without printing the error.
+// postgres.js 3's sql.end() never settled after a backend ended mid-statement
+// (porsager/postgres#1226), so bin.ts's top-level await stayed pending and Node exited 13 without
+// printing the error.
 it("exits 1 naming the error when the backend ends mid-migration", async () => {
   const url = new URL(testServerUrl());
   url.pathname = `/${db.name}`;
@@ -36,5 +37,5 @@ it("exits 1 naming the error when the backend ends mid-migration", async () => {
   ]);
 
   expect(code).toBe(1);
-  expect(cli.stderr).toMatch(/CONNECTION_CLOSED/u);
+  expect(cli.stderr).toMatch(/terminating connection due to administrator command/u);
 });

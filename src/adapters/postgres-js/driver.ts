@@ -1,19 +1,19 @@
-import postgres, { type ReservedSql, type Sql } from "postgres";
+import { PostgresError, type ReservedSql, type Sql } from "postgres";
+import type postgres from "postgres";
 import type { Driver, Queryable, Session } from "../../runtime/ports/index.ts";
 import { bindDateParams } from "./date-params.ts";
 import { hasPostgresJsConnection, hasPostgresJsTypes } from "./value-types.ts";
 
 type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 
-// Without params, postgres.js switches to the simple protocol unless `simple` is false, which its
-// types leave out of UnsafeQueryOptions.
+// Without params, postgres.js switches to the simple protocol unless `simple` is false.
 const prepared = { prepare: true, simple: false };
 
 const inFailedTransaction = "25P02";
 const queryCanceled = "57014";
 
-// A FATAL from the server reaches the statement as CONNECTION_CLOSED once the socket closes. A
-// socket error reaches it as the plain Node error.
+// A connection lost any other way than by a FATAL from the server. postgres.js 3 also passed on the
+// raw socket codes, which v4 sets as the cause of a CONNECTION_CLOSED (#364).
 const connectionGone = new Set([
   "CONNECTION_CLOSED",
   "CONNECTION_DESTROYED",
@@ -23,6 +23,7 @@ const connectionGone = new Set([
 ]);
 
 function connectionError(error: unknown): boolean {
+  if (error instanceof PostgresError) return error.severity === "FATAL";
   return error instanceof Error && "code" in error && connectionGone.has(String(error.code));
 }
 
@@ -32,8 +33,8 @@ type ReservedConnection = {
   readonly ended: () => boolean;
 };
 
-// postgres.js crashes or never settles on a statement sent to a connection whose backend has ended
-// (#154), so once one of its statements fails that way, later ones reject unsent with that error.
+// Once a statement fails because the connection's backend has ended, later ones reject unsent with
+// that error, which says why. postgres.js would reject them with a bare CONNECTION_CLOSED.
 // Only the connection's own statements judge this: `fn` may throw a socket error from its own I/O,
 // or rethrow another connection's (#221).
 function reservedConnection(reserved: ReservedSql): ReservedConnection {
@@ -61,19 +62,27 @@ function reservedConnection(reserved: ReservedSql): ReservedConnection {
   };
 }
 
+const byteaOid = 17;
+
+function typedParam(connection: ReservedSql | Sql, value: unknown): ParameterOrJSON {
+  // A client with `infer: true` types an array param by its first element, so a bigint array would
+  // be sent as a bigint. Untyped, the array takes its type from where it's used, and that type's
+  // serializer writes it: an array type's as array text, jsonb's as JSON.
+  if (Array.isArray(value)) return connection.typed(value, 0);
+  // Untyped bytes go out as `0,255` wherever Postgres doesn't name bytea itself: for text, or for a
+  // domain over bytea that postgres.js hasn't loaded.
+  if (value instanceof Uint8Array) return connection.typed(value, byteaOid);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- postgres.js serializes any param value.
+  return value as ParameterOrJSON;
+}
+
 function queryable(connection: ReservedSql | Sql): Queryable {
   return {
     async query(text, params = []) {
-      // postgres.js types a Date param as timestamptz, which Postgres converts to a timestamp in
-      // the session's zone. Sent as untyped UTC text, it takes its column's type instead.
+      // A client with `infer: true` types a Date param as timestamptz, which Postgres converts to a
+      // timestamp in the session's zone. Sent as untyped UTC text, it takes its column's type.
       const bound = bindDateParams(text, params);
-      // postgres.js types an array param by its first element, so a bigint array would be sent as
-      // a bigint. Untyped, the array takes its type from where it's used, and that type's
-      // serializer writes it: an array type's as array text, jsonb's as JSON.
-      const values = bound.values.map((value) =>
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- postgres.js serializes any param value.
-        Array.isArray(value) ? connection.typed(value, 0) : (value as ParameterOrJSON),
-      );
+      const values = bound.values.map((value) => typedParam(connection, value));
       const result = await connection.unsafe(bound.text, values, prepared);
       return { rows: [...result], count: result.count ?? 0 };
     },
@@ -119,7 +128,7 @@ function reservedSession(connection: ReservedConnection): Session {
 const discardAllButStatements =
   "set statement_timeout = 0; reset all; close all; set session authorization default; unlisten *; select pg_advisory_unlock_all(); discard plans; discard temp; discard sequences";
 
-// The backend exits once idle, since postgres.js crashes when a backend ends mid-query (#154).
+// The backend exits once idle, so no statement of the driver's fails with it.
 const endBackendOnceIdle = "set idle_session_timeout = 1";
 
 // A rollback with no open transaction warns, so client_min_messages hides it, and the rollback
@@ -138,12 +147,12 @@ const endBackend: AfterRollback = {
 const resetAttempts = 5;
 
 function sqlState(error: unknown): string | undefined {
-  return error instanceof postgres.PostgresError ? error.code : undefined;
+  return error instanceof PostgresError ? error.code : undefined;
 }
 
 // A FATAL error or a postgres.js connection error means the backend is gone.
 function backendAlive(error: unknown): boolean {
-  return error instanceof postgres.PostgresError && error.severity === "ERROR";
+  return error instanceof PostgresError && error.severity === "ERROR";
 }
 
 // A leaked statement_timeout governs every statement until the script clears it, so a busy server
@@ -169,9 +178,9 @@ function retryScript(code: string | undefined, scripts: AfterRollback): string |
   return undefined;
 }
 
-// Releases the connection once it's reset. If the reset fails, the connection never goes back:
-// postgres.js crashes on a released connection whose backend has ended. Only when the backend can't
-// be ended does it go back, and the reset's error surfaces.
+// Releases the connection once it's reset. If the reset fails, the connection never goes back: its
+// backend ends, and postgres.js drops it from the pool. Only when the backend can't be ended does it
+// go back, and the reset's error surfaces.
 async function returnToPool(reserved: ReservedSql): Promise<void> {
   try {
     await afterRollback(reserved, reset);
@@ -192,8 +201,9 @@ async function returnToPool(reserved: ReservedSql): Promise<void> {
  * `postgres(url, { types: postgresJsTypes, connection: postgresJsConnection })`, or rows hold
  * postgres.js's default values, or values in the database's DateStyle and bytea_output.
  *
- * A `Date` param, or any array, is bound without a type, so Postgres reads it as the type of its
- * column or other operand: an array is written as array text, or as JSON for a json or jsonb. Each use of a repeated `$n` is typed on its own, so one
+ * Bytes are bound as bytea. Any other param is bound without a type, so Postgres reads it as the
+ * type of its column or other operand: an array is written as array text, or as JSON for a json or
+ * jsonb. Each use of a repeated `$n` that holds a `Date` is typed on its own, so one
  * `Date` can meet a `timestamp` and a `timestamptz`. Where nothing names a type, such as
  * `$1 - interval '1 hour'`, write the cast: `$1::timestamptz - interval '1 hour'`. That holds for
  * every use of a repeated `$n`: `ts >= $1 and ts < $1 + interval '1 day'` fails, and it works
@@ -222,8 +232,7 @@ export function postgresJsDriver(sql: Sql): Driver {
       try {
         result = await fn(reservedSession(connection));
       } catch (error) {
-        // A recorded-dead connection is never released: postgres.js closes it, and releasing it
-        // would hand the dead connection to the next query.
+        // postgres.js has already dropped a lost connection from the pool.
         if (connection.ended()) {
           throw error;
         }

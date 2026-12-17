@@ -39,8 +39,8 @@ export async function withDriver<T>(
   try {
     return await use(postgresJsDriver(sql));
   } finally {
-    // Every statement has settled, and a graceful end() never settles once a backend ended
-    // mid-statement (porsager/postgres#1226), which would swallow the error.
+    // Every statement has settled, so nothing is cut off, and a hung connection can't hold up the
+    // error, as it did on postgres.js 3 (porsager/postgres#1226).
     await sql.end({ timeout: 0 });
   }
 }
