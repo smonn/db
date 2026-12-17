@@ -34,6 +34,10 @@ async function migrate(from: string, to: string, row: string): Promise<string> {
 describe("a retype to an enum", () => {
   it.each([
     ["text", "public.mood", `'a'`],
+    ["character varying", "public.mood", `'a'`],
+    ["character varying(20)", "public.mood", `'a'`],
+    ["character(3)", "public.mood", `'a'`],
+    ["character varying(20)[]", "public.mood[]", `'{a,b}'`],
     ["public.mood", "public.feeling", `'a'`],
     ["text[]", "public.mood[]", `'{a,b}'`],
     ["public.mood[]", "public.feeling[]", `'{a,a}'`],
@@ -44,10 +48,18 @@ describe("a retype to an enum", () => {
     expect(diff(await introspect(db.driver), catalog(to)).sql).toBe("");
   });
 
-  it("keeps the rewrite hazard", async () => {
-    await db.driver.execute(bareDiff(await introspect(db.driver), catalog("text")));
+  it.each([
+    ["text", "public.mood"],
+    ["text[]", "public.mood[]"],
+    ["character varying", "public.mood"],
+    ["character varying(20)", "public.mood"],
+    ["character(3)", "public.mood"],
+    ["character varying(20)[]", "public.mood[]"],
+    ["public.mood", "character varying(20)"],
+  ])("keeps only the rewrite hazard for %s to %s", async (from, to) => {
+    await db.driver.execute(bareDiff(await introspect(db.driver), catalog(from)));
 
-    const { hazards } = diff(await introspect(db.driver), catalog("public.mood"));
+    const { hazards } = diff(await introspect(db.driver), catalog(to));
 
     expect(hazards.map(({ kind }) => kind)).toStrictEqual(["rewrite", "access_exclusive_lock"]);
   });
@@ -60,6 +72,8 @@ describe("a retype to an enum", () => {
 
   it.each([
     ["integer", "public.mood"],
+    ["public.mytext", "public.mood"],
+    ["texts", "public.mood"],
     ["text", "public.mood[]"],
     ["public.mood[]", "public.mood"],
     ["text[]", "text"],

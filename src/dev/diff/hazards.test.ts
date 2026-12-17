@@ -55,7 +55,7 @@ describe("retypeHazards", () => {
     const enums = new Set(["public.mood"]);
 
     expect(retypeHazards("integer", "public.mood", enums)).toStrictEqual(HAZARD_KINDS);
-    expect(retypeHazards("public.mood", "character varying(5)", enums)).toStrictEqual(HAZARD_KINDS);
+    expect(retypeHazards("public.mood", "bytea", enums)).toStrictEqual(HAZARD_KINDS);
   });
 
   it("flags every hazard for a type it doesn't classify", () => {
