@@ -156,10 +156,9 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
   const compare = (operator: Fragment, operand: unknown) => {
     const other = entryOf(operand);
     if (other === undefined) {
-      return predicate(() => {
-        const { left, param } = comparedParam(table, name, column(), operand);
-        return fragment`${left} ${operator} ${param}`;
-      });
+      return predicate(
+        () => fragment`${column()} ${operator} ${comparedParam(table, name, operand)}`,
+      );
     }
     assertComparable(compared, other.compared);
     return predicate(() => fragment`${column()} ${operator} ${columnSql(other.source)}`);

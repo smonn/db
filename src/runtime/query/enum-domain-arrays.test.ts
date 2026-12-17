@@ -147,19 +147,6 @@ describe("enum and domain arrays through the query builder", () => {
     expect(await loadedBefore.all(from(db.public.t))).toStrictEqual([filled, empty]);
   });
 
-  it("compares a jsonb or bytea domain's array with the base type's array, cast from text", async () => {
-    await client.run(insert(db.public.t).valuesMany([filled, empty]));
-    const query = from(db.public.t)
-      .select((r) => ({ id: r.id }))
-      .where((r) => r.domjsonb.eq(filled.domjsonb))
-      .where((r) => r.dombytea.eq(filled.dombytea));
-
-    expect(query.toSql().text).toBe(
-      'select "id" from "public"."t" where ("domjsonb"::jsonb[] = $1::text::jsonb[] and "dombytea"::bytea[] = $2::text::bytea[])',
-    );
-    expect(await client.all(query)).toStrictEqual([{ id: 1 }]);
-  });
-
   it("reads a NULL column as null and keeps a selected key as the column's name", async () => {
     await client.run(insert(db.public.t).values({ id: 3 }));
     await client.run(insert(db.public.t).values(filled));

@@ -1,7 +1,7 @@
 import type { Table } from "../definition/index.ts";
 import { elementText, formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
-import { fragment, type Fragment } from "../sql/index.ts";
+import { fragment, identifier, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
 
 type Column = Table["columns"][string];
@@ -108,48 +108,54 @@ function isJsonDomain(definition: Column): boolean {
 
 // postgres.js v4 writes a domain's param with its base type's serializer once it has loaded the
 // domain, and as plain text before that. These bases' serializers rewrite text this layer has
-// already written, so such a param goes out as `text` and Postgres casts it.
+// already written (boolean's only under `infer: true`), so such a param goes out as `text` and
+// Postgres casts it.
 function domainArrayCast(definition: Column): Fragment | undefined {
   const { array, domainType } = definition.state;
   if (!array || domainType === undefined) return undefined;
   const base = elementSqlType(definition);
   if (jsonTypes.has(base)) return fragment`jsonb[]`;
-  return base === "bytea" ? fragment`bytea[]` : undefined;
+  if (base === "bytea") return fragment`bytea[]`;
+  return base === "boolean" ? fragment`boolean[]` : undefined;
 }
 
 /**
  * The param for a value written to a column: insert values, update `set`, upsert `doUpdate`. A
  * param assigned to a domain column keeps the domain's OID, so a json or jsonb domain's value is
  * written as JSON here. A comparison's param takes the base type, which the driver serializes.
+ * NULL takes the same casts, so the SQL text, which keys the driver's statement cache, doesn't
+ * depend on which values are NULL.
  */
 export function assignedParam(table: Table, column: string, value: unknown): Fragment {
   const encoded = encodeValue(table, column, value);
   const definition = table.columns[column];
-  if (encoded === null || encoded === undefined || definition === undefined) {
-    return fragment`${encoded}`;
+  if (definition === undefined) return fragment`${encoded}`;
+  if (isJsonDomain(definition)) {
+    return fragment`${encoded === null ? null : JSON.stringify(encoded)}::text::jsonb`;
   }
-  if (isJsonDomain(definition)) return fragment`${JSON.stringify(encoded)}::text::jsonb`;
   const cast = domainArrayCast(definition);
   return cast === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${cast}`;
 }
 
 /**
- * The param a comparison binds for `operand`, and `left`, the SQL of the column it compares. Both
- * are cast when the column is a domain array that needs it, since arrays compare only with the
- * identical type.
+ * The param a comparison binds for `operand`. Arrays compare only with the identical type, so a
+ * domain array's param is cast to the array of the domain, not of its base. Casting the column
+ * instead would keep Postgres from using an index on it.
  */
-export function comparedParam(
-  table: Table,
-  column: string,
-  left: Fragment,
-  operand: unknown,
-): { readonly left: Fragment; readonly param: Fragment } {
+export function comparedParam(table: Table, column: string, operand: unknown): Fragment {
   const param = fragment`${encodeValue(table, column, operand)}`;
   const definition = table.columns[column];
-  const cast = definition === undefined ? undefined : domainArrayCast(definition);
-  return cast === undefined
-    ? { left, param }
-    : { left: fragment`${left}::${cast}`, param: fragment`${param}::text::${cast}` };
+  const domain = definition?.state.domainType;
+  if (definition === undefined || domain === undefined) return param;
+  if (domainArrayCast(definition) === undefined) return param;
+  const named = table.domainNames.get(domain);
+  if (named === undefined) {
+    const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+    throw new Error(
+      `Can't compare column ${quoteIdentifier(column)} of ${where}: its domain is not in the Database; roll it up beside the tables in a schema`,
+    );
+  }
+  return fragment`${param}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
 }
 
 function readArray(table: Table, column: string, definition: Column, value: unknown): unknown {
