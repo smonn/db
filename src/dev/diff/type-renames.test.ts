@@ -133,6 +133,15 @@ describe("domain check renames", () => {
     expect(sql).not.toContain("rename");
   });
 
+  it("drops and adds when a changed check still holds the new name", () => {
+    const { sql } = diff(
+      types({ checks: { old: "VALUE > 0", fresh: "VALUE < 9" } }),
+      types({ checks: { fresh: "VALUE > 0" } }),
+    );
+
+    expect(sql).not.toContain("rename");
+  });
+
   it("keeps a check that stays while another renames", () => {
     const { sql } = diff(
       types({ checks: { keep: "VALUE < 9", old: "VALUE > 0" } }),

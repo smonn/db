@@ -79,7 +79,8 @@ const json = fc
   .filter((value) => !JSON.stringify(value).includes("\\u0000"))
   .map((value): unknown => JSON.parse(JSON.stringify(value)));
 
-// postgres.js types a JS boolean param as bool, which Postgres won't assign to a jsonb column.
+// postgres.js types a raw JS boolean param as bool, which Postgres won't assign to a jsonb column.
+// Raw params are out of scope of #876; jsonb-bare-values.test.ts covers the builder's path.
 const jsonParam = json.filter((value) => typeof value !== "boolean");
 
 // An element that is a JS array reads as another dimension of the array.
