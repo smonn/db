@@ -257,11 +257,12 @@ describe("migrate", () => {
       expect(await recorded()).toMatchObject([{ filename: "000001-users.sql" }]);
     });
 
+    // Postgres 19 ends this detail with a period.
     it("names the file and the blocker of a retype (0A000)", async () => {
       const failure = migrateBlocked("alter table users alter column id type varchar;\n");
 
       await expect(failure).rejects.toThrow(
-        /^cannot alter type of a column used by a view or rule:\n {2}rule _RETURN on view user_ids depends on column "id"\n000002-change\.sql rolled back\..*fix it in a new migration/su,
+        /^cannot alter type of a column used by a view or rule:\n {2}rule _RETURN on view user_ids depends on column "id"\.?\n000002-change\.sql rolled back\..*fix it in a new migration/su,
       );
     });
 
