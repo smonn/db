@@ -43,7 +43,7 @@ An index is a child fact of its table, named by the index and keyed like a key. 
 
 An expression key or `where` is an `sql` expression whose interpolated references render as quoted columns and whose other values throw, since DDL binds nothing. The Definition keeps its text as written. `introspect` reads each expression key with `pg_get_indexdef(index, key, true)`, minus the parentheses it adds, and the predicate with `pg_get_expr`, so the Shadow's deparse normalizes spacing and casts as it does for defaults. The payload does not track the columns an expression names, so a rebuilt column does not rebuild an index that names it only in an expression.
 
-`introspect` skips as Unmodeled (ADR-0005) an index with a method but btree, hash, gin, gist, or brin, an opclass or collation other than the default, storage parameters, a tablespace, an invalid one (a failed `CREATE INDEX CONCURRENTLY`), and an index that backs a primary key, unique, or exclusion constraint, since the constraint is the fact.
+`introspect` skips as Unmodeled (ADR-0005) an index with a method but btree, hash, gin, gist, or brin, an opclass other than the default, a collation other than the one its key inherits from its column or expression, storage parameters, a tablespace, an invalid one (a failed `CREATE INDEX CONCURRENTLY`), and an index that backs a primary key, unique, or exclusion constraint, since the constraint is the fact.
 
 ### Foreign keys
 
