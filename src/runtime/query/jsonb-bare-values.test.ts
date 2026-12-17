@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineTable } from "../definition/index.ts";
@@ -101,6 +102,26 @@ describe("a bare bigint in a jsonb column", () => {
   it("fails naming the column", async () => {
     await expect(client.run(insert(flags).values({ id: 1, j: 5n }))).rejects.toThrow(
       /column "j" of "public"\."flags" as JSON/u,
+    );
+  });
+});
+
+// Postgres rejects a NUL in jsonb text.
+const json = fc
+  .jsonValue()
+  .filter((value) => !JSON.stringify(value).includes("\\u0000"))
+  .map((value): unknown => JSON.parse(JSON.stringify(value)));
+
+describe("any JSON value in a jsonb column", () => {
+  it("reads back through the builder as written, booleans included", async () => {
+    await fc.assert(
+      fc.asyncProperty(json, async (written) => {
+        await client.run(insert(flags).values({ id: 1, j: written }));
+        const rows = await client.all(from(flags));
+        await testDatabase.driver.execute("delete from public.flags");
+        expect(rows[0]?.j).toStrictEqual(written);
+      }),
+      { numRuns: 100 },
     );
   });
 });
