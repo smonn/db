@@ -22,19 +22,19 @@ export class Fragment {
 
   constructor(strings: readonly string[], values: readonly unknown[]) {
     const parts: Part[] = [];
-    let holdsStatement = false;
+    let holdsWhole = false;
     for (const [index, text] of strings.entries()) {
       parts.push({ text });
       if (index < values.length) {
         const value = values[index];
         if (value instanceof Fragment) {
           parts.push(...value.#parts);
-          holdsStatement ||= statements.has(value) || value.#holdsStatement;
+          holdsWhole ||= statements.has(value) || value.#holdsStatement;
         } else parts.push({ value });
       }
     }
     this.#parts = parts;
-    this.#holdsStatement = holdsStatement;
+    this.#holdsStatement = holdsWhole;
   }
 
   /**
@@ -46,14 +46,15 @@ export class Fragment {
     return piece.#parts.map((part) => ("text" in part ? part.text : inline(part.value))).join("");
   }
 
-  /** Whether a statement was built into it, which `fragment` flattened into its own text. */
-  holdsStatement(): boolean {
-    return this.#holdsStatement;
+  /** The values `piece` binds, a nested fragment's included, in order; none for a non-Fragment. */
+  static values(piece: unknown): unknown[] {
+    if (!(piece instanceof Fragment)) return [];
+    return piece.#parts.flatMap((part) => ("value" in part ? [part.value] : []));
   }
 
-  /** The values it binds, a nested fragment's included, in order. */
-  values(): unknown[] {
-    return this.#parts.flatMap((part) => ("value" in part ? [part.value] : []));
+  /** Whether a statement was built into `piece`, which `fragment` flattened into its own text. */
+  static holdsStatement(piece: unknown): boolean {
+    return piece instanceof Fragment && piece.#holdsStatement;
   }
 
   /** Numbers the values `$1`, `$2`, and so on, as the Driver's `query` binds them. */
@@ -84,6 +85,16 @@ export function isFragment(value: unknown): value is Fragment {
 /** `piece` as DDL text, with each value replaced by what `inline` returns; `undefined` for a non-Fragment. */
 export function inlineSql(piece: unknown, inline: (value: unknown) => string): string | undefined {
   return Fragment.inline(piece, inline);
+}
+
+/** The values `piece` binds, in order; none for a non-Fragment. */
+export function boundValues(piece: unknown): unknown[] {
+  return Fragment.values(piece);
+}
+
+/** Whether a statement was built into `piece`; false for a non-Fragment. */
+export function holdsStatement(piece: unknown): boolean {
+  return Fragment.holdsStatement(piece);
 }
 
 export function identifier(name: string): Fragment {

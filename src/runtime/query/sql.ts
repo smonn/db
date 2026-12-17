@@ -1,4 +1,4 @@
-import { fragment, isFragment, markStatement } from "../sql/index.ts";
+import { boundValues, fragment, holdsStatement, markStatement } from "../sql/index.ts";
 import { isExpr, isOrdering, writtenExpr, type Expr } from "./expr.ts";
 import { refSql, sourceOf } from "./refs.ts";
 import { brand, statementKind, type Query, type Statement } from "./statement.ts";
@@ -62,11 +62,11 @@ function refusal(value: unknown, inlines: boolean, within: boolean): Refusal | u
 /** What an array or a fragment binds as params, whatever its items are. */
 function itemsOf(value: unknown): readonly unknown[] {
   if (Array.isArray(value)) return value;
-  return isFragment(value) ? value.values() : [];
+  return boundValues(value);
 }
 
 function heldRefusal(value: unknown, inlines: boolean): Refusal | undefined {
-  if (isFragment(value) && value.holdsStatement()) return statementRefusal("a statement");
+  if (holdsStatement(value)) return statementRefusal("a statement");
   for (const item of itemsOf(value)) {
     const found = refusal(item, inlines, true) ?? heldRefusal(item, inlines);
     if (found !== undefined) return found;

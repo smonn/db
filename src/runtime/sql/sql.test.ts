@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fragment, identifier, inlineSql, join, markStatement } from "./sql.ts";
+import {
+  boundValues,
+  fragment,
+  holdsStatement,
+  identifier,
+  inlineSql,
+  join,
+  markStatement,
+} from "./sql.ts";
 
 describe("inlineSql", () => {
   it("replaces each value, nested ones included, with what the callback returns", () => {
@@ -85,17 +93,19 @@ describe("join", () => {
 
 describe("Fragment", () => {
   it("lists the values it binds, a nested fragment's included", () => {
-    expect(fragment`a ${1} ${fragment`b ${[2]}`} ${identifier("c")}`.values()).toStrictEqual([
+    expect(boundValues(fragment`a ${1} ${fragment`b ${[2]}`} ${identifier("c")}`)).toStrictEqual([
       1,
       [2],
     ]);
+    expect(boundValues([1])).toStrictEqual([]);
+    expect(holdsStatement("select 1")).toBe(false);
   });
 
   it("holds a statement only once a fragment is built around one marked as such", () => {
     const whole = markStatement(fragment`select ${1}`);
-    expect(whole.holdsStatement()).toBe(false);
-    expect(fragment`(${whole})`.holdsStatement()).toBe(true);
-    expect(fragment`a ${fragment`(${whole})`}`.holdsStatement()).toBe(true);
-    expect(fragment`a ${fragment`b ${1}`}`.holdsStatement()).toBe(false);
+    expect(holdsStatement(whole)).toBe(false);
+    expect(holdsStatement(fragment`(${whole})`)).toBe(true);
+    expect(holdsStatement(fragment`a ${fragment`(${whole})`}`)).toBe(true);
+    expect(holdsStatement(fragment`a ${fragment`b ${1}`}`)).toBe(false);
   });
 });

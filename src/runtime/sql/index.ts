@@ -1,5 +1,7 @@
 export {
+  boundValues,
   fragment,
+  holdsStatement,
   identifier,
   inlineSql,
   isFragment,
