@@ -147,6 +147,17 @@ describe("a value written to a domain column", () => {
     });
   });
 
+  it("gets no cast in a column of the base type itself", () => {
+    const plain = defineTable((c) => ({ doc: c.jsonb(), docs: c.jsonb().array() }));
+    const { public: tables } = defineDatabase({ public: { plain } });
+
+    expect(
+      insert(tables.plain)
+        .values({ doc: { a: 1 }, docs: [{ a: 1 }] })
+        .toSql().text,
+    ).toBe('insert into "public"."plain" ("doc", "docs") values ($1, $2)');
+  });
+
   it("has the same SQL text for a NULL, which stays a SQL NULL", async () => {
     const withNulls = insert(db.public.items).values({ id: 1, ...nulls });
 
