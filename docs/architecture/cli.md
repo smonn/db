@@ -158,7 +158,7 @@ sequenceDiagram
   Gen->>FS: write each moved file to a temporary name and rename it into place, each after any moving file at its new name, then remove their old names
 ```
 
-`rebase` moves the Committed migrations that the base ref lacks onto its tip, rewriting their sequence and headers offline. `--onto <ref>` names the ref, by default `refs/remotes/origin/HEAD`. `dev/cli` reads the ref's files with `git ls-tree` and `git cat-file`, and needs git 2.30 or newer for `rev-parse --end-of-options`. It writes nothing and refuses when:
+`rebase` moves the Committed migrations that the base ref lacks onto its tip, rewriting their sequence and headers offline and with no database. `--onto <ref>` names the ref, by default `refs/remotes/origin/HEAD`. `dev/cli` reads the ref's files with `git ls-tree` and `git cat-file`, and needs git 2.30 or newer for `rev-parse --end-of-options`. It writes nothing and refuses when:
 
 - the folder is missing or gitignored;
 - git shows a changed, untracked, or gitignored top-level `.sql` or `.sql.tmp` file in it other than `current.sql`;
@@ -179,6 +179,6 @@ A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020) so it ho
 
 `generate`, `commit`, and `reset` share a `pg_try_advisory_lock` on the Dev database under a key distinct from the migrator's, and a second run exits at once with an error naming the lock. A waiting run would only redo the first run's reset, and failing at once gives quick feedback when several agent sessions share one Dev database. Every reset also takes the migrator's own lock, polled for, so a runtime `migrate` on the Dev database waits for the reset instead of racing its wipe, and a reset prints `waiting for the migrator's lock` to stderr while it polls.
 
-`generate` holds the migrator's lock from its Dev database check until the run ends, Shadow work included, and `commit` holds it from before its check until the run ends.
+`generate` holds the migrator's lock from its Dev database check until the run ends, Shadow work included, and `commit` from before its check until the run ends.
 
 Under `--watch`, each run takes the Dev and migrator locks on its own session, and a third advisory key, `WATCH_LOCK_KEY`, held for the whole watch, refuses a second watcher.
