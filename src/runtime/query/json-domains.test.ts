@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defineDatabase, defineDomain, defineTable } from "../definition/index.ts";
-import { createClient, from, insert, update } from "./index.ts";
+import { createClient, from, insert, sql, update } from "./index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 
 const testDatabase = useTestDatabase();
@@ -22,7 +22,15 @@ const setup = [
   "create table public.t (id integer primary key, b public.domjsonb)",
 ].join("; ");
 
+// postgres.js v4 loads the database's domains when a query first meets a type it doesn't know, and
+// writes a param of a domain it loaded differently from one of a domain created later.
+const loadedBefore = createClient(testDatabase.ownPool({ max: 1 }));
+
 beforeAll(async () => {
+  await testDatabase.driver.execute(
+    "create type public.met as enum ('a'); create table public.meets (m public.met)",
+  );
+  await loadedBefore.run(sql`insert into public.meets values (${"a"})`);
   // Created once: the connection has not met these types, and postgres.js caches prepared statements.
   await testDatabase.driver.execute(setup);
 });
@@ -50,6 +58,22 @@ describe("domains over jsonb", () => {
     const rows = await client.all(from(db.public.t));
 
     expect(rows).toStrictEqual([{ id: 1, b: value }]);
+  });
+
+  it.each(values)(
+    "round-trips %s on a connection that loaded its types before the domain existed",
+    async (_name, value) => {
+      await loadedBefore.run(insert(db.public.t).values({ id: 1, b: value }));
+
+      expect(await loadedBefore.all(from(db.public.t))).toStrictEqual([{ id: 1, b: value }]);
+    },
+  );
+
+  it("binds the value as JSON text, which Postgres casts", () => {
+    expect(insert(db.public.t).values({ id: 1, b: "text" }).toSql()).toStrictEqual({
+      text: 'insert into "public"."t" ("id", "b") values ($1, $2::text::jsonb)',
+      params: [1, '"text"'],
+    });
   });
 
   it("inserts several rows at once, and a NULL", async () => {
