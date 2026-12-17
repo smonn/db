@@ -40,7 +40,11 @@ export function refuseTypeChanges(catalogs: Catalogs, against: Against = "shadow
 
 const ARTICLES: Readonly<Record<string, string>> = { enum: "an enum", domain: "a domain" };
 
-/** The new type is created in "create or alter schema or type" and the old one drops in "drop type", so their names would clash. */
+/**
+ * The new type is created in "create or alter schema or type" and the old one drops in "drop type",
+ * so their names would clash. A replaced-type aside would free the name, but each column of the
+ * type keeps its spelling, so nothing retypes it before the aside drops (#604).
+ */
 function refuseKindSwitch(before: Fact, after: Fact, from: Catalog, against: Against): void {
   const now = ARTICLES[after.kind];
   if (!Object.hasOwn(ARTICLES, before.kind) || now === undefined || before.kind === after.kind) {
@@ -49,7 +53,7 @@ function refuseKindSwitch(before: Fact, after: Fact, from: Catalog, against: Aga
   throw new Error(
     refusal(
       against,
-      `Generate can't replace the ${before.kind} ${qualified(before, from)} with ${now} of the same name in one migration: it creates types before it drops them, so the two would clash`,
+      `Generate can't replace the ${before.kind} ${qualified(before, from)} with ${now} of the same name in one migration: each column of the type keeps the name, so it would need a retype through text that generate writes only for an enum whose labels change`,
       `remove the ${before.kind} from the Definition and commit that migration, then add the ${after.kind}.`,
     ),
   );
