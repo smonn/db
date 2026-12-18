@@ -98,17 +98,33 @@ describe("parseBytea", () => {
   });
 
   it.each([
-    "\\",
-    "ab\\\\\\",
-    String.raw`\4`,
-    String.raw`\01`,
-    String.raw`\400`,
-    String.raw`\018`,
-    String.raw`\a00`,
-    "a\nb",
-    "é",
-    "\u007F",
-  ])("refuses malformed escape text %j, naming it", (text) => {
-    expect(() => parseBytea(text)).toThrow(`Can't read bytea "${text}"`);
+    ["\\", 0],
+    ["ab\\\\\\", 4],
+    [String.raw`\4`, 0],
+    [String.raw`\01`, 0],
+    [String.raw`\400`, 0],
+    [String.raw`\018`, 0],
+    [String.raw`\a00`, 0],
+    ["a\nb", 1],
+    ["é", 0],
+    ["\u007F", 0],
+  ])("refuses malformed escape text %j, naming the offset", (text, offset) => {
+    expect(() => parseBytea(text)).toThrow(
+      `Can't read bytea at offset ${offset}: ${JSON.stringify(text.slice(offset, offset + 20))}`,
+    );
+  });
+
+  it("keeps a long bad input out of the message", () => {
+    const text = `${"a".repeat(1000)}\\z${"b".repeat(1000)}`;
+    expect(() => parseBytea(text)).toThrow(/^Can't read bytea at offset 1000: .{1,40}$/u);
+  });
+
+  it("reads a 10 MB escape-format string", () => {
+    const size = 10 * 1024 * 1024;
+    const text = `${"a".repeat(size - 1)}\\\\`;
+    const bytes = parseBytea(text);
+    expect(bytes).toHaveLength(size);
+    expect(bytes[0]).toBe(0x61);
+    expect(bytes[size - 1]).toBe(0x5c);
   });
 });
