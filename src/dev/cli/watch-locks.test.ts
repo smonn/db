@@ -1,13 +1,20 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { nodeFileSystem } from "../../adapters/node/index.ts";
 import {
+  advisoryLockHolderPid,
   backendPid,
   untilMigrationLockAttempted,
   useTestDatabase,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { acquireMigrationLock } from "../../runtime/internal/index.ts";
-import { commit, DevDatabaseLockedError, WatcherLockedError } from "../generate/index.ts";
-import { errorOf, useWatchProject } from "./watch.test-helper.ts";
+import {
+  commit,
+  DevDatabaseLockedError,
+  WATCH_LOCK_KEY,
+  WatcherLockedError,
+} from "../generate/index.ts";
+import { errorOf, QUIET_FOR_MS, useWatchProject } from "./watch.test-helper.ts";
 
 const db = useTestDatabase();
 const project = useWatchProject(db);
@@ -73,5 +80,49 @@ describe("watch and the locks", () => {
       expect(watching.runs).toStrictEqual([]);
       expect(watching.lines).toContain("waiting for the migrator's lock");
     });
+  });
+});
+
+const LOST = "stopped watching: lost the Dev database session";
+
+async function endLockSession(): Promise<void> {
+  const pid = await advisoryLockHolderPid(db.driver, WATCH_LOCK_KEY);
+  await db.driver.query("select pg_terminate_backend($1::int)", [pid]);
+}
+
+describe("watch and a lost lock session", () => {
+  it("stops watching and rejects when its lock's session ends while idle", async () => {
+    const watching = project.startWatch({ lockPingMs: 20 });
+    const count = await watching.quiet();
+
+    await endLockSession();
+
+    await expect(watching.watching).rejects.toThrow(LOST);
+    await project.writeTable("id: c.integer(), name: c.text()");
+    await delay(QUIET_FOR_MS);
+    expect(watching.runs).toHaveLength(count);
+  });
+
+  it("lets the run in flight finish and report before it rejects", async () => {
+    const real = nodeFileSystem();
+    let ending: Promise<void> | undefined;
+    const watching = project.startWatch({
+      lockPingMs: 20,
+      // The session ends once the first run holds its locks and has written current.sql.
+      fileSystem: {
+        ...real,
+        async writeFile(path, content) {
+          await real.writeFile(path, content);
+          ending ??= endLockSession();
+        },
+      },
+    });
+
+    await expect(watching.watching).rejects.toThrow(LOST);
+    await ending;
+    // macOS can report a write made before the watchers started, and its rerun can begin before
+    // the next ping, so only the first run is pinned.
+    expect(watching.runs[0]).toMatchObject({ ok: true, result: { file: "written" } });
+    expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
   });
 });

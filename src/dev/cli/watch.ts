@@ -44,6 +44,8 @@ export type WatchOptions = {
   readonly onInterrupt?: OnInterrupt | undefined;
   /** Stops watching. It ends a Definition load or a lock wait in progress; the rest of a run goes on. */
   readonly signal: AbortSignal;
+  /** How often to check the session holding the watcher lock, in milliseconds; 5000 by default. */
+  readonly lockPingMs?: number | undefined;
   /** Called once, when the watcher lock is held and the first run is about to start. */
   readonly onWatching?: (() => void) | undefined;
   /**
@@ -67,10 +69,13 @@ const UNKNOWN: unique symbol = Symbol("unknown");
  * migrations folder, until `signal` aborts (ADR-0032). Each run loads the Definition in a fresh
  * Worker and takes the Dev and migrator locks for its own length only. A failed run keeps the last
  * good Dev database, and watching goes on. Refuses at start while another watcher holds the
- * watcher lock.
+ * watcher lock. When the lock's session fails, stops as an abort does and rejects with a
+ * lost-lock error.
  */
 export function watch(options: WatchOptions): Promise<void> {
-  return withWatchLock(options.driver, () => watchLocked(options));
+  return withWatchLock(options.driver, (lost) => watchLocked(options, lost), {
+    pingMs: options.lockPingMs,
+  });
 }
 
 /** What watch carries from one run to the next. */
@@ -81,7 +86,7 @@ type WatchState = {
   written: string | undefined | typeof UNKNOWN;
 };
 
-async function watchLocked(options: WatchOptions): Promise<void> {
+async function watchLocked(options: WatchOptions, lost: AbortSignal): Promise<void> {
   const { migrations, signal } = options;
   const state: WatchState = {
     files: new Set([options.definition]),
@@ -108,7 +113,8 @@ async function watchLocked(options: WatchOptions): Promise<void> {
   watchers.rebuild(directories());
   options.onWatching?.();
   const loop = runLoop({ run, quietMs: QUIET_MS });
-  if (!signal.aborted) await once(signal, "abort");
+  const stop = AbortSignal.any([signal, lost]);
+  if (!stop.aborted) await once(stop, "abort");
   watchers.close();
   await loop.stop();
 }
