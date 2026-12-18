@@ -260,7 +260,7 @@ describe("generate refuses domain changes it can't write", () => {
     await expect(
       generateFrom(asDomain, "create type public.mood as enum ('a');\n"),
     ).rejects.toThrow(
-      `Generate can't replace the enum "public"."mood" with a domain of the same name in one migration: it creates types before it drops them, so the two would clash. Generate wrote no migration: remove the enum from the Definition and commit that migration, then add the domain.`,
+      `Generate can't replace the enum "public"."mood" with a domain of the same name in one migration: each column of the type keeps the name, so it would need a retype through text that generate writes only for an enum whose labels change. Generate wrote no migration: remove the enum from the Definition and commit that migration, then add the domain.`,
     );
     await expect(generateFrom(asEnum, "create domain public.mood as text;\n")).rejects.toThrow(
       `Generate can't replace the domain "public"."mood" with an enum of the same name in one migration`,

@@ -4,6 +4,7 @@ import { catalogBuilder, type Catalog } from "../catalog/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
 import { diff } from "./diff.ts";
+import { plain } from "./indexes.test-helper.ts";
 
 const db = useTestDatabase();
 
@@ -89,6 +90,32 @@ drop type "public"."thing_old";
     expect(diff(await introspect(db.driver), to).sql).toBe("");
   });
 
+  it("adds an index and a foreign key to the new table with no hazard, since it holds no rows", async () => {
+    await build(thing(kind));
+    const to = thing("table", (builder) => {
+      builder.index("public", "thing", "thing_name_idx", plain("name"));
+      builder.table("public", "owners");
+      builder.column("public", "owners", "id", { type: "text", notNull: true });
+      builder.primaryKey("public", "owners", "owners_pkey", { columns: ["id"] });
+      builder.foreignKey("public", "thing", "thing_name_fkey", {
+        columns: ["name"],
+        target: { schema: "public", table: "owners", columns: ["id"] },
+        onDelete: "no action",
+        onUpdate: "no action",
+        match: "simple",
+        deferrable: "not deferrable",
+      });
+    });
+
+    const { sql, hazards } = diff(await introspect(db.driver), to);
+
+    expect(sql).toContain(`create index "thing_name_idx"`);
+    expect(sql).toContain(`add constraint "thing_name_fkey" foreign key`);
+    expect(hazards).toStrictEqual([]);
+    await db.driver.execute(sql);
+    expect(diff(await introspect(db.driver), to).sql).toBe("");
+  });
+
   it("takes the next name when thing_old is taken", async () => {
     await build(thing(kind, spare));
     const to = thing("table", spare);
@@ -155,6 +182,17 @@ describe("the aside of a replaced type", () => {
 
     expect(sql).toContain(`rename to "${ASIDE}";`);
     expect(sql).toContain(`rename to "${NUMBERED}";`);
+  });
+
+  // Swaps choose their asides before any replaced type, whatever the catalog's order (#604).
+  it("leaves a swapped enum declared after it a different aside", () => {
+    const from = entries(["p", `${LONG}a`, "enum"], ["p", `${LONG}b`, "enum"]);
+    const to = entries(["p", `${LONG}a`, "table"], ["p", `${LONG}b`, "reordered"]);
+
+    const { sql } = diff(from, to);
+
+    expect(sql).toContain(`alter type "p"."${LONG}b" rename to "${ASIDE}";`);
+    expect(sql).toContain(`alter type "p"."${LONG}a" rename to "${NUMBERED}";`);
   });
 
   it("ignores the asides of other schemas", () => {

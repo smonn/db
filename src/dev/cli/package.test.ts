@@ -24,11 +24,11 @@ const config: unknown = await import(pathToFileURL(join(repo, "tsdown.config.ts"
 const entries = stringRecord(field(field(config, "default"), "entry"), "tsdown.config.ts entry");
 
 const CONSUMER = `import { defineDatabase, type Fragment } from "@smonn/db";
-import { defineConfig, type Config } from "@smonn/db/dev";
+import { defineConfig, WatcherLockedError, type Config } from "@smonn/db/dev";
 import { nodeMigrationSource } from "@smonn/db/node";
 import { postgresJsDriver } from "@smonn/db/postgres-js";
 
-export const used: unknown[] = [defineDatabase, defineConfig, nodeMigrationSource, postgresJsDriver];
+export const used: unknown[] = [defineDatabase, defineConfig, nodeMigrationSource, postgresJsDriver, WatcherLockedError];
 export type Used = [Fragment, Config];
 `;
 

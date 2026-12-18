@@ -7,7 +7,8 @@ import type { Scan } from "../diff/index.ts";
  *
  * Drops share one transitive walk (#372): only `n` edges block, an object reached through any
  * other edge drops with its owner, and a dependent of one drop that another drop removes is no
- * blocker, as in a multi-object `DROP`. A column the plan retypes stops depending on a type it
+ * blocker, as in a multi-object `DROP`. The walk skips a generation expression the plan drops
+ * first, so the column it belongs to stays. A column the plan retypes stops depending on a type it
  * drops, so the walk stops there and leaves its dependents to the retype. A retype reads the column's direct dependents of the kinds `ALTER COLUMN ... TYPE`
  * refuses, reported as their owner (a view for its rule, a column for its generation expression),
  * unless a planned drop removes them or they are a generation expression the plan drops first.
@@ -42,6 +43,8 @@ closure(root_classid, root_objid, root_objsubid, classid, objid, objsubid) as (
   where not exists (
     select from retyped t
     where t.classid = c.classid and t.objid = c.objid and t.objsubid = c.objsubid)
+    -- a generation expression the plan drops first
+    and not exists (select from removed m where m.classid = x.classid and m.objid = x.objid)
 ),
 nodes as (select distinct classid, objid, objsubid from closure),
 drop_blockers as (
