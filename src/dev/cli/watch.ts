@@ -47,8 +47,9 @@ export type WatchOptions = {
   /** Called once, when the watcher lock is held and the first run is about to start. */
   readonly onWatching?: (() => void) | undefined;
   /**
-   * Receives every run that ends before `signal` aborts, so nothing reports after the caller has
-   * announced it stopped. A run in flight at the abort still finishes, but reports nothing.
+   * Receives every run that ends, the one in flight when `signal` aborts included, before `watch`
+   * settles. After the abort, a failed run reports only a failed catch-up: an earlier failure, such as
+   * an abandoned Definition load or lock wait, wrote nothing.
    */
   readonly report: (run: WatchRun) => void;
   /** Loads the Definition, by default in a fresh Worker. */
@@ -142,12 +143,13 @@ async function runOnce(
     const loaded = await loadGraph(options, state);
     const result = await generateFromCatalog({ ...generateOptions(options), definition: loaded });
     state.written = await contentAfter(result, before);
-    if (!options.signal.aborted) options.report({ ...timing(), ok: true, result });
+    options.report({ ...timing(), ok: true, result });
   } catch (error) {
     // A failed catch-up still left `current.sql` as generate settled it.
     state.written =
       error instanceof CatchUpFailedError ? await contentAfter(error.generated, before) : UNKNOWN;
-    if (!options.signal.aborted) options.report({ ...timing(), ok: false, error });
+    if (!options.signal.aborted || error instanceof CatchUpFailedError)
+      options.report({ ...timing(), ok: false, error });
   }
 }
 
