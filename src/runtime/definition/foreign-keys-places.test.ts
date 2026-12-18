@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placesOf } from "./foreign-keys.ts";
+import { placesOf } from "./foreign-keys-places.ts";
 
 describe("placesOf", () => {
   it("records where each column of a table lives, and skips every entry that isn't one", () => {
