@@ -1,6 +1,7 @@
 import type { Columns } from "./column.ts";
 import { type ColumnFactories, factories } from "./factories.ts";
 import { declaredForeignKeysOf } from "./foreign-keys.ts";
+import { generationsOf } from "./generations.ts";
 import { indexesOf } from "./indexes.ts";
 import type { ColumnRefs } from "./refs.ts";
 import type { ExtrasArgs, KeyOf, KeySetsOf } from "./table-extras.ts";
@@ -69,6 +70,7 @@ type Extras = {
   readonly unique?: unknown;
   readonly foreignKeys?: unknown;
   readonly indexes?: unknown;
+  readonly generated?: unknown;
   readonly renamedFrom?: unknown;
   readonly name?: unknown;
 };
@@ -100,6 +102,7 @@ export function defineTable<C extends Columns, Args extends ExtrasArgs<C, Args>>
   const { primaryKey, uniques, declaredForeignKeys, indexes } = keysOf(columns, own, declared);
   const renamedFrom = renamedFromOf(declared?.renamedFrom);
   const explicitName = sqlNameOf(declared?.name);
+  const generations = generationsOf(columns, own, declared?.generated);
   refuseKeyAndUnique(columns);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the key names are checked above.
   return {
@@ -109,6 +112,7 @@ export function defineTable<C extends Columns, Args extends ExtrasArgs<C, Args>>
     uniques,
     declaredForeignKeys,
     indexes,
+    generations,
     explicitName,
     renamedFrom,
   } as unknown as TableDefinition<C, KeyOf<C, Args>, KeySetsOf<C, Args>>;
@@ -125,6 +129,24 @@ type ValueOf<Col, Keyed extends boolean = false> = Keyed extends true
   : TypesOf<Col>["notNull"] extends true
     ? TypesOf<Col>["value"]
     : TypesOf<Col>["value"] | null;
+
+/** The keys of the columns `.generatedAs()` marked, which Postgres computes, so no write names one. */
+export type GeneratedKeys<T extends TableDefinition> = {
+  [K in keyof T["columns"]]: T["columns"][K]["~types"]["generatedAs"] extends true ? K : never;
+}[keyof T["columns"]];
+
+/** The keys of the columns Postgres writes itself, generated or `identity("always")`, which no update sets. */
+export type AlwaysKeys<T extends TableDefinition> =
+  | GeneratedKeys<T>
+  | {
+      [K in keyof T["columns"]]: T["columns"][K] extends {
+        readonly "~types": { readonly identityMode: infer Mode };
+      }
+        ? "always" extends Mode
+          ? K
+          : never
+        : never;
+    }[keyof T["columns"]];
 
 /** The row type of table `T`, inferred from its columns. A driver's untyped result row is `DriverRow` in the ports module. */
 export type Row<T extends TableDefinition> = {

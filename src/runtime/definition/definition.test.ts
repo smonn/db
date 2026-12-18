@@ -18,6 +18,7 @@ const PLAIN = {
   notNull: false,
   default: undefined,
   identity: undefined,
+  generation: undefined,
   primaryKey: false,
   unique: false,
   indexes: [],

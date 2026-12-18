@@ -1,4 +1,4 @@
-export type { Column, Columns, ColumnState } from "./column.ts";
+export type { Column, Columns, ColumnState, Storage } from "./column.ts";
 export type { ColumnFactories } from "./factories.ts";
 export type { ForeignKeyAction, ForeignKeyOptions, Target } from "./references.ts";
 export type { ForeignKey } from "./foreign-keys.ts";
@@ -20,7 +20,7 @@ export { isDomain } from "./domain.ts";
 export type { Domain, DomainBase } from "./domain.ts";
 export type { Enum, EnumOptions } from "./enum.ts";
 export type { Database } from "./database.ts";
-export type { Row } from "./definition.ts";
+export type { AlwaysKeys, GeneratedKeys, Row } from "./definition.ts";
 export type { Table, TableDefinition } from "./table.ts";
 export type { KeySet } from "./table-extras.ts";
 export type { ColumnRefs, Ref } from "./refs.ts";

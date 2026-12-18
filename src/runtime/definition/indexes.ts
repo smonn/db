@@ -66,7 +66,7 @@ function indexOf(own: RuntimeRefs, entry: unknown): TableIndex {
     where: whereOf(own, where),
   };
   requireMethodSupport(index);
-  rememberExpression(index, own, where);
+  rememberExpression(index, own, where, "indexes");
   return index;
 }
 
@@ -105,7 +105,7 @@ function requireNameForExpressions(name: string | undefined, keys: readonly Inde
 
 function whereOf(own: RuntimeRefs, given: unknown): string | undefined {
   if (given === undefined) return undefined;
-  const text = expressionOf(own, given);
+  const text = expressionOf(own, given, "indexes");
   if (text !== undefined) return text;
   throw new TypeError("The table's indexes takes where as an sql expression");
 }
@@ -116,7 +116,7 @@ function keysOf(
   listed: readonly ListedKey[],
   given: readonly unknown[],
 ): { keys: IndexKey[]; include: string[] } {
-  const expressions = listed.map(({ ref }) => expressionOf(own, ref));
+  const expressions = listed.map(({ ref }) => expressionOf(own, ref, "indexes"));
   const plain = listed.flatMap(({ ref }, at) => (expressions[at] === undefined ? [ref] : []));
   const columns = keyColumns(own, [...plain, ...given], "indexes");
   const keys = listed.map(({ ref, descending, nullsFirst }, at): IndexKey => {
@@ -124,7 +124,7 @@ function keysOf(
     // Stryker disable next-line StringLiteral: 1 survivor: columns holds a name for every plain key, so shift() finds one.
     if (expression === undefined) return { column: columns.shift() ?? "", descending, nullsFirst };
     const key = { expression, descending, nullsFirst };
-    rememberExpression(key, own, ref);
+    rememberExpression(key, own, ref, "indexes");
     return key;
   });
   return { keys, include: columns };

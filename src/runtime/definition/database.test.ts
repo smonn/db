@@ -17,6 +17,7 @@ describe("defineDatabase", () => {
       uniques: [],
       declaredForeignKeys: [],
       indexes: [],
+      generations: {},
       explicitName: undefined,
       renamedFrom: undefined,
       foreignKeys: [],

@@ -92,6 +92,12 @@ function viewTable(table: Table): Table {
       viewIndex(index, column, (holder, text) => expressionText(table, holder, text)),
     ),
     foreignKeys: table.foreignKeys.map((key) => ({ ...key, columns: key.columns.map(column) })),
+    generations: Object.fromEntries(
+      Object.entries(table.generations).map(([key, generation]) => [
+        column(key),
+        { expression: expressionText(table, generation, generation.expression) },
+      ]),
+    ),
   };
 }
 
@@ -123,6 +129,6 @@ export function expressionText(table: Table, holder: object, text: string): stri
   if (renamed !== undefined) return renamed;
   if (Object.entries(table.columnNames).every(([key, name]) => key === name)) return text;
   throw new Error(
-    `An index of ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} holds an expression that another copy of @smonn/db built, so its columns can't take their SQL names; take defineTable and defineDatabase from one copy of the package`,
+    `An index or generated column of ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} holds an expression that another copy of @smonn/db built, so its columns can't take their SQL names; take defineTable and defineDatabase from one copy of the package`,
   );
 }

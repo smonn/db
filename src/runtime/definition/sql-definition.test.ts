@@ -135,14 +135,16 @@ describe("the SQL view of an index expression", () => {
     expect(() =>
       defineDatabase({ public: { people: foreignCopy(people()) } }, { casing: "snake_case" }),
     ).toThrow(
-      `An index of "public"."people" holds an expression that another copy of @smonn/db built, so its columns can't take their SQL names; take defineTable and defineDatabase from one copy of the package`,
+      `An index or generated column of "public"."people" holds an expression that another copy of @smonn/db built, so its columns can't take their SQL names; take defineTable and defineDatabase from one copy of the package`,
     );
   });
 
   it("refuses a WHERE predicate it can't rename", () => {
     expect(() =>
       defineDatabase({ public: { people: foreignCopy(wherePeople()) } }, { casing: "snake_case" }),
-    ).toThrow('An index of "public"."people" holds an expression that another copy');
+    ).toThrow(
+      'An index or generated column of "public"."people" holds an expression that another copy',
+    );
   });
 
   it("refuses an expression key it can't rename when only some columns change their name", () => {
@@ -152,7 +154,9 @@ describe("the SQL view of an index expression", () => {
     );
     expect(() =>
       defineDatabase({ public: { mixed: foreignCopy(mixed) } }, { casing: "snake_case" }),
-    ).toThrow('An index of "public"."mixed" holds an expression that another copy');
+    ).toThrow(
+      'An index or generated column of "public"."mixed" holds an expression that another copy',
+    );
   });
 
   it("keeps the text when no column changes its name", () => {

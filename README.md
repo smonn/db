@@ -536,6 +536,30 @@ Labels stay in the order you list them, which is the order the enum compares in.
 
 Call `.array()` before any modifier, to make it a one-dimensional array of its type, as `lately` does. Only `.name()`, `.renamedFrom()`, `.index()`, and `.codec()` may come before it. Postgres can't make elements NOT NULL, so its row type is `("sad" | "ok" | "good" | null)[]`, and `.notNull()` and `.default()` apply to the whole column, as `.notNull()` does here. A builder query returns these arrays parsed, with `null` for a NULL element. In a `json[]` or `jsonb[]` column each element is one JSON value, so an element that is a JS array stays one value instead of adding a dimension. In raw `sql`, a nested JS array in a `jsonb[]` param is another dimension. Raw `sql` gets what postgres.js parses, and it reads the database's types once per pool, at the latest when a query first meets an enum or domain. An enum or domain array whose type that read found arrives as an array of its base type's values, with `null` for a NULL element, and any other arrives as array text such as `{a,NULL}`. Create a new pool to get the first form.
 
+### Generated columns
+
+`.generatedAs()` marks a column that Postgres computes, and the table's second callback gives its expression under `generated`, naming columns through the callback's references:
+
+```ts file=db/generated.ts
+import { defineDatabase, defineTable, sql } from "@smonn/db";
+
+export default defineDatabase({
+  public: {
+    lines: defineTable(
+      (c) => ({
+        price: c.integer().notNull(),
+        qty: c.integer().notNull(),
+        total: c.integer().generatedAs(),
+        half: c.integer().generatedAs("virtual"),
+      }),
+      (t) => ({ generated: { total: sql`${t.price} * ${t.qty}`, half: sql`${t.price} / 2` } }),
+    ),
+  },
+});
+```
+
+A column is `stored` unless you pass `"virtual"`, which Postgres 18 computes on read but can't index (ADR-0034). It takes no `.default()` or `.identity()`, and no insert or update can set it.
+
 ### Codecs
 
 A column's row type follows its Postgres type, so a `date` column reads as a `string`. `.codec()` swaps in another value. A Codec is `decode` from the column's base value and `encode` back to it, and only the query layer runs it: the driver, the catalog, and the migrations never see one, so adding or changing a codec generates nothing. `plainDate` ships with the package and maps `date` to `Temporal.PlainDate`. It reads `globalThis.Temporal` when it runs and throws if there is none. Node 24 has none, so install a Temporal polyfill first.
