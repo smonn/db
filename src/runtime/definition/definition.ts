@@ -135,6 +135,19 @@ export type GeneratedKeys<T extends TableDefinition> = {
   [K in keyof T["columns"]]: T["columns"][K]["~types"]["generatedAs"] extends true ? K : never;
 }[keyof T["columns"]];
 
+/** The keys of the columns Postgres writes itself, generated or `identity("always")`, which no update sets. */
+export type AlwaysKeys<T extends TableDefinition> =
+  | GeneratedKeys<T>
+  | {
+      [K in keyof T["columns"]]: T["columns"][K] extends {
+        readonly "~types": { readonly identityMode: infer Mode };
+      }
+        ? "always" extends Mode
+          ? K
+          : never
+        : never;
+    }[keyof T["columns"]];
+
 /** The row type of table `T`, inferred from its columns. A driver's untyped result row is `DriverRow` in the ports module. */
 export type Row<T extends TableDefinition> = {
   -readonly [K in keyof T["columns"]]: ValueOf<

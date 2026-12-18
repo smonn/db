@@ -1,4 +1,11 @@
-import type { GeneratedKeys, KeySet, Row, SqlClass, Table } from "../definition/index.ts";
+import type {
+  AlwaysKeys,
+  GeneratedKeys,
+  KeySet,
+  Row,
+  SqlClass,
+  Table,
+} from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import type { Expr } from "./expr.ts";
 import { assertColumns, cellOf, has, returning } from "./clauses.ts";
@@ -7,16 +14,19 @@ import { onConflict, type ConflictStatement, type OnConflict } from "./on-confli
 import { columnIdentifier, type Classes } from "./refs.ts";
 import { assertRegistered, brand, unfinished, type Many } from "./statement.ts";
 
+/** The columns an insert may name: every one but a generated column. */
+type WritableKeys<T extends Table> = Exclude<keyof Row<T>, GeneratedKeys<T>>;
+
 /** A column the database can fill: nullable, or with a default or an identity. */
 type OptionalKeys<T extends Table> = {
-  [K in Exclude<keyof Row<T>, GeneratedKeys<T>>]: null extends Row<T>[K]
+  [K in WritableKeys<T>]: null extends Row<T>[K]
     ? K
     : T["columns"][K]["~types"]["generated"] extends true
       ? K
       : never;
-}[Exclude<keyof Row<T>, GeneratedKeys<T>>];
+}[WritableKeys<T>];
 
-type RequiredKeys<T extends Table> = Exclude<keyof Row<T>, OptionalKeys<T> | GeneratedKeys<T>>;
+type RequiredKeys<T extends Table> = Exclude<WritableKeys<T>, OptionalKeys<T>>;
 
 /**
  * A NOT NULL column with neither a default nor an identity is required; a generated column is
@@ -162,16 +172,7 @@ export function insert<T extends Table>(
       : never;
   },
   T["~keys"],
-  | {
-      [K in keyof Row<T>]: T["columns"][K] extends {
-        readonly "~types": { readonly identityMode: infer Mode };
-      }
-        ? "always" extends Mode
-          ? K
-          : never
-        : never;
-    }[keyof Row<T>]
-  | GeneratedKeys<T>
+  AlwaysKeys<T>
 > {
   assertRegistered(table);
   return needsValues(table);

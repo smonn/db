@@ -20,7 +20,7 @@ export { isDomain } from "./domain.ts";
 export type { Domain, DomainBase } from "./domain.ts";
 export type { Enum, EnumOptions } from "./enum.ts";
 export type { Database } from "./database.ts";
-export type { GeneratedKeys, Row } from "./definition.ts";
+export type { AlwaysKeys, GeneratedKeys, Row } from "./definition.ts";
 export type { Table, TableDefinition } from "./table.ts";
 export type { KeySet } from "./table-extras.ts";
 export type { ColumnRefs, Ref } from "./refs.ts";
