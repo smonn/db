@@ -78,12 +78,12 @@ export function runTracker(cwd: string): RunTracker {
 }
 
 /**
- * Whether the watch log may use colors: `FORCE_COLOR` decides when set and non-empty (`0` is off),
+ * Whether the watch log may use colors: `FORCE_COLOR` decides when set and non-empty (`0` and `false` are off),
  * else a non-empty `NO_COLOR` turns them off, else both streams must be TTYs.
  */
 export function useColor(env: Readonly<Record<string, string | undefined>>, tty: boolean): boolean {
   const force = env["FORCE_COLOR"];
-  if (force !== undefined && force !== "") return force !== "0";
+  if (force !== undefined && force !== "") return force !== "0" && force !== "false";
   const none = env["NO_COLOR"];
   if (none !== undefined && none !== "") return false;
   return tty;
