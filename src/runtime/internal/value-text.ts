@@ -49,7 +49,53 @@ function setClock(
   );
 }
 
+// bytea_output = 'escape': printable ASCII as itself, `\\` for a backslash, `\nnn` in octal for
+// any other byte. A pooler such as PgBouncer can drop a bytea_output startup parameter, so the
+// database's own setting decides which of the two formats arrives.
 export function parseBytea(text: string): Uint8Array {
-  if (!text.startsWith("\\x")) throw new Error(`Can't read bytea "${text}" as hex`);
-  return Uint8Array.from(text.slice(2).match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+  if (text.startsWith("\\x")) {
+    return Uint8Array.from(text.slice(2).match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+  }
+  return parseEscapeBytea(text);
+}
+
+// One pass over code units: a regex over the whole text overflows V8's stack near 8M tokens.
+function parseEscapeBytea(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length);
+  let length = 0;
+  let index = 0;
+  while (index < text.length) {
+    const [byte, width] = readByte(text, index);
+    bytes[length++] = byte;
+    index += width;
+  }
+  return bytes.subarray(0, length);
+}
+
+function readByte(text: string, index: number): readonly [byte: number, width: number] {
+  const code = text.codePointAt(index) ?? 0;
+  if (code === 0x5c) return readEscape(text, index);
+  if (code < 0x20 || code > 0x7e) throw badBytea(text, index);
+  return [code, 1];
+}
+
+function readEscape(text: string, index: number): readonly [byte: number, width: number] {
+  if (text.codePointAt(index + 1) === 0x5c) return [0x5c, 2];
+  const high = octalDigit(text, index + 1);
+  const middle = octalDigit(text, index + 2);
+  const low = octalDigit(text, index + 3);
+  if (Math.min(high, middle, low) < 0 || high > 3) throw badBytea(text, index);
+  return [high * 64 + middle * 8 + low, 4];
+}
+
+// -1 for anything but 0-7, including the end of the text.
+function octalDigit(text: string, index: number): number {
+  const digit = (text.codePointAt(index) ?? 0) - 0x30;
+  return digit >= 0 && digit <= 7 ? digit : -1;
+}
+
+function badBytea(text: string, offset: number): Error {
+  return new Error(
+    `Can't read bytea at offset ${offset}: ${JSON.stringify(text.slice(offset, offset + 20))}`,
+  );
 }

@@ -113,7 +113,6 @@ describe("postgresJsTypes in a session that changes the output style", () => {
       'timestamp "04/03/2024 05:06:07" as a Date',
     ],
     ["datestyle = 'SQL, DMY'", "'2024-03-04'::date", 'date "04/03/2024" as YYYY-MM-DD'],
-    ["bytea_output = 'escape'", "'\\x0102ff'::bytea", String.raw`bytea "\001\002\377" as hex`],
   ])("with %s, refuses to read %s, naming the value", async (setting, literal, message) => {
     const read = db.driver.transaction(async (tx) => {
       await tx.execute(`set local ${setting}`);
@@ -121,6 +120,26 @@ describe("postgresJsTypes in a session that changes the output style", () => {
     });
     await expect(read).rejects.toThrow(`Can't read ${message}`);
   });
+});
+
+describe("postgresJsTypes bytea", () => {
+  it.each(["hex", "escape"])(
+    "reads bytes and an array of them with bytea_output %s",
+    async (output) => {
+      const { rows } = await db.driver.transaction(async (tx) => {
+        await tx.execute(`set local bytea_output = ${output}`);
+        return tx.query(
+          String.raw`select '\x00415c0a7f80ff'::bytea as b, array['\x5c'::bytea, null, '\x'] as a`,
+        );
+      });
+      expect(rows).toStrictEqual([
+        {
+          b: Uint8Array.of(0x00, 0x41, 0x5c, 0x0a, 0x7f, 0x80, 0xff),
+          a: [Uint8Array.of(0x5c), null, new Uint8Array()],
+        },
+      ]);
+    },
+  );
 });
 
 describe("postgresJsTypes dates", () => {

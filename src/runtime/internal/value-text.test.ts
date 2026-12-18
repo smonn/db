@@ -66,13 +66,56 @@ describe("formatTimestamp", () => {
   });
 });
 
+// Postgres's escape output: a printable ASCII byte as itself, a backslash doubled, and any other
+// byte as a backslash and three octal digits.
+function escapeFormat(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => {
+    if (byte === 0x5c) return String.raw`\\`;
+    if (byte < 0x20 || byte > 0x7e) return `\\${byte.toString(8).padStart(3, "0")}`;
+    return String.fromCodePoint(byte);
+  }).join("");
+}
+
 describe("parseBytea", () => {
   it("reads hex pairs as bytes, in order", () => {
     expect(parseBytea(String.raw`\x00ff1080`)).toStrictEqual(Uint8Array.of(0, 255, 16, 128));
     expect(parseBytea(String.raw`\x`)).toStrictEqual(new Uint8Array());
   });
 
-  it("refuses text that isn't hex, naming it", () => {
-    expect(() => parseBytea(String.raw`\001\002`)).toThrow(`Can't read bytea "\\001\\002" as hex`);
+  it("reads escape format, every byte value in order", () => {
+    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index);
+    expect(parseBytea(escapeFormat(bytes))).toStrictEqual(bytes);
+  });
+
+  it("reads empty escape text as no bytes", () => {
+    expect(parseBytea("")).toStrictEqual(new Uint8Array());
+  });
+
+  it("reads doubled backslashes and octal escapes side by side", () => {
+    expect(parseBytea(String.raw`a\\\\\001\\b\377`)).toStrictEqual(
+      Uint8Array.of(0x61, 0x5c, 0x5c, 1, 0x5c, 0x62, 0xff),
+    );
+  });
+
+  it.each([
+    ["\\", 0],
+    ["ab\\\\\\", 4],
+    [String.raw`\4`, 0],
+    [String.raw`\01`, 0],
+    [String.raw`\400`, 0],
+    [String.raw`\018`, 0],
+    [String.raw`\a00`, 0],
+    ["a\nb", 1],
+    ["é", 0],
+    ["\u007F", 0],
+  ])("refuses malformed escape text %j, naming the offset", (text, offset) => {
+    expect(() => parseBytea(text)).toThrow(
+      `Can't read bytea at offset ${offset}: ${JSON.stringify(text.slice(offset, offset + 20))}`,
+    );
+  });
+
+  it("keeps a long bad input out of the message", () => {
+    const text = `${"a".repeat(1000)}\\z${"b".repeat(1000)}`;
+    expect(() => parseBytea(text)).toThrow(/^Can't read bytea at offset 1000: .{1,40}$/u);
   });
 });

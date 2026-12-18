@@ -62,7 +62,7 @@ describe("postgresJsConnect", () => {
     }
   });
 
-  it("reads ISO dates and hex bytea whatever the database's DateStyle and bytea_output", async () => {
+  it("reads ISO dates and bytea whatever the database's DateStyle and bytea_output", async () => {
     const name = `${db.name}_styles`;
     await db.driver.execute(`create database "${name}"`);
     await db.driver.execute(`
