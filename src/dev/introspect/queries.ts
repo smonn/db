@@ -115,15 +115,15 @@ where k.contype in ('p', 'u')
   and ${NOT_EXTENSION_MEMBER("pg_class", "c")}
 order by k.conname`;
 
-// An index is Unmodeled (ADR-0005) when it has another method, an opclass or collation other than
-// the default, storage parameters, or a tablespace, or is invalid (a failed CREATE INDEX
-// CONCURRENTLY leaves one that the planner never uses). An index that backs a primary key,
-// unique, or exclusion constraint is the constraint's fact, so it is skipped too; a foreign
-// key's `conindid` is the referenced table's index, which stays an index. `columns` and
-// `expressions` hold one entry per key, NULL where the key is the other kind; `orders`
-// holds one `<asc|desc> nulls <first|last>` per key, read from `indoption`. Postgres deparses an
-// expression key as `pg_get_indexdef` does, with the predicate through `pg_get_expr`, so a
-// spacing or cast difference in the source reads the same on both sides, as a default does.
+// An index is Unmodeled (ADR-0005) when it has another method, an opclass other than the default,
+// a collation other than the one its key inherits, storage parameters, or a tablespace, or is
+// invalid (a failed CREATE INDEX CONCURRENTLY leaves one that the planner never uses). An index
+// that backs a primary key, unique, or exclusion constraint is the constraint's fact, so it is
+// skipped too; a foreign key's `conindid` is the referenced table's index, which stays an index.
+// `columns` and `expressions` hold one entry per key, NULL where the key is the other kind;
+// `orders` holds one `<asc|desc> nulls <first|last>` per key, read from `indoption`. Postgres
+// deparses an expression key as `pg_get_indexdef` does, with the predicate through `pg_get_expr`,
+// so a spacing or cast difference in the source reads the same on both sides, as a default does.
 export const INDEXES: string = `
 select n.nspname as schema, c.relname as table, ic.relname as name, am.amname as method,
   i.indisunique as is_unique, i.indnullsnotdistinct as nulls_not_distinct,
@@ -176,11 +176,17 @@ where am.amname in ('btree', 'hash', 'gin', 'gist', 'brin')
     select from unnest(i.indkey::int2[], i.indcollation::oid[]) with ordinality
         as k(attnum, coll, position)
       left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
-      join pg_attribute ia on ia.attrelid = i.indexrelid and ia.attnum = k.position
-      join pg_type t on t.oid = ia.atttypid
     where k.position <= i.indnkeyatts
-      -- an expression key has no table column (attnum 0), so it compares to its type's collation
-      and k.coll <> case when k.attnum = 0 then t.typcollation else a.attcollation end
+      and case when k.attnum = 0
+        -- An expression key has no table column (attnum 0), and SQL can't read the collation its
+        -- expression inherits. The whole-index deparse prints COLLATE after a key exactly when
+        -- the key's collation differs from that, and spells the key as the per-key deparse with
+        -- the same flags does (#570). A predicate or a longer key that holds the same text skips
+        -- the index too, which errs toward Unmodeled.
+        then strpos(pg_get_indexdef(i.indexrelid, 0, true),
+            pg_get_indexdef(i.indexrelid, k.position::int, true) || ' COLLATE ') > 0
+        else k.coll <> a.attcollation
+      end
   )
   and c.relkind = 'r' and not c.relispartition and ${KEPT_SCHEMA}
   and ${NOT_EXTENSION_MEMBER("pg_class", "c")}

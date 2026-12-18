@@ -64,15 +64,22 @@ function renameOf(add: Added, was: string): Action {
 /**
  * Turns a dropped and an added check, key, or index of one parent with the same payload into one
  * rename, with no Hazard (ADR-0024). Two candidates on either side are ambiguous, so they stay a
- * drop and an add, as does a rename to a name `from` still holds in one of its name spaces.
+ * drop and an add, as does a rename to a name `from` still holds in one of its name spaces. The
+ * facts on a rebuilt column never pair, since its `drop column` would take the renamed fact.
  */
-export function renameByPayload(actions: readonly Action[], { from, to }: Catalogs): Action[] {
+export function renameByPayload(
+  actions: readonly Action[],
+  { from, to }: Catalogs,
+  rebuilt: Iterable<Fact>,
+): Action[] {
   const held = heldNames(from);
+  const unpaired: ReadonlySet<Fact> = new Set(rebuilt);
   const paired = new Set<Action>();
   const renames: Action[] = [];
+  const candidates = actions.filter((action) => !unpaired.has(action.fact));
   for (const [dropKind, addKind] of PAIRS) {
-    const drops = actions.filter((action) => action.kind === dropKind);
-    const adds = actions.filter((action): action is Added => action.kind === addKind);
+    const drops = candidates.filter((action) => action.kind === dropKind);
+    const adds = candidates.filter((action): action is Added => action.kind === addKind);
     for (const add of adds) {
       const drop = soleMatch(drops, add);
       if (drop === undefined || soleMatch(adds, drop) === undefined) continue;

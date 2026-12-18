@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { nodeFileSystem } from "../../adapters/node/index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { CatchUpFailedError } from "../generate/index.ts";
+import { loadDefinitionInWorker } from "./definition-loader.ts";
 import { errorOf, QUIET_FOR_MS, RUNTIME, useWatchProject } from "./watch.test-helper.ts";
 
 const db = useTestDatabase();
@@ -28,7 +29,7 @@ describe("watch", () => {
     expect(await project.columnsOfWidgets()).toStrictEqual(["id", "name"]);
   });
 
-  it("reports no run that ends after the signal aborts, though the run still finishes", async () => {
+  it("reports the run in flight when the signal aborts, before it settles", async () => {
     const stopping: Promise<void>[] = [];
     const real = nodeFileSystem();
     const watching = project.startWatch({
@@ -42,10 +43,53 @@ describe("watch", () => {
       },
     });
     await watching.watching;
+
+    expect(watching.runs).toMatchObject([{ ok: true, result: { file: "written" } }]);
+    await Promise.all(stopping);
+    expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
+  });
+
+  it("reports no failed run the signal ended in its Definition load", async () => {
+    const stopping: Promise<void>[] = [];
+    const watching = project.startWatch({
+      load: (file, options) => {
+        stopping.push(watching.stop());
+        return loadDefinitionInWorker(file, options);
+      },
+    });
+    await watching.watching;
     await Promise.all(stopping);
 
     expect(watching.runs).toStrictEqual([]);
-    expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
+  });
+
+  it("reports a failed catch-up in flight when the signal aborts", async () => {
+    const written = { after: (): void => {} };
+    const real = nodeFileSystem();
+    const watching = project.startWatch({
+      fileSystem: {
+        ...real,
+        async writeFile(path, content) {
+          await real.writeFile(path, content);
+          written.after();
+        },
+      },
+    });
+    await watching.runAfter(() => project.writeTable("id: c.integer(), name: c.text()"));
+    await db.driver.execute("create view public.names as select name from public.widgets");
+    const count = await watching.quiet();
+
+    // Resolves once the run has written current.sql and stopped: no poll deadline to outrun.
+    const stopped = new Promise<void>((resolve) => {
+      written.after = () => {
+        resolve(watching.stop());
+      };
+    });
+    await project.writeTable("id: c.integer()");
+    await stopped;
+
+    expect(watching.runs).toHaveLength(count + 1);
+    expect(errorOf(watching.runs.at(-1))).toBeInstanceOf(CatchUpFailedError);
   });
 
   it("calls onWatching once, before the first run reports", async () => {
@@ -182,6 +226,24 @@ export default defineDatabase({ public: { widgets } });
     expect(errorOf(watching.runs[0])).toBeDefined();
 
     await writeFile(join(project.dir, "db/notes.md"), "notes\n");
+    await delay(QUIET_FOR_MS);
+
+    expect(await watching.quiet()).toBe(count);
+  });
+
+  it("ignores an unrelated file in a module folder after a failed load", async () => {
+    await writeFile(
+      project.definition,
+      `import { defineDatabase } from ${RUNTIME};
+import { widgets } from "./tables/gone.ts";
+export default defineDatabase({ public: { widgets } });
+`,
+    );
+    const watching = project.startWatch();
+    const count = await watching.quiet();
+    expect(errorOf(watching.runs[0])).toBeDefined();
+
+    await writeFile(join(project.dir, "tables/.widgets.ts.swp"), "swap\n");
     await delay(QUIET_FOR_MS);
 
     expect(await watching.quiet()).toBe(count);

@@ -100,6 +100,29 @@ create unique index live on public.slots (a) where (b)::text is not null and c >
     expect(await run(fileSystem, definition)).toStrictEqual(NOTHING);
   });
 
+  it("finds no difference from an expression index that inherits its column's collation", async () => {
+    const fileSystem = memoryFileSystem({
+      ...filesIn("db/migrations", [
+        await writeMigration(
+          "000001-create-tables.sql",
+          undefined,
+          `create table public.slots (a integer, b text collate "C", c integer);
+create index by_lower on public.slots (lower(b));
+`,
+        ),
+      ]),
+    });
+    const definition = defineDatabase({
+      public: {
+        slots: defineTable(columns, (t) => ({
+          indexes: [{ columns: [sql`lower(${t.b})`], name: "by_lower" }],
+        })),
+      },
+    });
+
+    expect(await run(fileSystem, definition)).toStrictEqual(NOTHING);
+  });
+
   it("rebuilds an index whose expression or predicate changed", async () => {
     const fileSystem = await committed(`create index ix on public.slots (lower(b)) where c > 0;\n`);
     const expression = await run(
