@@ -7,6 +7,7 @@ import type {
   KeyPart,
   TableForeignKeyOptions,
 } from "./references.ts";
+import { type Keys, keysOf, type Place, type Places } from "./foreign-keys-places.ts";
 import { columnOf, type RuntimeRefs } from "./table-keys.ts";
 
 /** A foreign key once `defineDatabase` has named its target table. */
@@ -25,52 +26,18 @@ export type ForeignKey = {
   readonly deferrable: "not deferrable" | "immediate" | "deferred";
 };
 
-type Place = {
-  readonly schema: string;
-  readonly table: string;
-  readonly column: string;
-  /** The table's primary key, which a composite foreign key must point at. */
-  readonly primaryKey: readonly string[];
-};
-
-export type Places = ReadonlyMap<unknown, readonly Place[]>;
-
-type Tables = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-
 type KeyState = { readonly primaryKey: boolean; readonly unique: boolean };
 
 /** One column of a foreign key's target, with where it lives. */
 type Part = { readonly place: Place; readonly state: KeyState };
 
 /** What `foreignKeysOf` reads from the table that holds the foreign keys. */
-export type KeyedTable = {
+export type KeyedTable = Keys & {
   readonly columns: Columns;
-  readonly primaryKey: readonly string[];
   readonly declaredForeignKeys: readonly DeclaredForeignKey[];
 };
 
 type Owner = KeyedTable & { readonly schema: string; readonly table: string };
-
-function hasColumns(
-  entry: unknown,
-): entry is { readonly columns: Columns; readonly primaryKey: readonly string[] } {
-  return typeof entry === "object" && entry !== null && "columns" in entry && "primaryKey" in entry;
-}
-
-/** Records where each column value lives; `defineDatabase` is the first point where tables have names. */
-export function placesOf(schemas: Tables): Places {
-  const places = new Map<unknown, Place[]>();
-  for (const [schema, tables] of Object.entries(schemas)) {
-    for (const [table, entry] of Object.entries(tables)) {
-      if (!hasColumns(entry)) continue;
-      const { columns, primaryKey } = entry;
-      for (const [column, value] of Object.entries(columns)) {
-        places.set(value, [...(places.get(value) ?? []), { schema, table, column, primaryKey }]);
-      }
-    }
-  }
-  return places;
-}
 
 const SHAPE =
   "The table's foreignKeys takes a list of { columns, references, name?, onDelete?, onUpdate?, match?, deferrable? }";
@@ -188,11 +155,11 @@ function declaredForeignKey(
 }
 
 function ownPart(owner: Owner, column: string): Part {
-  const { schema, table, primaryKey } = owner;
+  const { schema, table } = owner;
   // Stryker disable next-line OptionalChaining: 1 survivor: the column is one of the table's own, which the entry's columnOf checks proved.
   const state = owner.columns[column]?.state;
   return {
-    place: { schema, table, column, primaryKey },
+    place: { schema, table, column, keys: keysOf(owner) },
     // Stryker disable next-line OptionalChaining: 2 survivors: same column, so `state` is defined.
     state: { primaryKey: state?.primaryKey === true, unique: state?.unique === true },
   };
@@ -255,17 +222,17 @@ function targetOf(on: string, count: number, parts: readonly Part[]): ForeignKey
   return { schema, table, columns };
 }
 
-/** What the target lacks to be a key, or undefined: one column must be a key itself, several the primary key. */
+/** What the target lacks to be a key, or undefined: one column must be a key itself, several the primary key or a unique entry. */
 function keyProblem(first: Part, count: number, columns: readonly string[]): string | undefined {
-  const { schema, table, primaryKey } = first.place;
+  const { schema, table, keys } = first.place;
   if (count === 1) {
     return first.state.primaryKey || first.state.unique
       ? undefined
       : "a primary key or unique column";
   }
-  return sameColumns(primaryKey, columns)
+  return keys.some((key) => sameColumns(key, columns))
     ? undefined
-    : `the primary key of ${qualified(schema, table)}`;
+    : `the primary key or a unique entry of ${qualified(schema, table)}`;
 }
 
 /** Postgres takes the target's columns in any order, as long as the key covers exactly them. */
