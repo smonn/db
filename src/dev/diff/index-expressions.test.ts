@@ -9,7 +9,7 @@ const db = useTestDatabase();
 
 const ascending = { descending: false, nullsFirst: false };
 
-/** An index on `lower(b)` then the extra keys, over the rows `where` holds for. */
+/** An index on `lower(b)` then the extra keys, over the rows `where` holds for; `reads` names only `b`. */
 const lowered = (where?: string, ...rest: IndexPayload["keys"]): IndexPayload => ({
   unique: false,
   method: "btree",
@@ -17,6 +17,7 @@ const lowered = (where?: string, ...rest: IndexPayload["keys"]): IndexPayload =>
   include: [],
   where,
   nullsNotDistinct: false,
+  reads: ["b"],
 });
 
 beforeEach(async () => {
@@ -56,8 +57,11 @@ describe("an index with an expression key or a predicate", () => {
 
   it("creates in Postgres and introspects back with no remaining diff", async () => {
     const wanted = table({
-      t_expr: lowered("a IS NOT NULL", { column: "c", descending: true, nullsFirst: true }),
-      t_partial: { ...plain("b"), unique: true, where: "c IS NOT NULL" },
+      t_expr: {
+        ...lowered("a IS NOT NULL", { column: "c", descending: true, nullsFirst: true }),
+        reads: ["a", "b", "c"],
+      },
+      t_partial: { ...plain("b"), unique: true, where: "c IS NOT NULL", reads: ["b", "c"] },
     });
 
     await db.driver.execute(diff(await introspect(db.driver), wanted));

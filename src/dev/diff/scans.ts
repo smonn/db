@@ -1,5 +1,5 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import { namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
+import { keyAt, namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
 import { render, type Action, type ActionKind, type Catalogs } from "./actions.ts";
 
 /**
@@ -8,12 +8,14 @@ import { render, type Action, type ActionKind, type Catalogs } from "./actions.t
  * does, `remove` walks nothing but marks a generation expression the plan drops before its drops and
  * retypes, so their walks leave it out, `rename` runs its statement before the walks, so they name
  * what it renames as the plan does, and `none` scans nothing. A declared rename is `none`, since
- * the Shadow runs those before the diff.
+ * the Shadow runs those before the diff. `rebuild` is no kind's walk: `scansOf` gives it to the drop
+ * of a column the plan adds back, which walks as `drop` and also blocks on what would drop with the
+ * column and not come back.
  */
-type Walk = "drop" | "retype" | "remove" | "rename" | "none";
+type Walk = "drop" | "retype" | "remove" | "rename" | "rebuild" | "none";
 
 /** One `Walk` per kind of `K`; the test widens `K` to prove a new kind has to name its walk. */
-export type ScanTable<K extends string> = { readonly [A in K]: Walk };
+export type ScanTable<K extends string> = { readonly [A in K]: Exclude<Walk, "rebuild"> };
 
 /** An object as `pg_get_object_address` takes it, so the scan finds it without parsing names. */
 export type ObjectAddress = {
@@ -47,6 +49,7 @@ export const SCANS: ScanTable<ActionKind> = {
   "drop index": "drop",
   "drop unique": "drop",
   "drop primary key": "drop",
+  "drop generated column": "drop",
   "drop column": "drop",
   "drop table": "drop",
   "create schema": "none",
@@ -59,6 +62,7 @@ export const SCANS: ScanTable<ActionKind> = {
   "add domain check": "none",
   "create table": "none",
   "add column": "none",
+  "add generated column": "none",
   "drop default": "none",
   "drop identity": "none",
   "drop expression": "remove",
@@ -95,8 +99,17 @@ export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] 
       action.kind === "drop enum aside" || action.kind === "drop replaced type"
         ? asideAddress(action, catalogs.from)
         : addressOf(action.fact, catalogs.from);
-    return [{ walk, object }];
+    return [{ walk: rebuilds(action, catalogs) ? "rebuild" : walk, object }];
   });
+}
+
+/** Whether the action drops a column that `to` still holds, which the plan then adds back. */
+function rebuilds({ kind, fact }: Action, { to }: Catalogs): boolean {
+  return (
+    (kind === "drop column" || kind === "drop generated column") &&
+    fact.parent !== undefined &&
+    to.get(keyAt(fact.parent, fact.name))?.kind === "column"
+  );
 }
 
 function asideAddress(

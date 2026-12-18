@@ -1,3 +1,4 @@
+import type { FactOf } from "./statements.ts";
 import {
   keyAt,
   plainKeyColumns,
@@ -8,40 +9,68 @@ import {
   unchangedFacts,
 } from "../catalog/index.ts";
 import type { Action, Catalogs } from "./actions.ts";
-import { swapOf } from "./enum-swap.ts";
-import { storageOf } from "./generation.ts";
+import { enumSwaps, swapAmong, type Swap } from "./enum-swap.ts";
+import { readsOf, storageOf } from "./generation.ts";
+
+type Column = FactOf<"column">;
 
 /**
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch
- * a column between stored and virtual, or drop the expression of a virtual one.
+ * a column between stored and virtual, or drop the expression of a virtual one. A column that stays
+ * generated rebuilds too when a column its expression reads drops, changes type, or rebuilds, since
+ * Postgres refuses each under the expression. Keeps catalog order.
  */
-export function rebuiltColumns({ from, to }: Catalogs): ReadonlyMap<Key, Fact> {
-  const rebuilt = new Map<Key, Fact>();
-  for (const [key, before] of from) {
-    const after = to.get(key);
-    // A column's key is no other kind's, so `before` is a column too.
-    if (after?.kind !== "column") continue;
-    if (needsRebuild({ from, to }, before, after)) rebuilt.set(key, after);
+export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
+  const columns = unchangedFacts(catalogs.from, catalogs.to, "column");
+  const swaps = enumSwaps(catalogs);
+  const keys = new Set<Key>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [before, after] of columns) {
+      const key = keyAt(after.parent, after.name);
+      if (!keys.has(key) && needsRebuild(catalogs, swaps, [before, after], keys)) {
+        keys.add(key);
+        grew = true;
+      }
+    }
   }
-  return rebuilt;
+  return new Map(
+    columns
+      .filter(([, after]) => keys.has(keyAt(after.parent, after.name)))
+      .map(([, after]) => [keyAt(after.parent, after.name), after]),
+  );
 }
 
-function needsRebuild({ from, to }: Catalogs, before: Fact, after: Fact): boolean {
-  const was = storageOf(from, before);
-  const now = storageOf(to, after);
-  if (was === now) return false;
-  return !(now === undefined && was === "stored");
+function needsRebuild(
+  catalogs: Catalogs,
+  swaps: ReadonlyMap<string, Swap>,
+  [before, after]: [Column, Column],
+  rebuilt: ReadonlySet<Key>,
+): boolean {
+  const was = storageOf(catalogs.from, before);
+  const now = storageOf(catalogs.to, after);
+  if (was !== now) return !(now === undefined && was === "stored");
+  return readsOf(catalogs.from, before).some(
+    (read) =>
+      catalogs.to.get(read)?.kind !== "column" ||
+      changesType(read, catalogs, swaps) ||
+      rebuilt.has(read),
+  );
 }
 
 /** Whether the column changes type, or keeps the name of an enum that swaps (ADR-0023). */
 export function retyped(column: Key, catalogs: Catalogs): boolean {
+  return changesType(column, catalogs, enumSwaps(catalogs));
+}
+
+function changesType(column: Key, catalogs: Catalogs, swaps: ReadonlyMap<string, Swap>): boolean {
   const before = catalogs.from.get(column);
   const after = catalogs.to.get(column);
   return (
     before?.kind === "column" &&
     after?.kind === "column" &&
     (before.payload.type !== after.payload.type ||
-      swapOf(after.payload.type, catalogs) !== undefined)
+      swapAmong(swaps, after.payload.type) !== undefined)
   );
 }
 

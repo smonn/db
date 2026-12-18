@@ -1,4 +1,4 @@
-import { expressionOf, rememberExpression } from "./index-expressions.ts";
+import { expressionOf, readingInto, rememberExpression } from "./index-expressions.ts";
 import { METHOD_CAPABILITIES, indexNameOf, methodOf, type IndexMethod } from "./index-options.ts";
 import { keyColumns, type RuntimeRefs } from "./table-keys.ts";
 
@@ -20,6 +20,8 @@ export type TableIndex = {
   readonly nullsNotDistinct: boolean;
   /** The predicate of a partial index, as DDL text; `undefined` indexes every row. */
   readonly where: string | undefined;
+  /** The keys of the columns its expression keys and predicate name, in the order they name them. */
+  readonly expressionReads: readonly string[];
 };
 
 const SHAPE =
@@ -53,7 +55,8 @@ function indexOf(own: RuntimeRefs, entry: unknown): TableIndex {
   const listed = listOf(entry, "columns").map((element) => keyOf(element));
   if (listed.length === 0) throw new Error("The table's indexes lists no columns");
   const name = indexNameOf(get(entry, "name"), "The table's indexes entry");
-  const { keys, include } = keysOf(own, listed, listOf(entry, "include"));
+  const expressionReads: string[] = [];
+  const { keys, include } = keysOf(own, listed, listOf(entry, "include"), expressionReads);
   requireNameForExpressions(name, keys);
   const where = get(entry, "where");
   const index = {
@@ -63,7 +66,8 @@ function indexOf(own: RuntimeRefs, entry: unknown): TableIndex {
     method: methodOf(get(entry, "method"), "The table's indexes entry"),
     unique: flagOf(entry, "unique"),
     nullsNotDistinct: flagOf(entry, "nullsNotDistinct"),
-    where: whereOf(own, where),
+    where: whereOf(own, where, expressionReads),
+    expressionReads,
   };
   requireMethodSupport(index);
   rememberExpression(index, own, where, "indexes");
@@ -103,9 +107,9 @@ function requireNameForExpressions(name: string | undefined, keys: readonly Inde
   );
 }
 
-function whereOf(own: RuntimeRefs, given: unknown): string | undefined {
+function whereOf(own: RuntimeRefs, given: unknown, reads: string[]): string | undefined {
   if (given === undefined) return undefined;
-  const text = expressionOf(own, given, "indexes");
+  const text = expressionOf(own, given, "indexes", readingInto(reads));
   if (text !== undefined) return text;
   throw new TypeError("The table's indexes takes where as an sql expression");
 }
@@ -115,8 +119,11 @@ function keysOf(
   own: RuntimeRefs,
   listed: readonly ListedKey[],
   given: readonly unknown[],
+  reads: string[],
 ): { keys: IndexKey[]; include: string[] } {
-  const expressions = listed.map(({ ref }) => expressionOf(own, ref, "indexes"));
+  const expressions = listed.map(({ ref }) =>
+    expressionOf(own, ref, "indexes", readingInto(reads)),
+  );
   const plain = listed.flatMap(({ ref }, at) => (expressions[at] === undefined ? [ref] : []));
   const columns = keyColumns(own, [...plain, ...given], "indexes");
   const keys = listed.map(({ ref, descending, nullsFirst }, at): IndexKey => {

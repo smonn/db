@@ -26,6 +26,7 @@ const INDEX: IndexPayload = {
   unique: false,
   method: "btree",
   keys: [{ column: "note", descending: false, nullsFirst: false }],
+  reads: ["note"],
   include: [],
   where: undefined,
   nullsNotDistinct: false,

@@ -1,9 +1,13 @@
 import type { Columns } from "./column.ts";
-import { expressionOf, rememberExpression } from "./index-expressions.ts";
+import { expressionOf, readingInto, rememberExpression } from "./index-expressions.ts";
 import type { RuntimeRefs } from "./table-keys.ts";
 
 /** A generated column's expression as DDL text, each column quoted and named by its key. */
-export type Generation = { readonly expression: string };
+export type Generation = {
+  readonly expression: string;
+  /** The keys of the columns the expression names, in the order it names them. */
+  readonly reads: readonly string[];
+};
 
 const ENTRY = "generated";
 
@@ -26,11 +30,12 @@ export function generationsOf(
         `Column "${key}" calls generatedAs() but the table's second callback gives it no expression under generated`,
       );
     }
-    const expression = expressionOf(own, given[key], ENTRY);
+    const reads: string[] = [];
+    const expression = expressionOf(own, given[key], ENTRY, readingInto(reads));
     if (expression === undefined) {
       throw new TypeError(`The table's generated takes an sql expression for "${key}"`);
     }
-    const generation = { expression };
+    const generation = { expression, reads };
     rememberExpression(generation, own, given[key], ENTRY);
     generations[key] = generation;
   }

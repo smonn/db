@@ -49,6 +49,7 @@ describe("refuseTypeChanges beside an enum swap", () => {
       builder.columnGenerated("public", "users", "feeling", {
         expression: "mood",
         storage: "virtual",
+        reads: ["mood"],
       });
     });
 
@@ -59,12 +60,26 @@ describe("refuseTypeChanges beside an enum swap", () => {
     const [from, to] = swap((builder) => {
       builder.column("public", "users", "feeling", { type: "public.mood", notNull: false });
       builder.columnGenerated("public", "users", "feeling", {
-        expression: "mood",
+        expression: "'a'::public.mood",
         storage: "stored",
+        reads: [],
       });
     });
 
     expect(refusing(from, to)).toThrow(/while a stored generated column has its type/u);
+  });
+
+  it("leaves a stored generated column that reads a column the swap retypes, which the diff rebuilds", () => {
+    const [from, to] = swap((builder) => {
+      builder.column("public", "users", "feeling", { type: "public.mood", notNull: false });
+      builder.columnGenerated("public", "users", "feeling", {
+        expression: "mood",
+        storage: "stored",
+        reads: ["mood"],
+      });
+    });
+
+    expect(refusing(from, to)).not.toThrow();
   });
 
   it("leaves a domain over another type that stays", () => {
@@ -123,8 +138,9 @@ describe("refuseTypeChanges against the Dev database", () => {
         swap((builder) => {
           builder.column("public", "users", "feeling", { type: "public.mood", notNull: false });
           builder.columnGenerated("public", "users", "feeling", {
-            expression: "mood",
+            expression: "'a'::public.mood",
             storage: "stored",
+            reads: [],
           });
         }),
     ],

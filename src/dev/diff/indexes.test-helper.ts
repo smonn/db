@@ -34,6 +34,8 @@ export const plain = (...columns: string[]): IndexPayload => ({
   include: [],
   where: undefined,
   nullsNotDistinct: false,
+  // The helpers' tables name their columns in alphabetical order.
+  reads: columns.toSorted(),
 });
 
 /** Integer columns `a` and `s`, where `s` takes each generation given, under the index `name`. */

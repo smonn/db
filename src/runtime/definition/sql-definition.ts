@@ -95,7 +95,10 @@ function viewTable(table: Table): Table {
     generations: Object.fromEntries(
       Object.entries(table.generations).map(([key, generation]) => [
         column(key),
-        { expression: expressionText(table, generation, generation.expression) },
+        {
+          expression: expressionText(table, generation, generation.expression),
+          reads: generation.reads.map(column),
+        },
       ]),
     ),
   };
@@ -117,6 +120,7 @@ function viewIndex(
     ),
     include: index.include.map(column),
     where: index.where === undefined ? undefined : expression(index, index.where),
+    expressionReads: index.expressionReads.map(column),
   };
 }
 

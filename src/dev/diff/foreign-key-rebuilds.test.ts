@@ -20,6 +20,7 @@ function database(
       unique: false,
       method: "btree",
       keys: [{ column: "id", descending: false, nullsFirst: false }],
+      reads: ["id"],
       include: [],
       where: undefined,
       nullsNotDistinct: false,

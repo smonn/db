@@ -120,7 +120,7 @@ describe("introspect, given index rows the catalog query never returns", () => {
     );
   });
 
-  it("reads an index row without orders or an include list as ascending, with no include", async () => {
+  it("reads an index row without orders, an include list, or reads as ascending, with none", async () => {
     const session = withIndex({ ...base, columns: [null], expressions: ["(a + 1)"] });
 
     expect(indexes(await introspect(session))).toStrictEqual([
@@ -133,6 +133,7 @@ describe("introspect, given index rows the catalog query never returns", () => {
           include: [],
           where: undefined,
           nullsNotDistinct: false,
+          reads: [],
         },
       ],
     ]);

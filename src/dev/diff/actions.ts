@@ -1,6 +1,6 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { qualified, type Catalog, type ColumnRename, type TableRename } from "../catalog/index.ts";
-import { columnRetypeHazards, fillsEachRow, holdsRows, retypeClause } from "./column-hazards.ts";
+import { COLUMN_STEPS, holdsRows, type ColumnCarries, type ColumnTarget } from "./column-steps.ts";
 import { DERIVED_STEPS, type DerivedCarries, type DerivedTarget } from "./derived-renames.ts";
 import { SWAP_STEPS, type Swap } from "./enum-swap.ts";
 import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type HazardKind } from "./hazards.ts";
@@ -11,8 +11,6 @@ import {
   addConstraint,
   addForeignKey,
   alterColumn,
-  alterTable,
-  columnDefinition,
   createTable,
   defaultClause,
   dropConstraint,
@@ -22,14 +20,14 @@ import {
 
 /** The kind of fact each action acts on. */
 type Target = TypeTarget &
-  DerivedTarget & {
+  DerivedTarget &
+  ColumnTarget & {
     "rename table": "table";
     "rename column": "column";
     "drop foreign key": "foreign key";
     "drop unique": "unique";
     "drop index": "index";
     "drop primary key": "primary key";
-    "drop column": "column";
     "drop table": "table";
     "drop schema": "schema";
     "create schema": "schema";
@@ -37,11 +35,9 @@ type Target = TypeTarget &
     "drop enum aside": "enum";
     "swap retype": "column";
     "create table": "table";
-    "add column": "column";
     "drop default": "default";
     "drop identity": "identity";
     "drop expression": "generated";
-    "alter type": "column";
     "set not null": "column";
     "drop not null": "column";
     "set default": "default";
@@ -58,9 +54,8 @@ export type ActionKind = keyof Target;
 
 /** What an action needs beyond its fact. */
 type Carries = TypeCarries &
-  DerivedCarries & {
-    /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-    "alter type": { readonly before: FactOf<"column"> };
+  DerivedCarries &
+  ColumnCarries & {
     /** The renamed object's fact is the `from` catalog's, which already holds the renamed object. */
     "rename table": { readonly rename: TableRename };
     "rename column": { readonly rename: ColumnRename };
@@ -111,11 +106,7 @@ const STEPS: { readonly [A in ActionKind]: Step<A> } = {
   // Only the catalog changes, like dropping a key.
   "drop index": { render: dropIndex, hazards: none },
   "drop primary key": { render: dropConstraint, hazards: none },
-  "drop column": {
-    render: (column, { from }) =>
-      `${alterTable(column, from)} drop column ${quoteIdentifier(column.name)};`,
-    hazards: always("data_loss"),
-  },
+  ...COLUMN_STEPS,
   "drop table": {
     render: (table, { from }) => `drop table ${qualified(table, from)};`,
     hazards: always("data_loss"),
@@ -132,11 +123,6 @@ const STEPS: { readonly [A in ActionKind]: Step<A> } = {
   ...DERIVED_STEPS,
   ...SWAP_STEPS,
   "create table": { render: createTable, hazards: none },
-  "add column": {
-    render: (column, { to }) =>
-      `${alterTable(column, to)} add column ${columnDefinition(column, to)};`,
-    hazards: ({ fact }, { to }) => (fillsEachRow(fact, to) ? REWRITE : []),
-  },
   "drop default": {
     render: (fact, { from }) => `${alterColumn(fact, from)} drop default;`,
     hazards: none,
@@ -149,11 +135,6 @@ const STEPS: { readonly [A in ActionKind]: Step<A> } = {
   "drop expression": {
     render: (fact, { from }) => `${alterColumn(fact, from)} drop expression;`,
     hazards: none,
-  },
-  "alter type": {
-    render: (column, catalogs, { before }) =>
-      `${alterColumn(column, catalogs.to)} ${retypeClause(before, column, catalogs)};`,
-    hazards: ({ before, fact }, catalogs) => columnRetypeHazards(before, fact, catalogs),
   },
   // Reads every row under the lock to prove none is null.
   "set not null": {

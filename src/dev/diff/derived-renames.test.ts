@@ -145,7 +145,7 @@ describe("renames by payload", () => {
   });
 
   it("keeps an index on a rebuilt column a drop and an add under its own name", () => {
-    const generated = { expression: "(a * 2)", storage: "stored" } as const;
+    const generated = { expression: "(a * 2)", storage: "stored", reads: ["a"] } as const;
 
     const { sql } = diff(withIndex([], "ix", plain("s")), withIndex([generated], "ix", plain("s")));
 

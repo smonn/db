@@ -34,6 +34,16 @@ describe("an expression key in the second callback's indexes", () => {
     ]);
   });
 
+  it("keeps the columns its expression keys and predicate name, but not its plain keys", () => {
+    const t = defineTable(columns, (r) => ({
+      indexes: [
+        { columns: [sql`lower(${r.a})`, r.b], where: sql`${r.n} > 0`, include: [r.a], name: "ix" },
+      ],
+    }));
+
+    expect(t.indexes[0]?.expressionReads).toStrictEqual(["a", "n"]);
+  });
+
   it("takes an order and NULLs placement through { key, order, nulls }", () => {
     const t = defineTable(columns, (r) => ({
       indexes: [

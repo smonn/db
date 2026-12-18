@@ -63,10 +63,8 @@ function addDefinitionTable(
   const { schema, table, names } = context;
   builder.table(schema, table);
   const entries = Object.entries(columns);
-  for (const entry of entries) {
-    addColumn(builder, context, entry, primaryKey.includes(entry[0]));
-    addGeneration(builder, context, entry, generations[entry[0]]);
-  }
+  for (const entry of entries) addColumn(builder, context, entry, primaryKey.includes(entry[0]));
+  addGenerations(builder, context, columns, generations);
   if (primaryKey.length > 0) {
     builder.primaryKey(schema, table, names.primaryKey(table, primaryKey, primaryKeyName), {
       columns: [...primaryKey],
@@ -120,18 +118,25 @@ function addIndexes(
         include: [],
         where: undefined,
         nullsNotDistinct: false,
+        reads: [column],
       });
     }
   }
-  for (const { name, keys, include, ...payload } of indexes) {
+  for (const { name, keys, include, expressionReads, ...payload } of indexes) {
     // An expression key demands a name, so a derived name only ever lists plain columns.
     const listed = plainKeyColumns(keys);
     builder.index(schema, table, names.index(table, listed, name), {
       ...payload,
       keys: [...keys],
       include: [...include],
+      reads: columnsIn(columns, [...listed, ...include, ...expressionReads]),
     });
   }
+}
+
+/** The columns of `columns` that `named` holds, as `pg_depend` finds them. */
+function columnsIn(columns: Table["columns"], named: readonly string[]): string[] {
+  return Object.keys(columns).filter((column) => named.includes(column));
 }
 
 function addColumn(
@@ -157,15 +162,19 @@ function addColumn(
 }
 
 /** `defineTable` gave every marked column its expression, which introspect deparses as Postgres does. */
-function addGeneration(
+function addGenerations(
   builder: CatalogBuilder,
   { schema, table }: TableContext,
-  [column, { state }]: [string, Table["columns"][string]],
-  generation: Table["generations"][string] | undefined,
+  columns: Table["columns"],
+  generations: Table["generations"],
 ): void {
-  if (state.generation === undefined || generation === undefined) return;
-  builder.columnGenerated(schema, table, column, {
-    expression: generation.expression,
-    storage: state.generation,
-  });
+  for (const [column, { state }] of Object.entries(columns)) {
+    const generation = generations[column];
+    if (state.generation === undefined || generation === undefined) continue;
+    builder.columnGenerated(schema, table, column, {
+      expression: generation.expression,
+      storage: state.generation,
+      reads: columnsIn(columns, generation.reads),
+    });
+  }
 }

@@ -32,6 +32,7 @@ export function addIndex(
     include: texts(row["include"]),
     where: typeof row["predicate"] === "string" ? row["predicate"] : undefined,
     nullsNotDistinct: row["nulls_not_distinct"] === true,
+    reads: texts(row["reads"]),
   });
 }
 

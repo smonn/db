@@ -1,9 +1,22 @@
-import { childrenOf, type Catalog, type Fact, type GeneratedPayload } from "../catalog/index.ts";
+import type { FactOf } from "./statements.ts";
+import {
+  generationOf,
+  keyAt,
+  type Catalog,
+  type Fact,
+  type GeneratedPayload,
+  type Key,
+} from "../catalog/index.ts";
+
+type Column = FactOf<"column">;
 
 /** How the column stores its generation expression, or `undefined` when it isn't generated. */
 export function storageOf(catalog: Catalog, column: Fact): GeneratedPayload["storage"] | undefined {
-  for (const fact of childrenOf(catalog, column)) {
-    if (fact.kind === "generated") return fact.payload.storage;
-  }
-  return undefined;
+  return generationOf(catalog, column)?.payload.storage;
+}
+
+/** The keys of the columns of its table that the column's generation expression reads, if any. */
+export function readsOf(catalog: Catalog, column: Column): readonly Key[] {
+  const reads = generationOf(catalog, column)?.payload.reads ?? [];
+  return reads.map((name) => keyAt(column.parent, name));
 }

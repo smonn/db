@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Key } from "../catalog/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
-import { retyped } from "./rebuilt.ts";
+import { rebuiltColumns, retyped } from "./rebuilt.ts";
 
 type Spec = { readonly columns?: readonly string[]; readonly type?: string };
 
@@ -46,7 +46,38 @@ describe("retyped", () => {
   });
 });
 
-const GENERATED = { expression: "(1)", storage: "stored" } as const;
+/** `public.t (g, a, b)`, with `g` reading `a`, and `a` reading `b` when `aGenerated`. */
+function chain(aGenerated: boolean): Catalog {
+  const builder = catalogBuilder();
+  builder.schema("public");
+  builder.table("public", "t");
+  for (const name of ["g", "a", "b"]) {
+    builder.column("public", "t", name, { type: "integer", notNull: false });
+  }
+  builder.columnGenerated("public", "t", "g", {
+    expression: "(a * 2)",
+    storage: "stored",
+    reads: ["a"],
+  });
+  if (aGenerated) {
+    builder.columnGenerated("public", "t", "a", {
+      expression: "(b + 1)",
+      storage: "stored",
+      reads: ["b"],
+    });
+  }
+  return builder.build();
+}
+
+describe("rebuiltColumns", () => {
+  it("rebuilds a generated column that reads a rebuilt one declared after it, in table order", () => {
+    const rebuilt = rebuiltColumns({ from: chain(false), to: chain(true) });
+
+    expect([...rebuilt.values()].map((column) => column.name)).toStrictEqual(["g", "a"]);
+  });
+});
+
+const GENERATED = { expression: "(1)", storage: "stored", reads: [] } as const;
 const ADD_GENERATED = `alter table "public"."a" add column "s" integer generated always as ((1)) stored;`;
 
 type Piece = (builder: CatalogBuilder) => void;

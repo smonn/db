@@ -33,7 +33,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       create table users (
         id integer,
         mood mood,
-        feeling mood generated always as (mood) stored,
+        feeling mood generated always as ('a') stored,
         other mood
       )`);
 
@@ -46,7 +46,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
     const catalogs = await swapped(`${MOOD}
       create table users (
         mood mood,
-        feelings mood[] generated always as (array[mood]) stored
+        feelings mood[] generated always as (array['a'::mood]) stored
       )`);
 
     expect(refusing(catalogs)).toThrow(
@@ -56,12 +56,19 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
 
   it("names every such column, across tables", async () => {
     const catalogs = await swapped(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored);
-      create table pets (mood mood, feelings mood[] generated always as (array[mood]) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored);
+      create table pets (mood mood, feelings mood[] generated always as (array['a'::mood]) stored)`);
 
     expect(refusing(catalogs)).toThrow(
       /: "public"\."pets"\."feelings", "public"\."users"\."feeling"\. /u,
     );
+  });
+
+  it("leaves a column that reads a column the swap retypes, which the diff rebuilds", async () => {
+    const catalogs = await swapped(`${MOOD}
+      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+
+    expect(refusing(catalogs)).not.toThrow();
   });
 
   it("leaves a swap beside a generated column of another type", async () => {
@@ -81,14 +88,14 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
 
   it("leaves a column the Definition makes plain, since the diff drops its expression first", async () => {
     const { from, to } = await swapped(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored)`);
 
     expect(refusing({ from, to: ungenerated(to) })).not.toThrow();
   });
 
   it("leaves a column the Definition drops", async () => {
     const { from, to } = await swapped(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored)`);
     const gone = new Map(
       [...to].filter(([key]) => !String(key).startsWith("public\0users\0feeling")),
     );
@@ -98,7 +105,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
 
   it("leaves a column the Definition gives another type, which the swap doesn't retype", async () => {
     await db.driver.execute(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored)`);
     const from = await introspect(db.driver);
     await db.driver.execute(`alter table users drop column feeling;
       alter table users add column feeling text generated always as ('m') stored`);
@@ -109,7 +116,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
 
   it("leaves an enum change that ADD VALUE reaches", async () => {
     await db.driver.execute(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored)`);
     const from = await introspect(db.driver);
 
     expect(refusing({ from, to: relabeled(from, ["a", "b", "c", "d"]) })).not.toThrow();
@@ -117,7 +124,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
 
   it("matches the failure Postgres gives the retype", async () => {
     const catalogs = await swapped(`${MOOD}
-      create table users (mood mood, feeling mood generated always as (mood) stored)`);
+      create table users (mood mood, feeling mood generated always as ('a') stored)`);
 
     expect(refusing(catalogs)).toThrow(/a stored generated column/u);
     await expect(

@@ -86,7 +86,7 @@ describe("a multi-column unique constraint", () => {
   });
 
   it("drops and adds back around a column it spans that Postgres can only rebuild", () => {
-    const stored = { expression: "(a * 2)", storage: "stored" } as const;
+    const stored = { expression: "(a * 2)", storage: "stored", reads: ["a"] } as const;
 
     expect(diff(withS([]), withS([stored])).split("\n\n")).toStrictEqual([
       `alter table "public"."t" drop constraint "t_a_s_key";`,

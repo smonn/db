@@ -1,4 +1,4 @@
-import { childrenOf, childrenOfKind, type Catalog, type Key } from "../catalog/index.ts";
+import { childrenOf, childrenOfKind, type Catalog } from "../catalog/index.ts";
 import { domainTypes, type DeclaredDomain } from "./domains.ts";
 import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
@@ -17,11 +17,6 @@ export function columnRetypeHazards(
     enumTypes(from, to),
     domainTypes(from, to),
   );
-}
-
-/** Whether `from` has the table at `key`, not a type that a table of its name replaces. */
-export function holdsRows(from: Catalog, key: Key): boolean {
-  return from.get(key)?.kind === "table";
 }
 
 /** The `type` clause of retyping `before` to `after`, with the `using` an enum needs. */
@@ -49,6 +44,17 @@ export function fillsEachRow(column: FactOf<"column">, to: Catalog): boolean {
     childrenOfKind(to, column, "default").some((fact) => fact.payload.volatile) ||
     storageOf(to, column) === "stored"
   );
+}
+
+/**
+ * Dropping a generated column loses data unless `to` adds it back with an expression, which
+ * computes the same values from the columns it reads.
+ */
+export function droppedGeneratedHazards(
+  column: FactOf<"column">,
+  to: Catalog,
+): readonly HazardKind[] {
+  return storageOf(to, column) === undefined ? ["data_loss"] : [];
 }
 
 /** A column with no default, identity, or expression of its own takes its domain's default. */

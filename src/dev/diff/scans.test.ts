@@ -53,6 +53,7 @@ describe("the scan of each action kind", () => {
       b.columnGenerated("app", "users.x", "upper", {
         expression: "upper(email)",
         storage: "stored",
+        reads: ["email"],
       });
       b.unique("app", "users.x", "users_email_key", {
         columns: ["email"],
@@ -62,6 +63,7 @@ describe("the scan of each action kind", () => {
         unique: false,
         method: "btree",
         keys: [{ column: "id", descending: false, nullsFirst: false }],
+        reads: ["id"],
         include: [],
         where: undefined,
         nullsNotDistinct: false,
@@ -110,6 +112,7 @@ describe("the scan of each action kind", () => {
       "drop index",
       "drop unique",
       "drop primary key",
+      "drop generated column",
       "drop column",
       "drop table",
       "drop domain check",
@@ -141,6 +144,7 @@ describe("the scan of each action kind", () => {
       "add domain check",
       "create table",
       "add column",
+      "add generated column",
       "drop default",
       "drop identity",
       "set not null",

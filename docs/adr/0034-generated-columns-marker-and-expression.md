@@ -18,3 +18,4 @@ A column says Postgres generates it with `.generatedAs()`, which takes `"stored"
 - `.generatedAs()` excludes `.default()` and `.identity()`, as Postgres does. Insert and update can't set the column: naming it is a compile error.
 - A table with a marked column passes the second callback with a `generated` entry for each marked column, and names no other column there. The types enforce both; `defineTable` refuses either mistake at load for code the types don't reach.
 - An index or key on a virtual column fails when generate builds the Definition database, since Postgres 18 can't index one.
+- The diff orders drops, adds, and retypes by the columns each expression reads, which `introspect` takes from `pg_depend` on both sides (ADR-0013), so no TypeScript parses an expression.

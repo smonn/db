@@ -91,7 +91,11 @@ export function catalogBuilder(): CatalogBuilder {
       });
     },
     columnGenerated(schema, table, column, payload) {
-      attribute(schema, table, column, { kind: "generated", name: GENERATED_NAME, payload });
+      attribute(schema, table, column, {
+        kind: "generated",
+        name: GENERATED_NAME,
+        payload: { ...payload, reads: byName(payload.reads) },
+      });
     },
     ...constraintMethods(catalog, added),
     build() {
@@ -163,7 +167,7 @@ function constraintMethods(
         kind: "index",
         name,
         parent,
-        payload,
+        payload: { ...payload, reads: byName(payload.reads) },
       }));
     },
     foreignKey: (schema, table, name, payload) => {
@@ -175,6 +179,14 @@ function constraintMethods(
       }));
     },
   };
+}
+
+/**
+ * The columns an expression or index reads, once each and sorted by name, since a rebuild moves a
+ * generated column to the end of its table in one database only.
+ */
+function byName(reads: readonly string[]): readonly string[] {
+  return [...new Set(reads)].toSorted();
 }
 
 /** A foreign key's target may be added after the key, so `build` checks it once all are in. */
@@ -189,6 +201,12 @@ function requireTarget(
 /** The schema, table, or column at a chain of names; a constraint or attribute has no such chain. */
 export function factAt(catalog: Catalog, ...names: string[]): Fact | undefined {
   return catalog.get(key(...names));
+}
+
+/** The column's generation expression, if it has one. */
+export function generationOf(catalog: Catalog, column: Fact): OfKind<"generated"> | undefined {
+  const generation = catalog.get(key(keyOf(column), GENERATED_NAME));
+  return isOfKind(generation, "generated") ? generation : undefined;
 }
 
 /** The key of the fact at the chain of `names`, whether or not a catalog holds it. */

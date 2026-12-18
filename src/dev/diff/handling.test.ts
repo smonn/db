@@ -84,7 +84,7 @@ const everyKind: Catalog = (() => {
   builder.column("public", "t", "c", { type: "integer", notNull: false });
   builder.columnDefault("public", "t", "c", { expression: "1", volatile: false });
   builder.columnIdentity("public", "t", "c", { generated: "always" });
-  builder.columnGenerated("public", "t", "c", { expression: "(1)", storage: "stored" });
+  builder.columnGenerated("public", "t", "c", { expression: "(1)", storage: "stored", reads: [] });
   return builder.build();
 })();
 
@@ -129,7 +129,9 @@ describe("what the diff does with each fact kind", () => {
   });
 
   it("creates no action for a generated fact, which only a rebuilt column adds", () => {
-    expect(HANDLING.generated.create(first(everyKind, "generated"))).toStrictEqual([]);
+    expect(
+      HANDLING.generated.create(first(everyKind, "generated"), { from: everyKind, to: everyKind }),
+    ).toStrictEqual([]);
   });
 });
 

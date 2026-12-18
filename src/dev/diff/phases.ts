@@ -36,8 +36,10 @@ export type PlaceTable<K extends string> = { readonly [A in K]: Place };
  *
  * Within its phase, each drop runs before the changes it would block: Postgres refuses to add an
  * identity to a column that has a default or isn't NOT NULL, to drop NOT NULL from an identity
- * column, and to retype a column whose default can't be cast. Keys drop first and add last, so a
- * changed key is rebuilt around the column changes it spans.
+ * column, and to retype a column whose default can't be cast. Postgres also refuses to drop or
+ * retype a column a generation expression reads, so a generated column drops before any other
+ * column and is added after every new or retyped column it may read. Keys drop first and add
+ * last, so a changed key is rebuilt around the column changes it spans.
  */
 export const PLACES: PlaceTable<ActionKind> = {
   "rename table": ["rename", 0],
@@ -56,6 +58,7 @@ export const PLACES: PlaceTable<ActionKind> = {
   "drop unique": ["drop key or index", 2],
   "drop primary key": ["drop key or index", 3],
   "drop expression": ["drop column or table", 0],
+  "drop generated column": ["drop column or table", 0],
   "drop column": ["drop column or table", 1],
   "drop table": ["drop column or table", 2],
   "create schema": ["create or alter schema or type", 0],
@@ -72,6 +75,7 @@ export const PLACES: PlaceTable<ActionKind> = {
   "drop identity": ["create or alter table", 3],
   "alter type": ["create or alter table", 4],
   "swap retype": ["create or alter table", 4],
+  "add generated column": ["create or alter table", 5],
   "set not null": ["create or alter table", 5],
   "drop not null": ["create or alter table", 5],
   "set default": ["create or alter table", 6],
