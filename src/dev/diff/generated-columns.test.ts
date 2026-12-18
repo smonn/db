@@ -201,4 +201,72 @@ describe("hazards", () => {
 
     expect(kinds(from, to)).toStrictEqual(["data_loss", ...REWRITE]);
   });
+
+  it("flags no data loss for a rebuild that keeps an expression, whose values it recomputes", () => {
+    const from = table({ a: int, s: { ...int, generated: stored("(a * 2)") } });
+
+    expect(
+      kinds(from, table({ a: int, s: { ...int, generated: virtual("(a * 2)") } })),
+    ).toStrictEqual([]);
+    expect(
+      kinds(table({ a: int, s: { ...int, generated: virtual("(a * 2)") } }), from),
+    ).toStrictEqual(REWRITE);
+  });
+
+  it("flags data loss for a virtual column that becomes plain, which starts out empty", () => {
+    const from = table({ a: int, v: { ...int, generated: virtual("(a * 2)") } });
+
+    expect(kinds(from, table({ a: int, v: int }))).toStrictEqual(["data_loss"]);
+  });
+});
+
+describe("the columns an expression reads", () => {
+  it("rebuild a generated column around a retype, adding it back after", () => {
+    const from = table({ a: int, s: { ...int, generated: stored("(a * 2)") } });
+    const to = table({ a: { type: "bigint" }, s: { ...int, generated: stored("(a * 2)") } });
+
+    expect(statements(from, to)).toStrictEqual([
+      `alter table "public"."t" drop column "s";`,
+      `alter table "public"."t" alter column "a" type bigint;`,
+      `alter table "public"."t" add column "s" integer generated always as ((a * 2)) stored;`,
+    ]);
+  });
+
+  it("rebuild a generated column whose expression stops reading a dropped column, first", () => {
+    const from = table({
+      v: { ...int, generated: virtual("(a + b)", ["a", "b"]) },
+      a: int,
+      b: int,
+    });
+    const to = table({ v: { ...int, generated: virtual("(a * 2)") }, a: int });
+
+    expect(statements(from, to)).toStrictEqual([
+      `alter table "public"."t" drop column "v";`,
+      `alter table "public"."t" drop column "b";`,
+      `alter table "public"."t" add column "v" integer generated always as ((a * 2)) virtual;`,
+    ]);
+  });
+
+  it("leave a generated column whose reads keep their types in place", () => {
+    const from = table({ a: int, b: int, s: { ...int, generated: stored("(a * 2)") } });
+    const to = table({
+      a: int,
+      b: { type: "bigint" },
+      s: { ...int, generated: stored("(a * 2)") },
+    });
+
+    expect(statements(from, to)).toStrictEqual([
+      `alter table "public"."t" alter column "b" type bigint;`,
+    ]);
+  });
+
+  it("add a generated column after the new columns it reads, wherever it is declared", () => {
+    const from = table({ a: int });
+    const to = table({ a: int, s: { ...int, generated: stored("(a + b)", ["a", "b"]) }, b: int });
+
+    expect(statements(from, to)).toStrictEqual([
+      `alter table "public"."t" add column "b" integer;`,
+      `alter table "public"."t" add column "s" integer generated always as ((a + b)) stored;`,
+    ]);
+  });
 });

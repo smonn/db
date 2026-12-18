@@ -9,28 +9,31 @@ import {
 } from "../catalog/index.ts";
 import type { Action, Catalogs } from "./actions.ts";
 import { swapOf } from "./enum-swap.ts";
-import { storageOf } from "./generation.ts";
+import { readsOf, storageOf } from "./generation.ts";
+
+type Column = Extract<Fact, { readonly kind: "column" }>;
 
 /**
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch
- * a column between stored and virtual, or drop the expression of a virtual one.
+ * a column between stored and virtual, or drop the expression of a virtual one. A column that stays
+ * generated rebuilds too when a column its expression reads drops or changes type, since Postgres
+ * refuses both under the expression.
  */
-export function rebuiltColumns({ from, to }: Catalogs): ReadonlyMap<Key, Fact> {
+export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
   const rebuilt = new Map<Key, Fact>();
-  for (const [key, before] of from) {
-    const after = to.get(key);
-    // A column's key is no other kind's, so `before` is a column too.
-    if (after?.kind !== "column") continue;
-    if (needsRebuild({ from, to }, before, after)) rebuilt.set(key, after);
+  for (const [before, after] of unchangedFacts(catalogs.from, catalogs.to, "column")) {
+    if (needsRebuild(catalogs, before, after)) rebuilt.set(keyAt(after.parent, after.name), after);
   }
   return rebuilt;
 }
 
-function needsRebuild({ from, to }: Catalogs, before: Fact, after: Fact): boolean {
-  const was = storageOf(from, before);
-  const now = storageOf(to, after);
-  if (was === now) return false;
-  return !(now === undefined && was === "stored");
+function needsRebuild(catalogs: Catalogs, before: Column, after: Column): boolean {
+  const was = storageOf(catalogs.from, before);
+  const now = storageOf(catalogs.to, after);
+  if (was !== now) return !(now === undefined && was === "stored");
+  return readsOf(catalogs.from, before).some(
+    (read) => catalogs.to.get(read)?.kind !== "column" || retyped(read, catalogs),
+  );
 }
 
 /** Whether the column changes type, or keeps the name of an enum that swaps (ADR-0023). */

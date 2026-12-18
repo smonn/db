@@ -7,10 +7,10 @@ import type { Action, Catalogs } from "./actions.ts";
 export type Handling<F extends { readonly kind: string }> = {
   /** Whether dropping the parent drops this fact too, so it needs no action of its own. */
   readonly parentDropCovers: boolean;
-  readonly drop: (fact: F) => Action[];
+  readonly drop: (fact: F, catalogs: Catalogs) => Action[];
   /** Whether creating the parent creates this fact inline, so it needs no action of its own. */
   readonly parentCreateCovers: boolean;
-  readonly create: (fact: F) => Action[];
+  readonly create: (fact: F, catalogs: Catalogs) => Action[];
   /** Whether a changed payload drops the fact and creates it again, rather than altering it. */
   readonly replacedOnChange: boolean;
   /** Compares two facts of this kind at one key that the source pass didn't replace. */

@@ -39,6 +39,12 @@ const definition = defineDatabase({
 
 type Definition = Parameters<typeof generate>[0]["definition"];
 
+async function committed(body: string) {
+  return memoryFileSystem({
+    ...filesIn("db/migrations", [await writeMigration("000001-create-lines.sql", undefined, body)]),
+  });
+}
+
 function run(fileSystem: ReturnType<typeof memoryFileSystem>, given: Definition) {
   return generate({
     driver: db.driver,
@@ -117,5 +123,132 @@ create index priced on public.lines (price) where total > 0;
     expect(result.sql).toContain(
       `create index "priced" on "public"."lines" ("price") where total > 0;`,
     );
+  });
+});
+
+describe("ordering around the columns an expression reads", () => {
+  it("rebuilds a generated column around a column it reads that changes type", async () => {
+    const fileSystem = await committed(`create table public.lines (
+  price integer not null,
+  qty integer not null,
+  total integer generated always as (price * qty) stored,
+  half integer generated always as (price / 2)
+);
+`);
+    const widened = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({
+            price: c.bigint().notNull(),
+            qty: c.integer().notNull(),
+            total: c.bigint().generatedAs(),
+            half: c.bigint().generatedAs("virtual"),
+          }),
+          (t) => ({ generated: { total: sql`${t.price} * ${t.qty}`, half: sql`${t.price} / 2` } }),
+        ),
+      },
+    });
+
+    const result = await run(fileSystem, widened);
+
+    expect(result.sql).toBe(`alter table "public"."lines" drop column "total";
+
+alter table "public"."lines" drop column "half";
+
+-- hazard: rewrite
+-- hazard: access_exclusive_lock
+alter table "public"."lines" alter column "price" type bigint;
+
+-- hazard: rewrite
+-- hazard: access_exclusive_lock
+alter table "public"."lines" add column "total" bigint generated always as ((price * qty)) stored;
+
+alter table "public"."lines" add column "half" bigint generated always as ((price / 2)) virtual;
+`);
+  });
+
+  it("rebuilds a generated column before a column its expression stops reading drops", async () => {
+    const fileSystem = await committed(`create table public.lines (
+  total integer generated always as (price * qty) stored,
+  half integer generated always as (qty / 2),
+  price integer not null,
+  qty integer not null
+);
+`);
+    const withoutQty = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({
+            total: c.integer().generatedAs(),
+            half: c.integer().generatedAs("virtual"),
+            price: c.integer().notNull(),
+          }),
+          (t) => ({ generated: { total: sql`${t.price} * 2`, half: sql`${t.price} / 2` } }),
+        ),
+      },
+    });
+
+    const result = await run(fileSystem, withoutQty);
+
+    expect(result.sql).toBe(`alter table "public"."lines" drop column "total";
+
+alter table "public"."lines" drop column "half";
+
+-- hazard: data_loss
+alter table "public"."lines" drop column "qty";
+
+-- hazard: rewrite
+-- hazard: access_exclusive_lock
+alter table "public"."lines" add column "total" integer generated always as ((price * 2)) stored;
+
+alter table "public"."lines" add column "half" integer generated always as ((price / 2)) virtual;
+`);
+  });
+
+  it("drops a generated column before a column it reads that drops too", async () => {
+    const fileSystem = await committed(`create table public.lines (
+  price integer not null,
+  qty integer not null,
+  half integer generated always as (qty / 2)
+);
+`);
+    const priceOnly = defineDatabase({
+      public: { lines: defineTable((c) => ({ price: c.integer().notNull() })) },
+    });
+
+    const result = await run(fileSystem, priceOnly);
+
+    expect(result.sql).toBe(`-- hazard: data_loss
+alter table "public"."lines" drop column "half";
+
+-- hazard: data_loss
+alter table "public"."lines" drop column "qty";
+`);
+  });
+
+  it("adds a generated column after a new column it reads, whatever their order", async () => {
+    const fileSystem = await committed("create table public.lines (price integer not null);\n");
+    const withTotal = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({
+            price: c.integer().notNull(),
+            total: c.integer().generatedAs(),
+            qty: c.integer().notNull().default("1"),
+          }),
+          (t) => ({ generated: { total: sql`${t.price} * ${t.qty}` } }),
+        ),
+      },
+    });
+
+    const result = await run(fileSystem, withTotal);
+
+    expect(result.sql)
+      .toBe(`alter table "public"."lines" add column "qty" integer not null default (1);
+
+-- hazard: rewrite
+-- hazard: access_exclusive_lock
+alter table "public"."lines" add column "total" integer generated always as ((price * qty)) stored;
+`);
   });
 });

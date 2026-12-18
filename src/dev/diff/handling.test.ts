@@ -129,7 +129,9 @@ describe("what the diff does with each fact kind", () => {
   });
 
   it("creates no action for a generated fact, which only a rebuilt column adds", () => {
-    expect(HANDLING.generated.create(first(everyKind, "generated"))).toStrictEqual([]);
+    expect(
+      HANDLING.generated.create(first(everyKind, "generated"), { from: everyKind, to: everyKind }),
+    ).toStrictEqual([]);
   });
 });
 

@@ -77,9 +77,9 @@ Each action is one statement-sized change, such as create table or set default. 
 1. `RENAME` of tables, columns, enums, domains, labels, and the old type of a swap or of a table that replaces it.
 2. Payload-matched renames of constraints, indexes, sequences, and domain checks, which compare under the names phase 1 gives. A fact on a rebuilt column never renames, since the column's drop takes it.
 3. Drop foreign key, index, unique constraint, primary key.
-4. Drop expression, so a column it reads can drop, then column, then table.
+4. Drop expression and drop generated column, so a column an expression reads can drop, then column, then table.
 5. Create or alter schema or type: create schema, enum; enum `ADD VALUE`; create domain, after the labels it may use; domain alters and checks. All before columns, so a new column gets the new domain default.
-6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), NOT NULL, set default or expression, add identity or switch identity mode.
+6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), add generated column, after the columns it may read are added or retyped, NOT NULL, set default or expression, add identity or switch identity mode.
 7. Add primary key, unique constraint, index, foreign key.
 8. Drop domain, then enum, after the retypes.
 9. Drop schema, last so a type drop precedes it.
@@ -94,7 +94,8 @@ Dropping a table or column drops what it holds, so no separate drop is emitted f
 
 - Never `CASCADE` (ADR-0013).
 - A default renders in parentheses (`default (now())`), so any expression the Definition writes parses.
-- A generation expression renders inline in `CREATE TABLE` and `ADD COLUMN`, changes with `SET EXPRESSION`, and drops with `DROP EXPRESSION` from a stored column. Any other change to it drops the column and adds it back (appended, with its keys), which carries `data_loss`.
+- A generation expression renders inline in `CREATE TABLE` and `ADD COLUMN`, changes with `SET EXPRESSION`, and drops with `DROP EXPRESSION` from a stored column. Any other change to it drops the column and adds it back (appended, with its keys and every index whose `reads` names it).
+- Postgres refuses to drop or retype a column a generation expression reads. A column that stays generated, with an expression that reads a column the migration drops or retypes (an enum swap's included), drops before it and is added back after it, even when its own expression is unchanged. `SET EXPRESSION` can't help, since it runs while the old expression still reads the column. The columns an expression reads come from `pg_depend` on both sides (ADR-0013), so no TypeScript parses one.
 - A column's identity is added or dropped, or switched between `always` and `by default` with `ALTER COLUMN ... SET GENERATED`. Sequence options are not modeled.
 - Primary keys and unique constraints drop with `ALTER TABLE ... DROP CONSTRAINT` in phase 3 and add with `ALTER TABLE ... ADD CONSTRAINT` in phase 7, never inline in `CREATE TABLE`, which also silently drops an inline unique that duplicates the primary key.
 - Indexes drop with `DROP INDEX` in phase 3 and add with `CREATE INDEX` in phase 7, never `CONCURRENTLY` (ADR-0020). The statement leaves out the clauses at Postgres's defaults (`btree`, the order and NULLs placement a key sorts by). An expression key renders in its own parentheses, and `where` comes last.
@@ -109,7 +110,7 @@ Dropping a table or column drops what it holds, so no separate drop is emitted f
 
 Each action kind declares its Hazards (`data_loss`, `rewrite`, `access_exclusive_lock`, `share_lock`, `share_row_exclusive_lock`, `rename`) in a table, classified from the catalog, not the SQL text. Each is written as a `-- hazard: <kind>` comment above its statement, and generate returns them with it. Generation never blocks on a Hazard; commit does, per kind (ADR-0015). Commit also refuses a near-miss `-- hazard:` comment (indented, unspaced, recased, trailing, or mid-statement), since that would drop its gate by accident.
 
-- `data_loss`: a dropped column or table (so a rename too, ADR-0010, unless a `renamedFrom` marker declares it, which carries `rename` instead, ADR-0024), and a type change that converts values without an error but not back, such as `numeric(10,2)` to `integer`, `double precision` to `real`, or `timestamptz` to `date`, whose result depends on the session time zone. A change that fails on a value that doesn't fit, such as `bigint` to `integer`, loses nothing, since the statement rolls back. An enum swap's retypes carry it when a label is removed (ADR-0023).
+- `data_loss`: a dropped column or table (so a rename too, ADR-0010, unless a `renamedFrom` marker declares it, which carries `rename` instead, ADR-0024), except a generated column the migration adds back with an expression, whose values it recomputes, and a type change that converts values without an error but not back, such as `numeric(10,2)` to `integer`, `double precision` to `real`, or `timestamptz` to `date`, whose result depends on the session time zone. A change that fails on a value that doesn't fit, such as `bigint` to `integer`, loses nothing, since the statement rolls back. An enum swap's retypes carry it when a label is removed (ADR-0023).
 - `rewrite`: a type change Postgres can't make in place (text to an enum, an enum to text, or one enum to another), and a new column whose default calls a volatile function, that is an identity, is stored generated, is of a constrained domain, or takes its domain's volatile default, and a new expression on a stored generated column, because each row needs its own value. A virtual column computes on read and rewrites nothing.
   - `retypeHazards` in `diff/hazards.ts` lists the type changes Postgres makes in place, and how an array's element type counts.
   - A default is volatile when its expression calls a function that `pg_proc` marks volatile, which `introspect` reads by function name, as `pg_depend` omits built-in functions.
