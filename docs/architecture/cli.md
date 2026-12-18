@@ -26,7 +26,7 @@ Plain text: results to stdout, errors to stderr, no colors off a TTY. Exit codes
 
 `--json` prints one document on stdout, success or failure, holding `command`, `ok`, and a failure's `error` (`code`, `message`, per-code fields). Exit codes and stderr's progress lines stay; a usage error prints a document. Codes: `usage`, `locked`, `hazard_not_accepted`, `catch_up_failed`, `leftover`, `unmodeled_blocker`, `chain_broken`, `not_dev_database`, else `failed`. `@smonn/db/dev` exports the types and the dev errors.
 
-`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), then a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last line, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`) and exits 1.
+`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), then a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last line, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`), a lost watcher-lock session a `failed` one, not `stopped`; both exit 1.
 
 ## generate
 
@@ -69,7 +69,7 @@ The diff runs no statement from a skipped file, so a rename or backfill that onl
 
 ### Watch
 
-`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. Non-recursive watchers cover each module-graph folder, the migrations folder, and its parent. A run starts after 100 ms of quiet, and changes during a run queue one rerun. Watch skips a `current.sql` event while the file holds its own last write. A failed run keeps the last good Dev database, and watch continues. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
+`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. A run starts after 100 ms of quiet, and changes during a run queue one rerun. Watch skips a `current.sql` event while the file holds its own last write. A failed run keeps the last good Dev database, and watch continues. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
 
 ## commit
 

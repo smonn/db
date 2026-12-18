@@ -44,6 +44,8 @@ export type WatchOptions = {
   readonly onInterrupt?: OnInterrupt | undefined;
   /** Stops watching. It ends a Definition load or a lock wait in progress; the rest of a run goes on. */
   readonly signal: AbortSignal;
+  /** How often to check the session holding the watcher lock, in milliseconds. */
+  readonly lockPingMs?: number | undefined;
   /** Called once, when the watcher lock is held and the first run is about to start. */
   readonly onWatching?: (() => void) | undefined;
   /**
@@ -67,10 +69,16 @@ const UNKNOWN: unique symbol = Symbol("unknown");
  * migrations folder, until `signal` aborts (ADR-0032). Each run loads the Definition in a fresh
  * Worker and takes the Dev and migrator locks for its own length only. A failed run keeps the last
  * good Dev database, and watching goes on. Refuses at start while another watcher holds the
- * watcher lock.
+ * watcher lock. When the lock's session fails, stops as an abort does and rejects with a
+ * lost-lock error.
  */
 export function watch(options: WatchOptions): Promise<void> {
-  return withWatchLock(options.driver, () => watchLocked(options));
+  return withWatchLock(
+    options.driver,
+    // A lost lock stops everything an abort stops.
+    (lost) => watchLocked({ ...options, signal: AbortSignal.any([options.signal, lost]) }),
+    { pingMs: options.lockPingMs },
+  );
 }
 
 /** What watch carries from one run to the next. */

@@ -213,14 +213,18 @@ async function lockAttempted(driver: Driver, holderPid: number): Promise<boolean
   return rows[0]?.["hit"] === true;
 }
 
-/** The backend that holds the migration lock; throws while nothing holds it, so a filter on its pid can't be empty. */
-export async function migrationLockHolderPid(driver: Driver): Promise<number> {
+/** The backend that holds the migration lock. */
+export const migrationLockHolderPid = (driver: Driver): Promise<number> =>
+  advisoryLockHolderPid(driver, MIGRATION_LOCK_KEY);
+
+/** The backend that holds the advisory lock `key`; throws while nothing holds it, so a filter on its pid can't be empty. */
+export async function advisoryLockHolderPid(driver: Driver, key: string): Promise<number> {
   const { rows } = await driver.query(
     "select pid from pg_locks where locktype = 'advisory' and granted and database = (select oid from pg_database where datname = current_database()) and ((classid::bigint << 32) | objid::bigint) = $1::bigint",
-    [MIGRATION_LOCK_KEY],
+    [key],
   );
   const pid = rows[0]?.["pid"];
-  if (pid === undefined) throw new Error("nothing holds the migration lock");
+  if (pid === undefined) throw new Error(`nothing holds advisory lock ${key}`);
   return Number(pid);
 }
 
