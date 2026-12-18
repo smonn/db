@@ -4,7 +4,7 @@ How generate turns the Definition into the Current migration. ADR-0005 and ADR-0
 
 ## What v0.1 models
 
-Schemas, tables, columns (type, NOT NULL, default, identity), single and composite primary keys, unique constraints over one or more columns and indexes over columns (ADR-0021), foreign keys (ADR-0019), and enums and domains (ADR-0023): exactly what the Definition can express.
+Schemas, tables, columns (type, NOT NULL, default, identity, generation expression and storage, ADR-0034), single and composite primary keys, unique constraints over one or more columns and indexes over columns (ADR-0021), foreign keys (ADR-0019), and enums and domains (ADR-0023): exactly what the Definition can express.
 
 Both introspections skip the Tracking schema (`smonn_db` unless configured), `pg_catalog`, `information_schema`, `pg_toast*`, `pg_temp*`, extension members, and every kind outside this list (ADR-0005). Generate refuses a Definition that names one of these schemas, since its tables would vanish from the diff.
 
@@ -27,7 +27,7 @@ Each fact carries its parent's key and a plain-data payload compared by deep equ
 
 A column's type is the spelling `format_type` gives (`character varying(20)`, `timestamp with time zone`), so `definitionCatalog` rewrites the Definition's `varchar(20)` and `timestamptz` to match what `introspect` reads. An array column (ADR-0023) adds `[]` to its element's spelling; `introspect` skips arrays of composite or range types as Unmodeled. NOT NULL is a column attribute; Postgres 18's `pg_constraint` NOT NULL rows are folded into it through `attnotnull`, so a constraint's name never reaches the catalog.
 
-A default is a child fact `default` whose payload is its `pg_get_expr` expression and whether it calls a volatile function. An identity is a child fact `identity` holding `always` or `by default` and its sequence name, which a table or column rename leaves behind (`introspect` reads it through `pg_depend`); sequence options are not modeled. A generated column carries neither: its child fact `generated` holds the `pg_get_expr` expression and its storage (`stored` or `virtual`). The Definition cannot express generated columns yet, so only `introspect` builds one.
+A default is a child fact `default` whose payload is its `pg_get_expr` expression and whether it calls a volatile function. An identity is a child fact `identity` holding `always` or `by default` and its sequence name, which a table or column rename leaves behind (`introspect` reads it through `pg_depend`); sequence options are not modeled. A generated column carries neither: its child fact `generated` holds the `pg_get_expr` expression and its storage (`stored` or `virtual`). `definitionCatalog` builds one from a column's `.generatedAs()` and its table's `generated` entry (ADR-0034).
 
 ### Primary keys and unique constraints
 

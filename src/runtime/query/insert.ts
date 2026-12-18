@@ -1,4 +1,4 @@
-import type { KeySet, Row, SqlClass, Table } from "../definition/index.ts";
+import type { GeneratedKeys, KeySet, Row, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import type { Expr } from "./expr.ts";
 import { assertColumns, cellOf, has, returning } from "./clauses.ts";
@@ -9,16 +9,19 @@ import { assertRegistered, brand, unfinished, type Many } from "./statement.ts";
 
 /** A column the database can fill: nullable, or with a default or an identity. */
 type OptionalKeys<T extends Table> = {
-  [K in keyof Row<T>]: null extends Row<T>[K]
+  [K in Exclude<keyof Row<T>, GeneratedKeys<T>>]: null extends Row<T>[K]
     ? K
     : T["columns"][K]["~types"]["generated"] extends true
       ? K
       : never;
-}[keyof Row<T>];
+}[Exclude<keyof Row<T>, GeneratedKeys<T>>];
 
-type RequiredKeys<T extends Table> = Exclude<keyof Row<T>, OptionalKeys<T>>;
+type RequiredKeys<T extends Table> = Exclude<keyof Row<T>, OptionalKeys<T> | GeneratedKeys<T>>;
 
-/** A NOT NULL column with neither a default nor an identity is required; the rest may be left out. */
+/**
+ * A NOT NULL column with neither a default nor an identity is required; a generated column is
+ * absent; the rest may be left out.
+ */
 export type NewRow<T extends Table> = {
   [K in RequiredKeys<T>]: Row<T>[K];
 } & {
@@ -144,7 +147,13 @@ export function insert<T extends Table>(
     ]: ({
       [P in RequiredKeys<T>]: Row<T>[P] | Expr<Row<T>[P]>;
     } & { [P in OptionalKeys<T>]?: Row<T>[P] | Expr<Row<T>[P]> })[K];
-  },
+  } & ([GeneratedKeys<T>] extends [never]
+    ? unknown
+    : {
+        readonly [
+          K in GeneratedKeys<T> as `${K & string} is generated always, so insert can't set it`
+        ]?: never;
+      }),
   {
     [K in keyof Row<T>]: T["columns"][K] extends {
       readonly "~types": { readonly sqlClass: infer S extends SqlClass };
@@ -153,15 +162,16 @@ export function insert<T extends Table>(
       : never;
   },
   T["~keys"],
-  {
-    [K in keyof Row<T>]: T["columns"][K] extends {
-      readonly "~types": { readonly identityMode: infer Mode };
-    }
-      ? "always" extends Mode
-        ? K
-        : never
-      : never;
-  }[keyof Row<T>]
+  | {
+      [K in keyof Row<T>]: T["columns"][K] extends {
+        readonly "~types": { readonly identityMode: infer Mode };
+      }
+        ? "always" extends Mode
+          ? K
+          : never
+        : never;
+    }[keyof Row<T>]
+  | GeneratedKeys<T>
 > {
   assertRegistered(table);
   return needsValues(table);

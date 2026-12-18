@@ -58,13 +58,14 @@ type TableContext = {
 function addDefinitionTable(
   builder: CatalogBuilder,
   context: TableContext,
-  { columns, primaryKey, primaryKeyName, uniques, indexes, foreignKeys }: Table,
+  { columns, primaryKey, primaryKeyName, uniques, indexes, foreignKeys, generations }: Table,
 ): void {
   const { schema, table, names } = context;
   builder.table(schema, table);
   const entries = Object.entries(columns);
   for (const entry of entries) {
     addColumn(builder, context, entry, primaryKey.includes(entry[0]));
+    addGeneration(builder, context, entry, generations[entry[0]]);
   }
   if (primaryKey.length > 0) {
     builder.primaryKey(schema, table, names.primaryKey(table, primaryKey, primaryKeyName), {
@@ -153,4 +154,18 @@ function addColumn(
   if (state.identity !== undefined) {
     builder.columnIdentity(schema, table, column, { generated: state.identity });
   }
+}
+
+/** `defineTable` gave every marked column its expression, which introspect deparses as Postgres does. */
+function addGeneration(
+  builder: CatalogBuilder,
+  { schema, table }: TableContext,
+  [column, { state }]: [string, Table["columns"][string]],
+  generation: Table["generations"][string] | undefined,
+): void {
+  if (state.generation === undefined || generation === undefined) return;
+  builder.columnGenerated(schema, table, column, {
+    expression: generation.expression,
+    storage: state.generation,
+  });
 }

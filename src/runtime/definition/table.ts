@@ -2,6 +2,7 @@ import type { Columns } from "./column.ts";
 import type { Domain } from "./domain.ts";
 import type { Enum } from "./enum.ts";
 import type { ForeignKey } from "./foreign-keys.ts";
+import type { Generation } from "./generations.ts";
 import type { TableIndex } from "./indexes.ts";
 import type { DeclaredForeignKey } from "./references.ts";
 import type { KeySet } from "./table-extras.ts";
@@ -29,6 +30,8 @@ export type TableDefinition<
   readonly declaredForeignKeys: readonly DeclaredForeignKey[];
   /** The indexes the second callback declares; a column's `.index()` stays in its state. */
   readonly indexes: readonly TableIndex[];
+  /** The expression of each column `.generatedAs()` marked, by column key; the second callback's `generated` gives it. */
+  readonly generations: Readonly<Record<string, Generation>>;
   /** The SQL name the second callback's `name` gave, which wins over the casing `defineDatabase` maps keys with. */
   readonly explicitName: string | undefined;
   /** The SQL name the table had before a rename, for generate to turn into a `RENAME`. */

@@ -1,6 +1,7 @@
 import type { Columns } from "./column.ts";
 import type { CheckedForeignKeys, ForeignKeyEntries } from "./foreign-key-entries.ts";
 import type { IndexEntry } from "./index-entries.ts";
+import type { SqlExpression } from "./index-expressions.ts";
 import type { ColumnRefs, OwnRef, Ref } from "./refs.ts";
 
 type KeyedColumns<C extends Columns> = {
@@ -31,8 +32,36 @@ type UniqueEntry<C extends Columns> = {
   readonly nullsNotDistinct?: boolean;
 };
 
+/** The columns `.generatedAs()` marked, each of which the second callback's `generated` must cover. */
+type GeneratedColumns<C extends Columns> = {
+  [Name in keyof C & string]: C[Name]["~types"]["generatedAs"] extends true ? Name : never;
+}[keyof C & string];
+
+/** Each marked column's expression, as an `sql` expression over the table's references (ADR-0034). */
+type GeneratedEntry<C extends Columns> = [GeneratedColumns<C>] extends [never]
+  ? { readonly generated?: Readonly<Record<string, never>> }
+  : { readonly generated: { readonly [Name in GeneratedColumns<C>]: SqlExpression } };
+
+/**
+ * Refuses a `generated` key of no marked column, which TypeScript's excess property check misses
+ * in a callback's return value.
+ */
+type CheckedGenerated<C extends Columns, Args> = Args extends [
+  (t: never) => { readonly generated: infer Given },
+]
+  ? [Exclude<keyof Given, GeneratedColumns<C>>] extends [never]
+    ? unknown
+    : {
+        readonly generated: {
+          readonly [
+            K in Exclude<keyof Given, GeneratedColumns<C>>
+          ]: `${K & string} is no column that calls generatedAs()`;
+        };
+      }
+  : unknown;
+
 /** The table-level entries, keyed by kind. Later kinds (checks) join here. */
-type TableExtras<C extends Columns> = {
+type TableExtras<C extends Columns> = GeneratedEntry<C> & {
   /** The table's SQL name before this change; generate ignores it once the old name is gone. */
   readonly renamedFrom?: string;
   /** The table's SQL name in place of its key, for a name casing can't produce. */
@@ -42,8 +71,8 @@ type TableExtras<C extends Columns> = {
   /** The empty tuple makes TypeScript infer a tuple, so two partial indexes on one column set stay apart. */
   readonly indexes?: readonly [] | readonly IndexEntry<OwnRef<C>>[];
 } & ([KeyedColumns<C>] extends [never]
-  ? { readonly primaryKey?: KeyEntry<C> }
-  : { readonly primaryKey?: never });
+    ? { readonly primaryKey?: KeyEntry<C> }
+    : { readonly primaryKey?: never });
 
 /** The arguments after the columns; a misuse of the primary key leaves no argument list that fits. */
 export type ExtrasArgs<C extends Columns, Args = never> =
@@ -54,7 +83,13 @@ export type ExtrasArgs<C extends Columns, Args = never> =
           readonly "several columns call primaryKey(); declare a composite key in the second callback": never;
         },
       ]
-    : [extras?: (t: ColumnRefs<C>) => TableExtras<C> & CheckedForeignKeys<C, Args>];
+    : [GeneratedColumns<C>] extends [never]
+      ? [extras?: (t: ColumnRefs<C>) => Checked<C, Args>]
+      : [extras: (t: ColumnRefs<C>) => Checked<C, Args>];
+
+type Checked<C extends Columns, Args> = TableExtras<C> &
+  CheckedForeignKeys<C, Args> &
+  CheckedGenerated<C, Args>;
 
 type ListedRefs<Entry> = Entry extends { readonly columns: infer Listed } ? Listed : Entry;
 

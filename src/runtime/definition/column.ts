@@ -7,6 +7,9 @@ import type { ColumnReference, ForeignKeyOptions, Target } from "./references.ts
 
 type Identity = "always" | "by default";
 
+/** Postgres 18 defaults to `virtual`; `.generatedAs()` defaults to `stored` (ADR-0034). */
+type Storage = "stored" | "virtual";
+
 export type ColumnState = {
   /** Empty for an enum or domain column, whose type is `enumType` or `domainType`. */
   readonly sqlType: string;
@@ -21,6 +24,8 @@ export type ColumnState = {
   /** A SQL expression, written as it would follow `default` in DDL. */
   readonly default: string | undefined;
   readonly identity: Identity | undefined;
+  /** How `.generatedAs()` stores the column; its expression is the table's `generated` entry. */
+  readonly generation: Storage | undefined;
   /** True when `.primaryKey()` made this column the table's whole primary key. */
   readonly primaryKey: boolean;
   readonly unique: boolean;
@@ -51,8 +56,10 @@ export type ColumnFlags = {
   int: boolean;
   /** Which types the column compares and matches with; a domain has its base's. */
   sqlClass: SqlClass;
-  /** True once the column has a default or an identity, which Postgres allows only one of. */
+  /** True once the column has a default, an identity, or an expression, which Postgres allows only one of. */
   generated: boolean;
+  /** True once `.generatedAs()` ran, so no write may name the column. */
+  generatedAs: boolean;
   /** The mode `.identity()` was given, or `undefined` without one; an `"always"` column takes no written value. */
   identityMode: Identity | undefined;
   /** True once `.primaryKey()` ran. */
@@ -79,6 +86,7 @@ export type FreshFlags = {
   int: false;
   sqlClass: SqlClass;
   generated: false;
+  generatedAs: false;
   identityMode: undefined;
   primaryKey: false;
   key: false;
@@ -106,6 +114,7 @@ export type Column<V, F extends ColumnFlags = FreshFlags> = {
     readonly sqlClass: F["sqlClass"];
     readonly notNull: F["notNull"];
     readonly generated: F["generated"];
+    readonly generatedAs: F["generatedAs"];
     readonly identityMode: F["identityMode"];
     readonly primaryKey: F["primaryKey"];
     readonly key: F["key"];
@@ -188,6 +197,13 @@ export type Column<V, F extends ColumnFlags = FreshFlags> = {
     : {
         /** Takes a SQL expression, such as `now()`; a string literal needs its quotes (`"'new'"`). */
         default(expression: string): Column<V, WithFlags<F, { generated: true; fresh: false }>>;
+        /**
+         * Postgres computes the column from the expression the table's second callback gives under
+         * `generated`, so no insert or update names it.
+         */
+        generatedAs(
+          storage?: Storage,
+        ): Column<V, WithFlags<F, { generated: true; generatedAs: true; fresh: false }>>;
       } & (F["int"] extends true
         ? {
             /** Generates the value from a sequence. */
@@ -216,6 +232,7 @@ type AnyColumn = {
     readonly value: unknown;
     readonly notNull: boolean;
     readonly generated: boolean;
+    readonly generatedAs: boolean;
     readonly primaryKey: boolean;
     readonly key: boolean;
   };
@@ -235,6 +252,7 @@ export function column<V, F extends ColumnFlags>(
     index: (options?: IndexOptions) =>
       column({ ...state, indexes: [...state.indexes, columnIndexOf(options)] }, codec),
     default: (expression: string) => column({ ...state, default: expression }, codec),
+    generatedAs: (storage: Storage = "stored") => column({ ...state, generation: storage }, codec),
     identity: (generated: Identity = "by default") =>
       column({ ...state, notNull: true, identity: generated }, codec),
     primaryKey: (options?: ConstraintOptions) =>

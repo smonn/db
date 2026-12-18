@@ -60,6 +60,7 @@ function of<V, F extends ColumnFlags>(
     notNull: false,
     default: undefined,
     identity: undefined,
+    generation: undefined,
     primaryKey: false,
     unique: false,
     indexes: [],

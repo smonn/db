@@ -1,4 +1,4 @@
-import type { Row, SqlClass, Table } from "../definition/index.ts";
+import type { GeneratedKeys, Row, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import { assertColumns, cellOf, has, returning } from "./clauses.ts";
 import {
@@ -169,13 +169,15 @@ export function update<T extends Table>(
   },
   {
     [
-      K in keyof Row<T> as T["columns"][K] extends {
-        readonly "~types": { readonly identityMode: infer Mode };
-      }
-        ? "always" extends Mode
-          ? `${K & string} is generated always, so update can't set it`
+      K in keyof Row<T> as K extends GeneratedKeys<T>
+        ? `${K & string} is generated always, so update can't set it`
+        : T["columns"][K] extends {
+              readonly "~types": { readonly identityMode: infer Mode };
+            }
+          ? "always" extends Mode
+            ? `${K & string} is generated always, so update can't set it`
+            : K
           : K
-        : K
     ]?:
       | Row<T>[K]
       | Expr<Row<T>[K]>
