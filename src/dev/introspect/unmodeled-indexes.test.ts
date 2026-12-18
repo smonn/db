@@ -91,11 +91,31 @@ describe("introspect skips Unmodeled indexes", () => {
     await db.driver.execute(`
       create table t (b text);
       create index by_collation on t ((lower(b)) collate "C");
+      create index by_inner_collation on t ((lower(b) collate "C"));
       create index by_default on t (lower(b));
     `);
 
     expect(indexes(await introspect(db.driver)).map(([name]) => name)).toStrictEqual([
       "public.t.by_default",
+    ]);
+  });
+
+  it("keeps an expression key that inherits its column's collation and skips one that names another", async () => {
+    await db.driver.execute(`
+      create table t (a text, b text collate "C");
+      create index by_default on t (lower(a));
+      create index by_inherited on t (lower(b));
+      create index by_same on t ((lower(b) collate "C"));
+      create index by_other on t ((lower(b)) collate "POSIX");
+      create index by_concat on t ((b || 'x'));
+      create index by_concat_other on t ((b || 'x') collate "POSIX");
+    `);
+
+    expect(indexes(await introspect(db.driver)).map(([name]) => name)).toStrictEqual([
+      "public.t.by_concat",
+      "public.t.by_default",
+      "public.t.by_inherited",
+      "public.t.by_same",
     ]);
   });
 
