@@ -27,8 +27,7 @@ const NPM: DependencyType[] = [
 const TEST_ONLY = String.raw`\.test(-helper)?\.ts$`;
 const TEST_PACKAGES = "(^|/)node_modules/(vitest|fast-check)/";
 // Integration tests in every group need a real database. no-test-imports keeps it out of non-test code.
-// fast-check-replay reads no database, but a property test anywhere reuses its FC_SEED and FC_PATH.
-const TEST_DATABASE = String.raw`^src/adapters/postgres-js/(test-database|fast-check-replay)\.test-helper\.ts$`;
+const TEST_DATABASE = String.raw`^src/adapters/postgres-js/test-database\.test-helper\.ts$`;
 
 export const importRules: IForbiddenRuleType[] = [
   {
