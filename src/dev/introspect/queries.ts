@@ -67,6 +67,25 @@ from pg_constraint k
 where k.contype = 'c' and t.typtype = 'd' and ${KEPT_SCHEMA}
 order by k.conname`;
 
+// The columns of `table` that `object` reads, in table order, through its `pg_depend` edges of
+// `deptype`: an index's are automatic, and a generation expression's normal, since the edge to its
+// own column is internal.
+const COLUMNS_READ = (
+  catalog: string,
+  object: string,
+  table: string,
+  deptype: string,
+): string => `array(
+    select r.attname::text from pg_attribute r
+    where r.attrelid = ${table} and r.attnum in (
+      select dep.refobjsubid from pg_depend dep
+      where dep.classid = '${catalog}'::regclass and dep.objid = ${object}
+        and dep.refclassid = 'pg_class'::regclass and dep.refobjid = ${table}
+        and dep.refobjsubid > 0 and dep.deptype = '${deptype}'
+    )
+    order by r.attnum
+  )`;
+
 // A column of an array of a composite or range type is an Unmodeled object (ADR-0005, ADR-0023).
 export const COLUMNS: string = `
 select n.nspname as schema, c.relname as table, a.attname as name,
@@ -77,6 +96,7 @@ select n.nspname as schema, c.relname as table, a.attname as name,
       and dep.refobjid = a.attrelid and dep.refobjsubid = a.attnum and dep.deptype = 'i'
   ) as identity_sequence,
   case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as generation_expression,
+  ${COLUMNS_READ("pg_attrdef", "d.oid", "a.attrelid", "n")} as generation_reads,
   case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end as default_expression,
   case when a.attgenerated = '' then ${CALLS_VOLATILE("pg_get_expr(d.adbin, d.adrelid)")}
   end as default_volatile
@@ -154,7 +174,8 @@ select n.nspname as schema, c.relname as table, ic.relname as name, am.amname as
       join pg_attribute a on a.attrelid = i.indrelid and a.attnum = key.attnum
     where key.position > i.indnkeyatts
     order by key.position
-  ) as include
+  ) as include,
+  ${COLUMNS_READ("pg_class", "i.indexrelid", "i.indrelid", "a")} as reads
 from pg_index i
   join pg_class ic on ic.oid = i.indexrelid
   join pg_am am on am.oid = ic.relam

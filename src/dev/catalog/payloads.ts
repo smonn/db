@@ -31,6 +31,11 @@ export type GeneratedPayload = {
   readonly expression: string;
   /** Postgres 18 defaults to `virtual`; only `stored` keeps its values on disk. */
   readonly storage: "stored" | "virtual";
+  /**
+   * The columns of its table the expression reads, in table order, which `introspect` takes from
+   * `pg_depend`, so the diff orders around them without parsing the expression (ADR-0034).
+   */
+  readonly reads: readonly string[];
 };
 
 /** Labels in sort order, which is the order the enum compares in. */
@@ -86,6 +91,11 @@ export type IndexPayload = {
   /** The partial index's predicate as Postgres deparses it; `undefined` indexes every row. */
   readonly where: string | undefined;
   readonly nullsNotDistinct: boolean;
+  /**
+   * Every column of its table the index reads, in table order: its plain keys, INCLUDE columns,
+   * and the columns its expression keys and predicate name, from `pg_depend` as for a generation.
+   */
+  readonly reads: readonly string[];
 };
 
 export type ForeignKeyPayload = {

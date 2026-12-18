@@ -159,6 +159,20 @@ describe("the SQL view of an index expression", () => {
     );
   });
 
+  it("names the columns an expression key or predicate reads in SQL", () => {
+    const db = defineDatabase({ public: { people: people() } }, { casing: "snake_case" });
+    const wheres = defineDatabase({ public: { people: wherePeople() } }, { casing: "snake_case" });
+
+    expect(sqlDefinition(db)).toHaveProperty(
+      ["public", "people", "indexes", 0, "expressionReads"],
+      ["first_name"],
+    );
+    expect(sqlDefinition(wheres)).toHaveProperty(
+      ["public", "people", "indexes", 0, "expressionReads"],
+      ["first_name"],
+    );
+  });
+
   it("keeps the text when no column changes its name", () => {
     const db = defineDatabase({ public: { people: foreignCopy(people()) } });
     expect(sqlDefinition(db)).toHaveProperty(

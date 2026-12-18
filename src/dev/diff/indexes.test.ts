@@ -14,7 +14,7 @@ const withS = (generated: readonly GeneratedPayload[]) =>
 
 /** Columns `a` and `s` under an index on `a` that INCLUDEs `s`, which takes each generation given. */
 const includingS = (generated: readonly GeneratedPayload[]) =>
-  withIndex(generated, "ix", { ...plain("a"), include: ["s"] });
+  withIndex(generated, "ix", { ...plain("a"), include: ["s"], reads: ["a", "s"] });
 
 beforeEach(async () => {
   await db.driver.execute("drop schema public cascade; create schema public");
@@ -35,6 +35,7 @@ describe("an index", () => {
       include: ["b", "a"],
       where: undefined,
       nullsNotDistinct: true,
+      reads: ["a", "b", "c"],
     };
 
     expect(diff(table({}), table({ ix: wanted }))).toBe(
@@ -72,7 +73,7 @@ describe("an index", () => {
   });
 
   it("drops and adds back around a column it spans that Postgres can only rebuild", () => {
-    const stored = { expression: "(a * 2)", storage: "stored" } as const;
+    const stored = { expression: "(a * 2)", storage: "stored", reads: ["a"] } as const;
 
     expect(diff(withS([]), withS([stored])).split("\n\n")).toStrictEqual([
       `drop index "public"."t_a_s_idx";`,
@@ -83,7 +84,7 @@ describe("an index", () => {
   });
 
   it("survives a rename in the plan that rebuilds a column it spans", async () => {
-    const stored = { expression: "(a * 2)", storage: "stored" } as const;
+    const stored = { expression: "(a * 2)", storage: "stored", reads: ["a"] } as const;
     const wanted = withIndex([stored], "t_renamed_idx", plain("a", "s"));
     await db.driver.execute(diff(await introspect(db.driver), withS([])));
 
@@ -93,7 +94,7 @@ describe("an index", () => {
   });
 
   it("drops and adds back around a column it only INCLUDEs", () => {
-    const stored = { expression: "(a * 2)", storage: "stored" } as const;
+    const stored = { expression: "(a * 2)", storage: "stored", reads: ["a"] } as const;
 
     expect(diff(includingS([]), includingS([stored])).split("\n\n")[0]).toBe(
       `drop index "public"."ix";`,
@@ -141,7 +142,7 @@ describe("against Postgres", () => {
   const options: Readonly<Record<string, IndexPayload>> = {
     t_a_idx: plain("a"),
     t_hash: { ...plain("b"), method: "hash" },
-    t_unique: { ...plain("a", "b"), unique: true, include: ["c"] },
+    t_unique: { ...plain("a", "b"), unique: true, include: ["c"], reads: ["a", "b", "c"] },
     t_order: {
       ...plain("a", "b", "c"),
       keys: [key("a", true), key("b", true, false), key("c", false, true)],
@@ -174,7 +175,7 @@ describe("against Postgres", () => {
     await db.driver.execute(`
       create table t (a integer, s integer);
       create index t_a_s_idx on t (a, s);`);
-    const wanted = withS([{ expression: "(a * 3)", storage: "stored" }]);
+    const wanted = withS([{ expression: "(a * 3)", storage: "stored", reads: ["a"] }]);
 
     await db.driver.execute(diff(await introspect(db.driver), wanted));
 

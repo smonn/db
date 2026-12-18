@@ -30,8 +30,8 @@ describe("a generated column", () => {
 
   it("keeps its expression from the second callback, each column quoted", () => {
     expect(priced().generations).toStrictEqual({
-      total: { expression: `"price" * "qty"` },
-      half: { expression: `"price" / 2` },
+      total: { expression: `"price" * "qty"`, reads: ["price", "qty"] },
+      half: { expression: `"price" / 2`, reads: ["price"] },
     });
   });
 
@@ -48,7 +48,11 @@ describe("a generated column", () => {
       { casing: "snake_case" },
     );
     expect(sqlDefinition(db)).toMatchObject({
-      public: { lines: { generations: { line_total: { expression: `"unit_price" * 2` } } } },
+      public: {
+        lines: {
+          generations: { line_total: { expression: `"unit_price" * 2`, reads: ["unit_price"] } },
+        },
+      },
     });
   });
 

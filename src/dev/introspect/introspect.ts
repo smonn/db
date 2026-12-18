@@ -253,6 +253,7 @@ function addColumn(
     builder.columnGenerated(schema, tableName, columnName, {
       expression: String(column["generation_expression"]),
       storage,
+      reads: names(column["generation_reads"]),
     });
   }
   if (typeof column["default_expression"] === "string") {

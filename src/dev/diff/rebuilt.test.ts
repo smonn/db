@@ -46,7 +46,7 @@ describe("retyped", () => {
   });
 });
 
-const GENERATED = { expression: "(1)", storage: "stored" } as const;
+const GENERATED = { expression: "(1)", storage: "stored", reads: [] } as const;
 const ADD_GENERATED = `alter table "public"."a" add column "s" integer generated always as ((1)) stored;`;
 
 type Piece = (builder: CatalogBuilder) => void;

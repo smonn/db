@@ -66,6 +66,8 @@ const btree = (...keyColumns: string[]) => ({
   include: [],
   where: undefined,
   nullsNotDistinct: false,
+  // The table's columns are in alphabetical order.
+  reads: keyColumns.toSorted(),
 });
 
 describe("an index in the Definition", () => {
@@ -103,6 +105,7 @@ describe("an index in the Definition", () => {
           include: ["c"],
           where: undefined,
           nullsNotDistinct: true,
+          reads: ["a", "b", "c"],
         },
       ],
     ]);
@@ -130,6 +133,7 @@ describe("an index in the Definition", () => {
             { expression: '("a" || "b")', descending: false, nullsFirst: false },
           ],
           where: `"c" is not null and "b" <> 'x'`,
+          reads: ["a", "b", "c"],
         },
       ],
     ]);
@@ -139,7 +143,7 @@ describe("an index in the Definition", () => {
     const catalog = catalogOf((t) => [{ columns: [t.a], unique: true, where: sql`${t.b} > ''` }]);
 
     expect(indexesOf(catalog)).toStrictEqual([
-      ["t_a_idx", { ...btree("a"), unique: true, where: `"b" > ''` }],
+      ["t_a_idx", { ...btree("a"), unique: true, where: `"b" > ''`, reads: ["a", "b"] }],
     ]);
   });
 

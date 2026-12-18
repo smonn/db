@@ -31,6 +31,14 @@ export function expressionOf(
   return text?.trim();
 }
 
+/** A `rename` for `expressionOf` that keeps each key it names in `reads` and renames none. */
+export function readingInto(reads: string[]): Rename {
+  return (key) => {
+    reads.push(key);
+    return key;
+  };
+}
+
 /** Kept apart from the holder, so its payload holds only the text the catalog compares. */
 const renders = new WeakMap<object, (rename: Rename) => string | undefined>();
 

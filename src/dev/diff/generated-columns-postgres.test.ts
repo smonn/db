@@ -12,8 +12,8 @@ beforeEach(async () => {
 });
 
 const int = { type: "integer" };
-const stored = (expression: string) => ({ expression, storage: "stored" }) as const;
-const virtual = (expression: string) => ({ expression, storage: "virtual" }) as const;
+const stored = (expression: string) => ({ expression, storage: "stored", reads: ["a"] }) as const;
+const virtual = (expression: string) => ({ expression, storage: "virtual", reads: ["a"] }) as const;
 
 describe("generated columns against Postgres", () => {
   it("creates a table and adds columns with expressions, leaving no remaining diff", async () => {

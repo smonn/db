@@ -38,6 +38,7 @@ describe("an indexes entry in the second callback", () => {
         unique: false,
         nullsNotDistinct: false,
         where: undefined,
+        expressionReads: [],
       },
     ]);
     expectTypeOf<Row<typeof t>>().toEqualTypeOf<{

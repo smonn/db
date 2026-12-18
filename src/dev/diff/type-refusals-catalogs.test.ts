@@ -49,6 +49,7 @@ describe("refuseTypeChanges beside an enum swap", () => {
       builder.columnGenerated("public", "users", "feeling", {
         expression: "mood",
         storage: "virtual",
+        reads: ["mood"],
       });
     });
 
@@ -61,6 +62,7 @@ describe("refuseTypeChanges beside an enum swap", () => {
       builder.columnGenerated("public", "users", "feeling", {
         expression: "mood",
         storage: "stored",
+        reads: ["mood"],
       });
     });
 
@@ -125,6 +127,7 @@ describe("refuseTypeChanges against the Dev database", () => {
           builder.columnGenerated("public", "users", "feeling", {
             expression: "mood",
             storage: "stored",
+            reads: ["mood"],
           });
         }),
     ],

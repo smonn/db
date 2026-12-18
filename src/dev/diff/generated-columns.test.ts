@@ -4,8 +4,16 @@ import { bareDiff } from "./bare-sql.test-helper.ts";
 import { table } from "./column-attributes.test-helper.ts";
 import { diff } from "./diff.ts";
 
-const stored = (expression: string): GeneratedPayload => ({ expression, storage: "stored" });
-const virtual = (expression: string): GeneratedPayload => ({ expression, storage: "virtual" });
+const stored = (expression: string, reads: string[] = ["a"]): GeneratedPayload => ({
+  expression,
+  storage: "stored",
+  reads,
+});
+const virtual = (expression: string, reads: string[] = ["a"]): GeneratedPayload => ({
+  expression,
+  storage: "virtual",
+  reads,
+});
 
 const int = { type: "integer" };
 

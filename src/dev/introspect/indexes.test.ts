@@ -31,6 +31,7 @@ describe("introspect indexes", () => {
           include: [],
           where: undefined,
           nullsNotDistinct: false,
+          reads: ["a"],
         },
       ],
       [
@@ -42,6 +43,7 @@ describe("introspect indexes", () => {
           include: [],
           where: undefined,
           nullsNotDistinct: false,
+          reads: ["b"],
         },
       ],
     ]);
@@ -84,6 +86,7 @@ describe("introspect indexes", () => {
           include: [],
           where: undefined,
           nullsNotDistinct: false,
+          reads: ["a", "b", "c", "d"],
         },
       ],
     ]);
@@ -106,6 +109,7 @@ describe("introspect indexes", () => {
           include: ["d", "c"],
           where: undefined,
           nullsNotDistinct: true,
+          reads: ["a", "b", "c", "d"],
         },
       ],
       [
@@ -117,6 +121,7 @@ describe("introspect indexes", () => {
           include: [],
           where: undefined,
           nullsNotDistinct: false,
+          reads: ["c"],
         },
       ],
     ]);
@@ -136,6 +141,7 @@ describe("introspect indexes", () => {
       expression("a + 1"),
       expression("b || 'x'::text", false, true),
     ]);
+    expect(payload.reads).toStrictEqual(["a", "b"]);
   });
 
   it("reads a partial index's predicate as Postgres deparses it", async () => {
@@ -165,6 +171,7 @@ describe("introspect indexes", () => {
       include: ["c"],
       where: "a > 0",
       nullsNotDistinct: false,
+      reads: ["a", "b", "c"],
     });
   });
 

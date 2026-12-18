@@ -1,6 +1,5 @@
 import {
   arePayloadsEqual,
-  plainKeyColumns,
   type Catalog,
   type Fact,
   type Key,
@@ -222,7 +221,7 @@ export const HANDLING: HandlingTable<Fact> = {
     // No ALTER INDEX changes a key, the method, INCLUDE, or uniqueness.
     replacedOnChange: true,
     alter: () => [],
-    columnsNamed: ({ payload }) => [...plainKeyColumns(payload.keys), ...payload.include],
+    columnsNamed: ({ payload }) => payload.reads,
   },
   "foreign key": {
     // Its target may drop before the table it sits on, and Postgres refuses to drop a key a

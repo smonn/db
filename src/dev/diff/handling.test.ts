@@ -84,7 +84,7 @@ const everyKind: Catalog = (() => {
   builder.column("public", "t", "c", { type: "integer", notNull: false });
   builder.columnDefault("public", "t", "c", { expression: "1", volatile: false });
   builder.columnIdentity("public", "t", "c", { generated: "always" });
-  builder.columnGenerated("public", "t", "c", { expression: "(1)", storage: "stored" });
+  builder.columnGenerated("public", "t", "c", { expression: "(1)", storage: "stored", reads: [] });
   return builder.build();
 })();
 
