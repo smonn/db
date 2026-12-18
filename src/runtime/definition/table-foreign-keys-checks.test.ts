@@ -127,7 +127,7 @@ describe("defineDatabase foreignKeys checks", () => {
     );
 
     expect(() => defineDatabase({ public: { shipments, events } })).toThrow(
-      'which is not the primary key of "public"."shipments"',
+      'which is not the primary key or a unique entry of "public"."shipments"',
     );
   });
 
@@ -153,7 +153,7 @@ describe("defineDatabase foreignKeys checks", () => {
     ).toThrow("points at columns of more than one table");
   });
 
-  it("refuses a composite target that is not the target table's primary key, naming both tables", () => {
+  it("refuses a composite target that is not the target table's primary key or a unique entry, naming both tables", () => {
     const events = defineTable(
       (c) => ({ region: c.text().notNull(), note: c.text() }),
       (t) => ({
@@ -167,7 +167,7 @@ describe("defineDatabase foreignKeys checks", () => {
     );
 
     expect(() => defineDatabase({ public: { shipments, events } })).toThrow(
-      'the foreign key on "public"."events" ("region", "note") points at "public"."shipments" ("region", "note"), which is not the primary key of "public"."shipments"',
+      'the foreign key on "public"."events" ("region", "note") points at "public"."shipments" ("region", "note"), which is not the primary key or a unique entry of "public"."shipments"',
     );
   });
 

@@ -1,7 +1,8 @@
 import { casingOf, type DatabaseOptions } from "./casing.ts";
 import { isDomain, type Domain } from "./domain.ts";
 import { isEnum, type Enum } from "./enum.ts";
-import { type ForeignKey, foreignKeysOf, placesOf, type Places } from "./foreign-keys.ts";
+import { placesOf, type Places } from "./foreign-keys-places.ts";
+import { type ForeignKey, foreignKeysOf } from "./foreign-keys.ts";
 import { withSqlDefinition } from "./sql-definition.ts";
 import { sqlNamesOf, type SqlNames } from "./sql-names.ts";
 import type { Table, TableDefinition } from "./table.ts";
@@ -42,8 +43,8 @@ function tableOf(
   [schema, name]: readonly [schema: string, name: string],
   definition: TableDefinition,
 ): Table {
-  const { columns, primaryKey, declaredForeignKeys } = definition;
-  const keyed = { columns, primaryKey, declaredForeignKeys };
+  const { columns, primaryKey, uniques, declaredForeignKeys } = definition;
+  const keyed = { columns, primaryKey, uniques, declaredForeignKeys };
   return {
     ...definition,
     schema: names.schema(schema),

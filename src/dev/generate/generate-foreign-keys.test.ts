@@ -234,6 +234,44 @@ create table public.events (id integer primary key, region text, number integer)
     expect(await run(fileSystem, composite())).toMatchObject({ sql: undefined });
   });
 
+  describe("onto a unique entry", () => {
+    const routes = defineTable(
+      (c) => ({ id: c.integer().primaryKey(), origin: c.text(), stop: c.text() }),
+      (t) => ({ unique: [{ columns: [t.origin, t.stop] }] }),
+    );
+    const trips = defineTable(
+      (c) => ({ id: c.integer().primaryKey(), origin: c.text(), stop: c.text() }),
+      (t) => ({
+        foreignKeys: [
+          {
+            columns: [t.origin, t.stop],
+            references: () => [routes.columns.origin, routes.columns.stop],
+          },
+        ],
+      }),
+    );
+    const definition = defineDatabase({ public: { routes, trips } });
+
+    it("creates it after the unique, and verifies the Shadow database matches", async () => {
+      const statements = (await run(memoryFileSystem(), definition)).sql?.split("\n\n");
+
+      expect(statements?.slice(-2)).toStrictEqual([
+        `alter table "public"."routes" add constraint "routes_origin_stop_key" unique ("origin", "stop");`,
+        `alter table "public"."trips" add constraint "trips_origin_stop_fkey" foreign key ("origin", "stop") references "public"."routes" ("origin", "stop");\n`,
+      ]);
+    });
+
+    it("finds no difference from a Committed migration that adds it with Postgres's name", async () => {
+      const fileSystem =
+        await committed(`create table public.routes (id integer primary key, origin text, stop text, unique (origin, stop));
+create table public.trips (id integer primary key, origin text, stop text,
+  foreign key (origin, stop) references public.routes (origin, stop));
+`);
+
+      expect(await run(fileSystem, definition)).toMatchObject({ sql: undefined });
+    });
+  });
+
   it("creates a self reference, and verifies the Shadow database matches", async () => {
     const nodes = defineTable(
       (c) => ({ id: c.integer().primaryKey(), parent_id: c.integer() }),
