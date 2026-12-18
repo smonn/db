@@ -49,7 +49,19 @@ function setClock(
   );
 }
 
+// bytea_output = 'escape': printable ASCII as itself, `\\` for a backslash, `\nnn` in octal for
+// any other byte. A pooler such as PgBouncer can drop a bytea_output startup parameter, so the
+// database's own setting decides which of the two formats arrives.
+const escapeBytea = /^(?:\\\\|\\[0-3][0-7]{2}|[ -[\]-~])*$/u;
+const escapeToken = /\\\\|\\[0-3][0-7]{2}|[^\\]/gu;
+
 export function parseBytea(text: string): Uint8Array {
-  if (!text.startsWith("\\x")) throw new Error(`Can't read bytea "${text}" as hex`);
-  return Uint8Array.from(text.slice(2).match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+  if (text.startsWith("\\x")) {
+    return Uint8Array.from(text.slice(2).match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+  }
+  if (!escapeBytea.test(text)) throw new Error(`Can't read bytea "${text}"`);
+  return Uint8Array.from(text.match(escapeToken) ?? [], (token) => {
+    if (token.length === 1) return token.codePointAt(0) ?? 0;
+    return token === "\\\\" ? 0x5c : Number.parseInt(token.slice(1), 8);
+  });
 }
