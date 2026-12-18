@@ -39,8 +39,9 @@ export function refuseTypeChanges(catalogs: Catalogs, against: Against = "shadow
     }
   }
   refuseSwapUnderDomains(catalogs, staying, against);
-  refuseSwapUnderGeneratedColumns(catalogs, against);
-  refuseUsingOnGeneratedColumns(catalogs, against);
+  const stored = storedThroughout(catalogs);
+  refuseSwapUnderGeneratedColumns(catalogs, stored, against);
+  refuseUsingOnGeneratedColumns(catalogs, stored, against);
 }
 
 const ARTICLES: Readonly<Record<string, string>> = { enum: "an enum", domain: "a domain" };
@@ -99,13 +100,14 @@ function refuseSwapUnderDomains(
 }
 
 type Column = FactOf<"column">;
+type StoredColumn = [before: Column, after: Column];
 
 /**
  * Each column both catalogs hold as stored generated, as `from` and as `to` have it, that the diff
  * doesn't rebuild. Postgres rejects `USING` on such a column, so it can't take a retype that needs
  * one; a column the Definition makes plain loses its expression first.
  */
-function storedThroughout(catalogs: Catalogs): [before: Column, after: Column][] {
+function storedThroughout(catalogs: Catalogs): StoredColumn[] {
   const { from, to } = catalogs;
   const rebuilt = new Set(rebuiltColumns(catalogs).values());
   return unchangedFacts(from, to, "column").filter(
@@ -117,9 +119,12 @@ function storedThroughout(catalogs: Catalogs): [before: Column, after: Column][]
  * The swap retypes with `USING`. A column that reads a column the swap retypes is rebuilt around
  * it, so only one that reads none is in the way.
  */
-function refuseSwapUnderGeneratedColumns(catalogs: Catalogs, against: Against): void {
+function refuseSwapUnderGeneratedColumns(
+  catalogs: Catalogs,
+  stored: readonly StoredColumn[],
+  against: Against,
+): void {
   const { from } = catalogs;
-  const stored = storedThroughout(catalogs);
   for (const [type, { before }] of enumSwaps(catalogs)) {
     const columns = stored
       .filter(([column, after]) => holds(column.payload.type, after.payload.type, type))
@@ -136,10 +141,14 @@ function refuseSwapUnderGeneratedColumns(catalogs: Catalogs, against: Against): 
 }
 
 /** A retype to an enum writes `USING`, as the swap does (#603). */
-function refuseUsingOnGeneratedColumns(catalogs: Catalogs, against: Against): void {
+function refuseUsingOnGeneratedColumns(
+  catalogs: Catalogs,
+  stored: readonly StoredColumn[],
+  against: Against,
+): void {
   const { from, to } = catalogs;
   const enums = enumTypes(from, to);
-  for (const [before, after] of storedThroughout(catalogs)) {
+  for (const [before, after] of stored) {
     const was = before.payload.type;
     const now = after.payload.type;
     if (was === now || enumRetypeUsing(after.name, was, now, enums) === "") continue;

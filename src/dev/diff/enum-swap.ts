@@ -56,7 +56,12 @@ export function enumSwap(before: EnumFact, catalogs: Catalogs): Swap | undefined
 
 /** The swap that retypes a column of `type`, an enum or an array of one, if any. */
 export function swapOf(type: string, catalogs: Catalogs): Swap | undefined {
-  return enumSwaps(catalogs).get(elementOf(type) ?? type);
+  return swapAmong(enumSwaps(catalogs), type);
+}
+
+/** As `swapOf`, from swaps already computed. */
+export function swapAmong(swaps: ReadonlyMap<string, Swap>, type: string): Swap | undefined {
+  return swaps.get(elementOf(type) ?? type);
 }
 
 /** Whether `labels` keep their relative order in `next`, so `ADD VALUE` can reach it. */

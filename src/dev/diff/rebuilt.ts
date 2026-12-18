@@ -9,7 +9,7 @@ import {
   unchangedFacts,
 } from "../catalog/index.ts";
 import type { Action, Catalogs } from "./actions.ts";
-import { swapOf } from "./enum-swap.ts";
+import { enumSwaps, swapAmong, type Swap } from "./enum-swap.ts";
 import { readsOf, storageOf } from "./generation.ts";
 
 type Column = FactOf<"column">;
@@ -22,12 +22,13 @@ type Column = FactOf<"column">;
  */
 export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
   const columns = unchangedFacts(catalogs.from, catalogs.to, "column");
+  const swaps = enumSwaps(catalogs);
   const keys = new Set<Key>();
   for (let grew = true; grew;) {
     grew = false;
     for (const [before, after] of columns) {
       const key = keyAt(after.parent, after.name);
-      if (!keys.has(key) && needsRebuild(catalogs, before, after, keys)) {
+      if (!keys.has(key) && needsRebuild(catalogs, swaps, [before, after], keys)) {
         keys.add(key);
         grew = true;
       }
@@ -42,8 +43,8 @@ export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
 
 function needsRebuild(
   catalogs: Catalogs,
-  before: Column,
-  after: Column,
+  swaps: ReadonlyMap<string, Swap>,
+  [before, after]: [Column, Column],
   rebuilt: ReadonlySet<Key>,
 ): boolean {
   const was = storageOf(catalogs.from, before);
@@ -51,19 +52,25 @@ function needsRebuild(
   if (was !== now) return !(now === undefined && was === "stored");
   return readsOf(catalogs.from, before).some(
     (read) =>
-      catalogs.to.get(read)?.kind !== "column" || retyped(read, catalogs) || rebuilt.has(read),
+      catalogs.to.get(read)?.kind !== "column" ||
+      changesType(read, catalogs, swaps) ||
+      rebuilt.has(read),
   );
 }
 
 /** Whether the column changes type, or keeps the name of an enum that swaps (ADR-0023). */
 export function retyped(column: Key, catalogs: Catalogs): boolean {
+  return changesType(column, catalogs, enumSwaps(catalogs));
+}
+
+function changesType(column: Key, catalogs: Catalogs, swaps: ReadonlyMap<string, Swap>): boolean {
   const before = catalogs.from.get(column);
   const after = catalogs.to.get(column);
   return (
     before?.kind === "column" &&
     after?.kind === "column" &&
     (before.payload.type !== after.payload.type ||
-      swapOf(after.payload.type, catalogs) !== undefined)
+      swapAmong(swaps, after.payload.type) !== undefined)
   );
 }
 

@@ -203,6 +203,12 @@ export function factAt(catalog: Catalog, ...names: string[]): Fact | undefined {
   return catalog.get(key(...names));
 }
 
+/** The column's generation expression, looked up by key rather than by scanning the catalog. */
+export function generationOf(catalog: Catalog, column: Fact): OfKind<"generated"> | undefined {
+  const generation = catalog.get(key(keyOf(column), GENERATED_NAME));
+  return isOfKind(generation, "generated") ? generation : undefined;
+}
+
 /** The key of the fact at the chain of `names`, whether or not a catalog holds it. */
 export function keyAt(...names: string[]): Key {
   return key(...names);

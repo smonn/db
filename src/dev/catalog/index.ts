@@ -3,6 +3,7 @@ export {
   childrenOf,
   childrenOfKind,
   factAt,
+  generationOf,
   keyAt,
   namesOf,
   parentOf,
