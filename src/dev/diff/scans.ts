@@ -5,8 +5,8 @@ import { render, type Action, type ActionKind, type Catalogs } from "./actions.t
 /**
  * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every
  * dependent transitively, `retype` reads the column's direct dependents as `ALTER COLUMN ... TYPE`
- * does, `remove` walks nothing but marks a generation expression the plan drops before it retypes,
- * so the retype walk leaves it out, `rename` runs its statement before the walks, so they name
+ * does, `remove` walks nothing but marks a generation expression the plan drops before its drops and
+ * retypes, so their walks leave it out, `rename` runs its statement before the walks, so they name
  * what it renames as the plan does, and `none` scans nothing. A declared rename is `none`, since
  * the Shadow runs those before the diff.
  */

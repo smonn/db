@@ -143,6 +143,26 @@ ${HINT}`),
     expect(result.sql).toContain('alter table "public"."users" alter column "name" type');
   });
 
+  it("drops a generated column's expression before a column it reads", async () => {
+    const committed = `
+      create table public.users (id integer not null, name text,
+        upper_name text generated always as (upper(name)) stored);`;
+
+    const result = await generateFrom(
+      committed,
+      defineDatabase({
+        public: {
+          users: defineTable((c) => ({ id: c.integer().notNull(), upper_name: c.text() })),
+        },
+      }),
+    );
+
+    expect(result.sql?.trimEnd().split("\n\n")).toStrictEqual([
+      'alter table "public"."users" alter column "upper_name" drop expression;',
+      '-- hazard: data_loss\nalter table "public"."users" drop column "name";',
+    ]);
+  });
+
   it("scans the Shadow with the declared renames run", async () => {
     const committed = `
       create table public.users (id integer not null, name text not null);

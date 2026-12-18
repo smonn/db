@@ -75,11 +75,11 @@ A domain is a fact under its schema, keyed like an enum. Its payload holds its b
 Each action is one statement-sized change, such as create table or set default. `order(actions)` sorts them into fixed phases (#381). A phase table in `diff/phases.ts` gives each action kind its phase and its rank within the phase, so a new kind fails to compile until it names one. Phase _n_ is the _n_th entry of `PHASES`. The phases, with the kinds each will hold once v0.2 lands:
 
 1. `RENAME` of tables, columns, enums, domains, labels, and the old type of a swap or of a table that replaces it.
-2. Payload-matched renames of constraints, indexes, sequences, and domain checks, which compare under the names phase 1 gives.
+2. Payload-matched renames of constraints, indexes, sequences, and domain checks, which compare under the names phase 1 gives. A fact on a rebuilt column never renames, since the column's drop takes it.
 3. Drop foreign key, index, unique constraint, primary key.
-4. Drop column, then table.
+4. Drop expression, so a column it reads can drop, then column, then table.
 5. Create or alter schema or type: create schema, enum; enum `ADD VALUE`; create domain, after the labels it may use; domain alters and checks. All before columns, so a new column gets the new domain default.
-6. Create table, add column, then column alters: drop default, drop identity or expression, type (an enum swap's retypes included), NOT NULL, set default or expression, add identity or switch identity mode.
+6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), NOT NULL, set default or expression, add identity or switch identity mode.
 7. Add primary key, unique constraint, index, foreign key.
 8. Drop domain, then enum, after the retypes.
 9. Drop schema, last so a type drop precedes it.

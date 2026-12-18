@@ -82,6 +82,16 @@ describe("an index", () => {
     ]);
   });
 
+  it("survives a rename in the plan that rebuilds a column it spans", async () => {
+    const stored = { expression: "(a * 2)", storage: "stored" } as const;
+    const wanted = withIndex([stored], "t_renamed_idx", plain("a", "s"));
+    await db.driver.execute(diff(await introspect(db.driver), withS([])));
+
+    await db.driver.execute(diff(await introspect(db.driver), wanted));
+
+    expect(await introspect(db.driver)).toStrictEqual(wanted);
+  });
+
   it("drops and adds back around a column it only INCLUDEs", () => {
     const stored = { expression: "(a * 2)", storage: "stored" } as const;
 
