@@ -82,7 +82,7 @@ export const importRules: IForbiddenRuleType[] = [
     comment:
       "dev/ outside dev/cli imports no npm packages (ADR-0006, ADR-0014: the toolchain adds no dependencies).",
     severity: "error",
-    from: { path: "^src/dev/", pathNot: ["^src/dev/cli/", TEST_ONLY] },
+    from: { path: "^src/dev/", pathNot: "^src/dev/cli/" },
     to: { dependencyTypes: NPM, pathNot: TEST_PACKAGES },
   },
   {

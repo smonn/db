@@ -106,8 +106,9 @@ describe("checkImports rules", () => {
         "src/dev/diff/index.ts": 'import pad from "left-pad";\nexport { pad };',
         "src/dev/shadow/index.ts": 'import postgres from "postgres";\nexport { postgres };',
         "src/dev/diff/diff.test.ts": 'import { test } from "vitest";\nexport { test };',
+        "src/dev/diff/other.test.ts": 'import pad from "left-pad";\nexport { pad };',
       }),
-    ).toEqual(["dev-no-npm", "dev-no-npm"]);
+    ).toEqual(["dev-no-npm", "dev-no-npm", "dev-no-npm"]);
   });
 
   test("dev/cli imports no npm package but postgres (ADR-0006, ADR-0014)", async () => {
