@@ -12,7 +12,9 @@ import type { Scan } from "../diff/index.ts";
  * drops, so the walk stops there and leaves its dependents to the retype. A retype reads the column's direct dependents of the kinds `ALTER COLUMN ... TYPE`
  * refuses, reported as their owner (a view for its rule, a column for its generation expression),
  * unless a planned drop removes them or they are a generation expression the plan drops first.
- * Inheritance (`pg_inherits`) is left to verification.
+ * A column the plan drops and adds back walks as a drop, and also blocks on its automatic
+ * dependents, such as a CHECK constraint, which would drop with it and not come back, unless the
+ * plan drops them itself. Inheritance (`pg_inherits`) is left to verification.
  */
 const BLOCKERS = `
 with recursive
@@ -21,7 +23,8 @@ planned as (
   from jsonb_to_recordset($1::text::jsonb) as t(walk text, type text, names text[], args text[])
     cross join lateral pg_get_object_address(t.type, t.names, t.args) a
 ),
-dropped as (select classid, objid, objsubid from planned where walk = 'drop'),
+dropped as (select classid, objid, objsubid from planned where walk in ('drop', 'rebuild')),
+rebuilt as (select classid, objid, objsubid from planned where walk = 'rebuild'),
 retyped as (select classid, objid, objsubid from planned where walk = 'retype'),
 removed as (select classid, objid from planned where walk = 'remove'),
 closure(root_classid, root_objid, root_objsubid, classid, objid, objsubid) as (
@@ -87,6 +90,27 @@ retype_blockers as (
     -- a generation expression the plan drops before it retypes
     and not exists (select from removed m where m.classid = d.classid and m.objid = d.objid)
 ),
+rebuild_blockers as (
+  select distinct r.classid as root_classid, r.objid as root_objid, r.objsubid as root_objsubid,
+    coalesce(o.refclassid, d.classid) as classid, coalesce(o.refobjid, d.objid) as objid,
+    coalesce(o.refobjsubid, d.objsubid) as objsubid
+  from rebuilt r
+    join pg_depend d on d.refclassid = r.classid and d.refobjid = r.objid
+      and d.refobjsubid = r.objsubid and d.deptype = 'a'
+    left join pg_depend o on o.classid = d.classid and o.objid = d.objid and o.deptype = 'i'
+  -- the column's own default and NOT NULL, which the Definition models
+  where not exists (
+      select from pg_attrdef a
+      where d.classid = 'pg_attrdef'::regclass and a.oid = d.objid
+        and a.adrelid = r.objid and a.adnum = r.objsubid)
+    and not exists (
+      select from pg_constraint k
+      where d.classid = 'pg_constraint'::regclass and k.oid = d.objid and k.contype = 'n')
+    and not exists (
+      select from dropped t
+      where t.classid = coalesce(o.refclassid, d.classid) and t.objid = coalesce(o.refobjid, d.objid)
+        and (t.objsubid = 0 or t.objsubid = coalesce(o.refobjsubid, d.objsubid)))
+),
 blockers as (
   -- a view's column changes only with its view, so it blocks as the view
   select distinct 'drop' as walk, b.root_classid, b.root_objid, b.root_objsubid, b.classid,
@@ -94,6 +118,8 @@ blockers as (
   from drop_blockers b
     left join pg_class v on b.classid = 'pg_class'::regclass and v.oid = b.objid
       and v.relkind in ('v', 'm')
+  union all
+  select 'rebuild', b.* from rebuild_blockers b
   union all
   select 'retype', b.* from retype_blockers b
   -- a node of a drop's closure that blocks nothing drops before the retype
@@ -111,7 +137,11 @@ from blockers b
   cross join lateral pg_identify_object(b.classid, b.objid, b.objsubid) i
 order by 1, 2, 3, 4, 5`;
 
-const VERBS: Readonly<Record<string, string>> = { drop: "drops", retype: "retypes" };
+const VERBS: Readonly<Record<string, string>> = {
+  drop: "drops",
+  rebuild: "rebuilds",
+  retype: "retypes",
+};
 
 /**
  * Every object that blocks a drop or retype in `scans`, as a message, or `undefined` when none

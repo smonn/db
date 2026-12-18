@@ -89,3 +89,55 @@ create index both_columns on public.lines (total, price);
     },
   );
 });
+
+describe("an Unmodeled check on a rebuilt column", () => {
+  it.each([
+    ["a retype of a column it reads", "integer generated always as (price * 2) stored"],
+    ["a column turning generated", "integer"],
+  ])("names a check that would drop with it, for %s", async (_name, total) => {
+    const fileSystem = await committed(`create table public.lines (
+  price integer not null,
+  total ${total},
+  constraint positive check (total > 0)
+);
+`);
+    const widened = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({ price: c.bigint().notNull(), total: c.bigint().generatedAs() }),
+          (t) => ({ generated: { total: sql`${t.price} * 2` } }),
+        ),
+      },
+    });
+
+    await expect(run(fileSystem, widened)).rejects.toThrow(
+      `Unmodeled objects block what the Current migration drops or retypes:
+  table column public.lines.total, which it rebuilds:
+    table constraint positive on public.lines
+`,
+    );
+  });
+
+  it("leaves out the default of a column turning generated, which the Definition drops", async () => {
+    const fileSystem = await committed(`create table public.lines (
+  price integer not null,
+  total integer default 0 check (total >= 0)
+);
+`);
+    const derived = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({ price: c.integer().notNull(), total: c.integer().generatedAs() }),
+          (t) => ({ generated: { total: sql`${t.price} * 2` } }),
+        ),
+      },
+    });
+
+    await expect(run(fileSystem, derived)).rejects.toThrow(
+      `Unmodeled objects block what the Current migration drops or retypes:
+  table column public.lines.total, which it rebuilds:
+    table constraint lines_total_check on public.lines
+Generate`,
+    );
+  });
+});
