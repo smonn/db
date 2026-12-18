@@ -67,9 +67,9 @@ from pg_constraint k
 where k.contype = 'c' and t.typtype = 'd' and ${KEPT_SCHEMA}
 order by k.conname`;
 
-// The columns of `table` that `object` reads, in table order, through its `pg_depend` edges of
-// `deptype`: an index's are automatic, and a generation expression's normal, since the edge to its
-// own column is internal.
+// The columns of `table` that `object` reads, through its `pg_depend` edges of `deptype`: an
+// index's are automatic, and a generation expression's normal, since the edge to its own column is
+// internal.
 const COLUMNS_READ = (
   catalog: string,
   object: string,

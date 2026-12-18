@@ -251,4 +251,30 @@ alter table "public"."lines" drop column "qty";
 alter table "public"."lines" add column "total" integer generated always as ((price * qty)) stored;
 `);
   });
+
+  it("keeps an index over a rebuilt generated column and a column before it", async () => {
+    const fileSystem = await committed(`create table public.lines (
+  total integer generated always as (price * 2) stored,
+  price integer not null
+);
+create index both_columns on public.lines (total, price);
+`);
+    const widened = defineDatabase({
+      public: {
+        lines: defineTable(
+          (c) => ({ total: c.bigint().generatedAs(), price: c.bigint().notNull() }),
+          (t) => ({
+            generated: { total: sql`${t.price} * 2` },
+            indexes: [{ columns: [t.total, t.price], name: "both_columns" }],
+          }),
+        ),
+      },
+    });
+
+    const result = await run(fileSystem, widened);
+
+    expect(result.sql).toContain(
+      `create index "both_columns" on "public"."lines" ("total", "price");`,
+    );
+  });
 });

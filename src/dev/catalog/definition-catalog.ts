@@ -129,13 +129,13 @@ function addIndexes(
       ...payload,
       keys: [...keys],
       include: [...include],
-      reads: inTableOrder(columns, [...listed, ...include, ...expressionReads]),
+      reads: columnsIn(columns, [...listed, ...include, ...expressionReads]),
     });
   }
 }
 
-/** The columns of `columns` that `named` holds, once each, in table order, as `pg_depend` gives them. */
-function inTableOrder(columns: Table["columns"], named: readonly string[]): string[] {
+/** The columns of `columns` that `named` holds, as `pg_depend` finds them. */
+function columnsIn(columns: Table["columns"], named: readonly string[]): string[] {
   return Object.keys(columns).filter((column) => named.includes(column));
 }
 
@@ -174,7 +174,7 @@ function addGenerations(
     builder.columnGenerated(schema, table, column, {
       expression: generation.expression,
       storage: state.generation,
-      reads: inTableOrder(columns, generation.reads),
+      reads: columnsIn(columns, generation.reads),
     });
   }
 }

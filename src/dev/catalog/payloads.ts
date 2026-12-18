@@ -37,7 +37,7 @@ export type GeneratedPayload = {
   /** Postgres 18 defaults to `virtual`; only `stored` keeps its values on disk. */
   readonly storage: Storage;
   /**
-   * The columns of its table the expression reads, in table order, which `introspect` takes from
+   * The columns of its table the expression reads, sorted by name, which `introspect` takes from
    * `pg_depend`, so the diff orders around them without parsing the expression (ADR-0034).
    */
   readonly reads: readonly string[];
@@ -97,7 +97,7 @@ export type IndexPayload = {
   readonly where: string | undefined;
   readonly nullsNotDistinct: boolean;
   /**
-   * Every column of its table the index reads, in table order: its plain keys, INCLUDE columns,
+   * Every column of its table the index reads, sorted by name: its plain keys, INCLUDE columns,
    * and the columns its expression keys and predicate name, from `pg_depend` as for a generation.
    */
   readonly reads: readonly string[];
