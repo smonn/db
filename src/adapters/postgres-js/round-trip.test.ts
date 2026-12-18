@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Driver } from "../../runtime/ports/index.ts";
+import { fastCheckReplay } from "./fast-check-replay.test-helper.ts";
 import { useTestDatabase } from "./test-database.test-helper.ts";
 
 const db = useTestDatabase();
@@ -32,25 +33,7 @@ const zones = fc.constantFrom(
 );
 
 const hostile = fc.string({
-  unit: fc.constantFrom(
-    "{",
-    "}",
-    '"',
-    ",",
-    "\\",
-    " ",
-    "N",
-    "U",
-    "L",
-    "'",
-    "\n",
-    "\t",
-    "\u2000",
-    "\u00A0",
-    ";",
-    "(",
-    ")",
-  ),
+  unit: fc.constantFrom(..."{}\",\\ NUL'\n\t\u2000\u00A0;()".split("")),
 });
 const text = fc
   .oneof(
@@ -83,7 +66,8 @@ const json = fc
 // Raw params are out of scope of #876; jsonb-bare-values.test.ts covers the builder's path.
 const jsonParam = json.filter((value) => typeof value !== "boolean");
 
-// An element that is a JS array reads as another dimension of the array.
+// Raw `sql` reads a nested JS array in a json[] or jsonb[] param as another dimension, by design (#836).
+// The builder writes each element as one value (#884).
 const jsonElement = json.filter((value) => !Array.isArray(value));
 
 // A box Postgres returns as written when it lists the upper right corner first.
@@ -91,7 +75,7 @@ const box = fc
   .tuple(fc.integer(), fc.integer(), fc.nat(), fc.nat())
   .map(([x, y, width, height]) => `(${x + width},${y + height}),(${x},${y})`);
 
-// postgres.js writes -0 as 0.
+// postgres.js writes -0 as 0 (#833).
 const floatParam = (value: fc.Arbitrary<number>): fc.Arbitrary<number> =>
   value.filter((number) => !Object.is(number, -0));
 
@@ -205,8 +189,9 @@ function check(driver: () => Driver, only: (shape: Shape) => boolean): void {
           const read = await roundTrip(driver(), table, value, zone);
           expect(shape.settle(read)).toStrictEqual(value);
         }),
-        // Bounded so the file adds only seconds to the Test job; fast-check prints a failure's seed.
-        { numRuns: 100 },
+        // Bounded so the file adds only seconds to the Test job. A failure prints its seed and path:
+        // rerun with FC_SEED and FC_PATH set to them to replay it.
+        fastCheckReplay({ numRuns: 100 }),
       );
     },
   );
