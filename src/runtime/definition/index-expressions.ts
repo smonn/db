@@ -35,8 +35,9 @@ export function expressionOf(
 const renders = new WeakMap<object, (rename: Rename) => string | undefined>();
 
 /**
- * Remembers the expression behind `holder`, an expression key, an index for its `where`, or a generation, since
- * `defineDatabase` maps column keys to SQL names only after `defineTable` rendered it.
+ * Remembers the expression behind `holder`, an expression key, an index for its `where`, or a
+ * generation, since `defineDatabase` maps column keys to SQL names only after `defineTable`
+ * rendered it.
  */
 export function rememberExpression(
   holder: object,

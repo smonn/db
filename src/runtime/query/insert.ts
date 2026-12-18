@@ -14,7 +14,6 @@ import { onConflict, type ConflictStatement, type OnConflict } from "./on-confli
 import { columnIdentifier, type Classes } from "./refs.ts";
 import { assertRegistered, brand, unfinished, type Many } from "./statement.ts";
 
-/** The columns an insert may name: every one but a generated column. */
 type WritableKeys<T extends Table> = Exclude<keyof Row<T>, GeneratedKeys<T>>;
 
 /** A column the database can fill: nullable, or with a default or an identity. */
