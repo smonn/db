@@ -132,16 +132,14 @@ export const postgresJsTypes: {
 } = { bigint, date, timestamp, timestamptz, bytea, ...arrays };
 
 /**
- * The postgres.js `connection` option that `postgresJsTypes` reads by. It sends the output
- * settings at startup, which override the database's and role's defaults. `DateStyle: "ISO"`
+ * The postgres.js `connection` option that `postgresJsTypes` reads by. It sends DateStyle at
+ * startup, which overrides the database's and role's default. Bytea reads in either
+ * `bytea_output`, so it sends none, which PgBouncer would refuse by default. `DateStyle: "ISO"`
  * names no date order, so a database-level `DMY` falls back to the server default (`MDY`). That
  * changes only how raw SQL reads an ambiguous date such as `'04/03/2024'`; spread this and set
  * `DateStyle: "ISO, DMY"` to keep the order.
  */
-export const postgresJsConnection: { readonly DateStyle: "ISO"; readonly bytea_output: "hex" } = {
-  DateStyle: "ISO",
-  bytea_output: "hex",
-};
+export const postgresJsConnection: { readonly DateStyle: "ISO" } = { DateStyle: "ISO" };
 
 export function hasPostgresJsTypes(parsers: Record<number, unknown>): boolean {
   return (
@@ -169,5 +167,5 @@ export function hasPostgresJsConnection(connection: Record<string, unknown>): bo
     .get("datestyle")
     ?.split(",")
     .map((part) => part.trim());
-  return dateStyle?.includes("iso") === true && settings.get("bytea_output") === "hex";
+  return dateStyle?.includes("iso") === true;
 }

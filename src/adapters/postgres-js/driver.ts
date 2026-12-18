@@ -224,7 +224,7 @@ async function returnToPool(reserved: ReservedSql): Promise<void> {
 /**
  * The caller owns `sql` and ends it. Create it with
  * `postgres(url, { types: postgresJsTypes, connection: postgresJsConnection })`, or rows hold
- * postgres.js's default values, or values in the database's DateStyle and bytea_output.
+ * postgres.js's default values, or dates in the database's DateStyle.
  *
  * Bytes are bound as bytea, a boolean as boolean, and a bigint as bigint. Any other param is bound
  * without a type, so Postgres reads it as the type of its column or other operand: an array is
@@ -242,7 +242,7 @@ export function postgresJsDriver(sql: Sql): Driver {
   }
   if (!hasPostgresJsConnection(sql.options.connection)) {
     throw new Error(
-      "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO and bytea_output=hex",
+      "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO",
     );
   }
   const driver: Driver = {

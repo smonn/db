@@ -53,7 +53,7 @@ describe("postgresJsDriver without postgresJsTypes", () => {
 
 describe("postgresJsDriver without postgresJsConnection", () => {
   const message =
-    "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO and bytea_output=hex";
+    "postgresJsDriver needs a client created with postgres(url, { connection: postgresJsConnection }), which sets DateStyle=ISO";
 
   it("refuses a client created without it, naming the export", () => {
     const sql = postgres(url, { types: postgresJsTypes });
@@ -68,18 +68,18 @@ describe("postgresJsDriver without postgresJsConnection", () => {
     expect(() => postgresJsDriver(sql)).toThrow(message);
   });
 
-  it("refuses a client that sets another bytea_output", () => {
+  it("accepts a client that sets a bytea_output, since bytea reads in either format", () => {
     const sql = postgres(url, {
       types: postgresJsTypes,
-      connection: { ...postgresJsConnection, BYTEA_OUTPUT: "escape" },
+      connection: { ...postgresJsConnection, bytea_output: "escape" },
     });
-    expect(() => postgresJsDriver(sql)).toThrow(message);
+    expect(() => postgresJsDriver(sql)).not.toThrow();
   });
 
   it("accepts the settings in any case and with a date order", () => {
     const sql = postgres(url, {
       types: postgresJsTypes,
-      connection: { datestyle: "iso, dmy", bytea_output: "HEX" },
+      connection: { datestyle: "iso, dmy" },
     });
     expect(() => postgresJsDriver(sql)).not.toThrow();
   });
@@ -87,7 +87,7 @@ describe("postgresJsDriver without postgresJsConnection", () => {
   it("accepts the date order before the style", () => {
     const sql = postgres(url, {
       types: postgresJsTypes,
-      connection: { DateStyle: "DMY, ISO", bytea_output: "hex" },
+      connection: { DateStyle: "DMY, ISO" },
     });
     expect(() => postgresJsDriver(sql)).not.toThrow();
   });
