@@ -21,7 +21,7 @@ export function generationsOf(
   declared: unknown,
 ): Readonly<Record<string, Generation>> {
   const given = entriesOf(declared);
-  refuseUnmarked(columns, given);
+  refuseUnexpected(columns, given);
   const generations: Record<string, Generation> = {};
   for (const [key, { state }] of Object.entries(columns)) {
     if (state.generation === undefined) continue;
@@ -42,7 +42,7 @@ export function generationsOf(
   return generations;
 }
 
-function refuseUnmarked(columns: Columns, given: Readonly<Record<string, unknown>>): void {
+function refuseUnexpected(columns: Columns, given: Readonly<Record<string, unknown>>): void {
   for (const key of Object.keys(given)) {
     if (!Object.hasOwn(columns, key)) {
       throw new Error(

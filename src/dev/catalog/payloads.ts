@@ -1,4 +1,9 @@
-import type { ForeignKey, ForeignKeyAction, IndexMethod } from "../../runtime/definition/index.ts";
+import type {
+  ForeignKey,
+  ForeignKeyAction,
+  IndexMethod,
+  Storage,
+} from "../../runtime/definition/index.ts";
 
 export type ColumnPayload = {
   /** The type as `format_type` renders it, such as `character varying(20)`. */
@@ -30,7 +35,7 @@ export type GeneratedPayload = {
   /** The expression as `pg_get_expr` renders it, such as `(a * 2)`. */
   readonly expression: string;
   /** Postgres 18 defaults to `virtual`; only `stored` keeps its values on disk. */
-  readonly storage: "stored" | "virtual";
+  readonly storage: Storage;
   /**
    * The columns of its table the expression reads, in table order, which `introspect` takes from
    * `pg_depend`, so the diff orders around them without parsing the expression (ADR-0034).

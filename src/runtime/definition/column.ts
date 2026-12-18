@@ -8,7 +8,7 @@ import type { ColumnReference, ForeignKeyOptions, Target } from "./references.ts
 type Identity = "always" | "by default";
 
 /** Postgres 18 defaults to `virtual`; `.generatedAs()` defaults to `stored` (ADR-0034). */
-type Storage = "stored" | "virtual";
+export type Storage = "stored" | "virtual";
 
 export type ColumnState = {
   /** Empty for an enum or domain column, whose type is `enumType` or `domainType`. */
