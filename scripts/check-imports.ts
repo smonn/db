@@ -78,6 +78,22 @@ export const importRules: IForbiddenRuleType[] = [
     to: { path: "^src/adapters/", pathNot: TEST_DATABASE },
   },
   {
+    name: "dev-no-npm",
+    comment:
+      "dev/ outside dev/cli imports no npm packages (ADR-0006, ADR-0014: the toolchain adds no dependencies).",
+    severity: "error",
+    from: { path: "^src/dev/", pathNot: ["^src/dev/cli/", TEST_ONLY] },
+    to: { dependencyTypes: NPM, pathNot: TEST_PACKAGES },
+  },
+  {
+    name: "dev-cli-host-package",
+    comment:
+      "dev/cli imports no npm package but postgres (ADR-0006, ADR-0014: the toolchain adds no dependencies).",
+    severity: "error",
+    from: { path: "^src/dev/cli/", pathNot: TEST_ONLY },
+    to: { dependencyTypes: NPM, pathNot: ["(^|/)node_modules/postgres/", TEST_PACKAGES] },
+  },
+  {
     name: "node-builtins-in-host-code",
     comment: "node:* imports appear only in adapters/ and dev/cli.",
     severity: "error",

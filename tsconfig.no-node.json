@@ -1,0 +1,17 @@
+{
+  "$schema": "https://www.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "es2024",
+      "ESNext.Array",
+      "ESNext.Collection",
+      "ESNext.Iterator",
+      "ESNext.Promise",
+      "WebWorker"
+    ],
+    "types": []
+  },
+  "include": ["src/runtime", "src/dev"],
+  "exclude": ["src/dev/cli", "src/**/*.test.ts", "src/**/*.test-helper.ts"]
+}
