@@ -44,7 +44,7 @@ export type WatchOptions = {
   readonly onInterrupt?: OnInterrupt | undefined;
   /** Stops watching. It ends a Definition load or a lock wait in progress; the rest of a run goes on. */
   readonly signal: AbortSignal;
-  /** How often to check the session holding the watcher lock, in milliseconds; 5000 by default. */
+  /** How often to check the session holding the watcher lock, in milliseconds. */
   readonly lockPingMs?: number | undefined;
   /** Called once, when the watcher lock is held and the first run is about to start. */
   readonly onWatching?: (() => void) | undefined;
