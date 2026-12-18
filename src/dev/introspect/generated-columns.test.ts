@@ -31,12 +31,12 @@ it("reads a generation expression and its storage as a fact under its column", a
   ]);
 });
 
-it("reads the columns an expression reads from pg_depend, in table order, not its own", async () => {
+it("reads the columns an expression reads from pg_depend, sorted by name, not its own", async () => {
   await db.driver.execute(`
     create table t (
-      a integer,
-      b integer,
       c integer,
+      b integer,
+      a integer,
       total integer generated always as (c + a * a) stored,
       fixed integer generated always as (1) virtual
     )`);
