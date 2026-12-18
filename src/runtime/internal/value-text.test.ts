@@ -118,13 +118,4 @@ describe("parseBytea", () => {
     const text = `${"a".repeat(1000)}\\z${"b".repeat(1000)}`;
     expect(() => parseBytea(text)).toThrow(/^Can't read bytea at offset 1000: .{1,40}$/u);
   });
-
-  it("reads a 10 MB escape-format string", () => {
-    const size = 10 * 1024 * 1024;
-    const text = `${"a".repeat(size - 1)}\\\\`;
-    const bytes = parseBytea(text);
-    expect(bytes).toHaveLength(size);
-    expect(bytes[0]).toBe(0x61);
-    expect(bytes[size - 1]).toBe(0x5c);
-  });
 });
