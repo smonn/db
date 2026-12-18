@@ -1,3 +1,4 @@
+import type { FactOf } from "./statements.ts";
 import {
   keyAt,
   plainKeyColumns,
@@ -11,7 +12,7 @@ import type { Action, Catalogs } from "./actions.ts";
 import { swapOf } from "./enum-swap.ts";
 import { readsOf, storageOf } from "./generation.ts";
 
-type Column = Extract<Fact, { readonly kind: "column" }>;
+type Column = FactOf<"column">;
 
 /**
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch

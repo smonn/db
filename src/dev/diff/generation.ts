@@ -1,3 +1,4 @@
+import type { FactOf } from "./statements.ts";
 import {
   childrenOfKind,
   keyAt,
@@ -7,7 +8,7 @@ import {
   type Key,
 } from "../catalog/index.ts";
 
-type Column = Extract<Fact, { readonly kind: "column" }>;
+type Column = FactOf<"column">;
 
 /** How the column stores its generation expression, or `undefined` when it isn't generated. */
 export function storageOf(catalog: Catalog, column: Fact): GeneratedPayload["storage"] | undefined {

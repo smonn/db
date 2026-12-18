@@ -8,10 +8,10 @@ import {
 import type { Action, Catalogs } from "./actions.ts";
 import { emit, type Diff } from "./emit.ts";
 import { swapOf } from "./enum-swap.ts";
+import { storageOf } from "./generation.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
 import { renameHints } from "./hints.ts";
 import { foreignKeysAround, rebuiltColumns, retyped, without } from "./rebuilt.ts";
-import { storageOf } from "./generation.ts";
 import { renameAction, renameByPayload } from "./renames.ts";
 import { replacedTypes, TYPE_HANDLING } from "./type-handling.ts";
 

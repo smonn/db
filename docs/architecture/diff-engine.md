@@ -63,10 +63,9 @@ A label added to an existing enum is one `ALTER TYPE ... ADD VALUE ... BEFORE|AF
 
 A `renamedLabels` entry renames a label in place with `ALTER TYPE ... RENAME VALUE`, which keeps its position and locks no table, so it avoids the swap below.
 
-A removed or reordered label swaps the type (ADR-0023): phase 1 renames the old one aside, phase 5 creates the new one, phase 6 retypes each column of it or its array with `USING col::text::<type>`, dropping and setting its default around it, and phase 8 drops the old one.
+A removed or reordered label swaps the type (ADR-0023): phase 1 renames the old one aside, phase 5 creates the new one, phase 6 retypes each column of it or its array with `USING col::text::<type>`, dropping and setting its default around it, and phase 8 drops the old one. A created enum lists all its labels, so a swap that also adds one has no `ADD VALUE`.
 
 The diff refuses a swap, naming the domain, while a domain depends on the enum, and, naming the column, when a column of the enum or its array is stored generated in both catalogs, since Postgres rejects `USING` on a generated column; one the Definition makes plain loses its expression first, and one reading a swapped column rebuilds.
-A created enum lists all its labels, so a swap that also adds one has no `ADD VALUE`.
 
 ### Domains
 
@@ -112,7 +111,7 @@ Dropping a table or column drops what it holds, so no separate drop is emitted f
 
 Each action kind declares its Hazards (`data_loss`, `rewrite`, `access_exclusive_lock`, `share_lock`, `share_row_exclusive_lock`, `rename`) in a table, classified from the catalog, not the SQL text. Each is written as a `-- hazard: <kind>` comment above its statement, and generate returns them with it. Generation never blocks on a Hazard; commit does, per kind (ADR-0015). Commit also refuses a near-miss `-- hazard:` comment (indented, unspaced, recased, trailing, or mid-statement), since that would drop its gate by accident.
 
-- `data_loss`: a dropped column or table (so a rename too, ADR-0010, unless a `renamedFrom` marker declares it, which carries `rename` instead, ADR-0024), except a generated column the migration adds back with an expression, whose values it recomputes, and a type change that converts values without an error but not back, such as `numeric(10,2)` to `integer`, `double precision` to `real`, or `timestamptz` to `date`, whose result depends on the session time zone. A change that fails on a value that doesn't fit, such as `bigint` to `integer`, loses nothing, since the statement rolls back. An enum swap's retypes carry it when a label is removed (ADR-0023).
+- `data_loss`: a dropped column or table (so a rename too, ADR-0010, unless a `renamedFrom` marker declares it, which carries `rename` instead, ADR-0024), and a type change that converts values without an error but not back, such as `numeric(10,2)` to `integer`, `double precision` to `real`, or `timestamptz` to `date`, whose result depends on the session time zone. A generated column the migration adds back with an expression loses nothing, since its values recompute. A change that fails on a value that doesn't fit, such as `bigint` to `integer`, loses nothing, since the statement rolls back. An enum swap's retypes carry it when a label is removed (ADR-0023).
 - `rewrite`: a type change Postgres can't make in place (text to an enum, an enum to text, or one enum to another), and a new column whose default calls a volatile function, that is an identity, is stored generated, is of a constrained domain, or takes its domain's volatile default, and a new expression on a stored generated column, because each row needs its own value. A virtual column computes on read and rewrites nothing.
   - `retypeHazards` in `diff/hazards.ts` lists the type changes Postgres makes in place, and how an array's element type counts.
   - A default is volatile when its expression calls a function that `pg_proc` marks volatile, which `introspect` reads by function name, as `pg_depend` omits built-in functions.

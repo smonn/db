@@ -1,3 +1,4 @@
+import type { FactOf } from "./statements.ts";
 import { elementOf, qualified, unchangedFacts, type Catalog, type Fact } from "../catalog/index.ts";
 import { enumSwaps } from "./enum-swap.ts";
 import { enumRetypeUsing, enumTypes } from "./enums.ts";
@@ -97,7 +98,7 @@ function refuseSwapUnderDomains(
   }
 }
 
-type Column = Extract<Fact, { readonly kind: "column" }>;
+type Column = FactOf<"column">;
 
 /**
  * Each column both catalogs hold as stored generated, as `from` and as `to` have it, that the diff
