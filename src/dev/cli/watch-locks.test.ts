@@ -125,4 +125,17 @@ describe("watch and a lost lock session", () => {
     expect(watching.runs[0]).toMatchObject({ ok: true, result: { file: "written" } });
     expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
   });
+
+  it("stops a wait for the migrator's lock when its lock's session ends", async () => {
+    await db.driver.session(async (holder) => {
+      await acquireMigrationLock(holder);
+      const watching = project.startWatch({ lockPingMs: 20 });
+      await untilMigrationLockAttempted(db.driver, { holderPid: await backendPid(holder) });
+
+      await endLockSession();
+
+      await expect(watching.watching).rejects.toThrow(LOST);
+      expect(watching.runs).toStrictEqual([]);
+    });
+  });
 });

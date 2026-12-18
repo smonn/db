@@ -73,9 +73,12 @@ const UNKNOWN: unique symbol = Symbol("unknown");
  * lost-lock error.
  */
 export function watch(options: WatchOptions): Promise<void> {
-  return withWatchLock(options.driver, (lost) => watchLocked(options, lost), {
-    pingMs: options.lockPingMs,
-  });
+  return withWatchLock(
+    options.driver,
+    // A lost lock stops everything an abort stops.
+    (lost) => watchLocked({ ...options, signal: AbortSignal.any([options.signal, lost]) }),
+    { pingMs: options.lockPingMs },
+  );
 }
 
 /** What watch carries from one run to the next. */
@@ -86,7 +89,7 @@ type WatchState = {
   written: string | undefined | typeof UNKNOWN;
 };
 
-async function watchLocked(options: WatchOptions, lost: AbortSignal): Promise<void> {
+async function watchLocked(options: WatchOptions): Promise<void> {
   const { migrations, signal } = options;
   const state: WatchState = {
     files: new Set([options.definition]),
@@ -113,8 +116,7 @@ async function watchLocked(options: WatchOptions, lost: AbortSignal): Promise<vo
   watchers.rebuild(directories());
   options.onWatching?.();
   const loop = runLoop({ run, quietMs: QUIET_MS });
-  const stop = AbortSignal.any([signal, lost]);
-  if (!stop.aborted) await once(stop, "abort");
+  if (!signal.aborted) await once(signal, "abort");
   watchers.close();
   await loop.stop();
 }
