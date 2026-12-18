@@ -22,8 +22,9 @@ function refusal(against: Against, reason: string, byHand: string): string {
 /**
  * Refuses the type changes no migration generate writes can make: a name that switches between
  * an enum and a domain, a domain's changed base type, an enum swap under a domain that stays
- * (ADR-0023), and a retype with `USING` of a stored generated column. A hand edit is the way through, so the Shadow diff calls this only without one.
- * `against` names the diff that refused, which changes how the message ends.
+ * (ADR-0023), and a retype with `USING` of a stored generated column. A hand edit is the way
+ * through, so the Shadow diff calls this only without one. `against` names the diff that refused,
+ * which changes how the message ends.
  */
 export function refuseTypeChanges(catalogs: Catalogs, against: Against = "shadow"): void {
   const staying: Domain[] = [];
@@ -133,7 +134,7 @@ function refuseSwapUnderGeneratedColumns(catalogs: Catalogs, against: Against): 
   }
 }
 
-/** A retype to an enum writes `USING` as the swap does (#603); a swap keeps the type's name. */
+/** A retype to an enum writes `USING`, as the swap does (#603). */
 function refuseUsingOnGeneratedColumns(catalogs: Catalogs, against: Against): void {
   const { from, to } = catalogs;
   const enums = enumTypes(from, to);

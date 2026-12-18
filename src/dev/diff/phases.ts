@@ -38,8 +38,8 @@ export type PlaceTable<K extends string> = { readonly [A in K]: Place };
  * identity to a column that has a default or isn't NOT NULL, to drop NOT NULL from an identity
  * column, and to retype a column whose default can't be cast. Postgres also refuses to drop or
  * retype a column a generation expression reads, so a generated column drops before any other
- * column and is added after every new or retyped column it may read. Keys drop first and add last, so a
- * changed key is rebuilt around the column changes it spans.
+ * column and is added after every new or retyped column it may read. Keys drop first and add
+ * last, so a changed key is rebuilt around the column changes it spans.
  */
 export const PLACES: PlaceTable<ActionKind> = {
   "rename table": ["rename", 0],
