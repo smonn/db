@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Generated columns: a marker on the column, the expression in the second callback
