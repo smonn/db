@@ -182,8 +182,8 @@ function constraintMethods(
 }
 
 /**
- * The columns an expression or index reads, once each and sorted by name rather than in table
- * order, since a rebuild moves a generated column to the end of its table in one database only.
+ * The columns an expression or index reads, once each and sorted by name, since a rebuild moves a
+ * generated column to the end of its table in one database only.
  */
 function byName(reads: readonly string[]): readonly string[] {
   return [...new Set(reads)].toSorted();
@@ -203,7 +203,7 @@ export function factAt(catalog: Catalog, ...names: string[]): Fact | undefined {
   return catalog.get(key(...names));
 }
 
-/** The column's generation expression, looked up by key rather than by scanning the catalog. */
+/** The column's generation expression, if it has one. */
 export function generationOf(catalog: Catalog, column: Fact): OfKind<"generated"> | undefined {
   const generation = catalog.get(key(keyOf(column), GENERATED_NAME));
   return isOfKind(generation, "generated") ? generation : undefined;
