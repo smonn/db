@@ -17,23 +17,41 @@ type Column = FactOf<"column">;
 /**
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch
  * a column between stored and virtual, or drop the expression of a virtual one. A column that stays
- * generated rebuilds too when a column its expression reads drops or changes type, since Postgres
- * refuses both under the expression.
+ * generated rebuilds too when a column its expression reads drops, changes type, or rebuilds, since
+ * Postgres refuses each under the expression. Keeps catalog order.
  */
 export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
-  const rebuilt = new Map<Key, Fact>();
-  for (const [before, after] of unchangedFacts(catalogs.from, catalogs.to, "column")) {
-    if (needsRebuild(catalogs, before, after)) rebuilt.set(keyAt(after.parent, after.name), after);
+  const columns = unchangedFacts(catalogs.from, catalogs.to, "column");
+  const keys = new Set<Key>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [before, after] of columns) {
+      const key = keyAt(after.parent, after.name);
+      if (!keys.has(key) && needsRebuild(catalogs, before, after, keys)) {
+        keys.add(key);
+        grew = true;
+      }
+    }
   }
-  return rebuilt;
+  return new Map(
+    columns
+      .filter(([, after]) => keys.has(keyAt(after.parent, after.name)))
+      .map(([, after]) => [keyAt(after.parent, after.name), after]),
+  );
 }
 
-function needsRebuild(catalogs: Catalogs, before: Column, after: Column): boolean {
+function needsRebuild(
+  catalogs: Catalogs,
+  before: Column,
+  after: Column,
+  rebuilt: ReadonlySet<Key>,
+): boolean {
   const was = storageOf(catalogs.from, before);
   const now = storageOf(catalogs.to, after);
   if (was !== now) return !(now === undefined && was === "stored");
   return readsOf(catalogs.from, before).some(
-    (read) => catalogs.to.get(read)?.kind !== "column" || retyped(read, catalogs),
+    (read) =>
+      catalogs.to.get(read)?.kind !== "column" || retyped(read, catalogs) || rebuilt.has(read),
   );
 }
 
