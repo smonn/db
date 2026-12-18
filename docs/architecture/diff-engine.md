@@ -43,7 +43,7 @@ An index is a child fact of its table, named by the index and keyed like a key. 
 
 An expression key or `where` is an `sql` expression whose interpolated references render as quoted columns and whose other values throw, since DDL binds nothing. The Definition keeps its text as written. `introspect` reads each expression key with `pg_get_indexdef(index, key, true)`, minus the parentheses it adds, and the predicate with `pg_get_expr`, so the Shadow's deparse normalizes spacing and casts as it does for defaults. The payload does not track the columns an expression names, so a rebuilt column does not rebuild an index that names it only in an expression.
 
-`introspect` skips as Unmodeled (ADR-0005) an index with a method but btree, hash, gin, gist, or brin, an opclass or collation other than the default, storage parameters, a tablespace, an invalid one (a failed `CREATE INDEX CONCURRENTLY`), and an index that backs a primary key, unique, or exclusion constraint, since the constraint is the fact.
+`introspect` skips as Unmodeled (ADR-0005) an index with a method but btree, hash, gin, gist, or brin, an opclass other than the default, a collation other than the one its key inherits from its column or expression, storage parameters, a tablespace, an invalid one (a failed `CREATE INDEX CONCURRENTLY`), and an index that backs a primary key, unique, or exclusion constraint, since the constraint is the fact.
 
 ### Foreign keys
 
@@ -75,11 +75,11 @@ A domain is a fact under its schema, keyed like an enum. Its payload holds its b
 Each action is one statement-sized change, such as create table or set default. `order(actions)` sorts them into fixed phases (#381). A phase table in `diff/phases.ts` gives each action kind its phase and its rank within the phase, so a new kind fails to compile until it names one. Phase _n_ is the _n_th entry of `PHASES`. The phases, with the kinds each will hold once v0.2 lands:
 
 1. `RENAME` of tables, columns, enums, domains, labels, and the old type of a swap or of a table that replaces it.
-2. Payload-matched renames of constraints, indexes, sequences, and domain checks, which compare under the names phase 1 gives.
+2. Payload-matched renames of constraints, indexes, sequences, and domain checks, which compare under the names phase 1 gives. A fact on a rebuilt column never renames, since the column's drop takes it.
 3. Drop foreign key, index, unique constraint, primary key.
-4. Drop column, then table.
+4. Drop expression, so a column it reads can drop, then column, then table.
 5. Create or alter schema or type: create schema, enum; enum `ADD VALUE`; create domain, after the labels it may use; domain alters and checks. All before columns, so a new column gets the new domain default.
-6. Create table, add column, then column alters: drop default, drop identity or expression, type (an enum swap's retypes included), NOT NULL, set default or expression, add identity or switch identity mode.
+6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), NOT NULL, set default or expression, add identity or switch identity mode.
 7. Add primary key, unique constraint, index, foreign key.
 8. Drop domain, then enum, after the retypes.
 9. Drop schema, last so a type drop precedes it.

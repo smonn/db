@@ -20,13 +20,13 @@ Every command takes `--config`, and `util.parseArgs` parses the arguments. There
 
 ## Output
 
-Plain text: results to stdout, errors to stderr, with no colors when stdout isn't a TTY. Exit codes are 0 on success, 1 on any refusal or failure, and 2 on a usage error.
+Plain text: results to stdout, errors to stderr, no colors off a TTY. Exit codes: 0 on success, 1 on any refusal or failure, 2 on a usage error.
 
-`generate --watch` prints an append-only log on stdout; a failed run's error and its `kept the Dev database` line go to stderr. Its colors need both streams on a TTY and `NO_COLOR` unset.
+`generate --watch` prints an append-only log on stdout; a failed run's error and `kept the Dev database` line go to stderr. Colors need both streams on a TTY; non-empty `NO_COLOR` turns them off, non-empty `FORCE_COLOR` overrides (`0` is off).
 
 `--json` prints one document on stdout, success or failure, holding `command`, `ok`, and a failure's `error` (`code`, `message`, per-code fields). Exit codes and stderr's progress lines stay; a usage error prints a document. Codes: `usage`, `locked`, `hazard_not_accepted`, `catch_up_failed`, `leftover`, `unmodeled_blocker`, `chain_broken`, `not_dev_database`, else `failed`. `@smonn/db/dev` exports the types and the dev errors.
 
-`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), then a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last line: a run still in flight at Ctrl-C reports nothing. A second watcher prints one `locked` failure document (`lock: "watch"`) and exits 1.
+`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), then a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last line, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`) and exits 1.
 
 ## generate
 
@@ -69,7 +69,7 @@ The diff runs no statement from a skipped file, so a rename or backfill that onl
 
 ### Watch
 
-`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. Non-recursive watchers cover each module-graph folder, the migrations folder, and its parent. A run starts after 100 ms of quiet, and changes during a run queue one rerun. An event on `current.sql` matching watch's own last write, by hash, is skipped. A failed run keeps the last good Dev database, and watch continues.
+`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. Non-recursive watchers cover each module-graph folder, the migrations folder, and its parent. A run starts after 100 ms of quiet, and changes during a run queue one rerun. Watch skips a `current.sql` event while the file holds its own last write. A failed run keeps the last good Dev database, and watch continues. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
 
 ## commit
 
@@ -177,7 +177,7 @@ A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020) so it ho
 
 ## Concurrency
 
-`generate`, `commit`, and `reset` share a `pg_try_advisory_lock` on the Dev database under a key distinct from the migrator's, and a second run exits at once with an error naming the lock. A waiting run would only redo the first run's reset, and failing at once gives quick feedback when several agent sessions share one Dev database. Every reset also takes the migrator's own lock, polled for, so a runtime `migrate` on the Dev database waits for the reset instead of racing its wipe, and a reset prints `waiting for the migrator's lock` to stderr while it polls.
+`generate`, `commit`, and `reset` share a `pg_try_advisory_lock` on the Dev database under a key distinct from the migrator's, and a second run exits at once with an error naming the lock. Failing at once gives quick feedback when several agent sessions share one Dev database. Every reset also takes the migrator's own lock, polled for, so a runtime `migrate` on the Dev database waits for the reset instead of racing its wipe, and all three print `waiting for the migrator's lock` to stderr while they poll.
 
 `generate` holds the migrator's lock from its Dev database check until the run ends, Shadow work included, and `commit` from before its check until the run ends.
 

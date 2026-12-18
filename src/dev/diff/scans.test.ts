@@ -88,14 +88,14 @@ describe("the scan of each action kind", () => {
           args: [],
         },
       },
+      {
+        walk: "remove",
+        object: { type: "default value", names: ["app", "users.x", "upper"], args: [] },
+      },
       { walk: "drop", object: { type: "table", names: ["app", "gone"], args: [] } },
       {
         walk: "drop",
         object: { type: "domain constraint", names: [`"app"."code"`], args: ["short"] },
-      },
-      {
-        walk: "remove",
-        object: { type: "default value", names: ["app", "users.x", "upper"], args: [] },
       },
       {
         walk: "retype",

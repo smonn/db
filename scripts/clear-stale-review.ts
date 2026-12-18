@@ -1,6 +1,7 @@
 /**
  * Clears a stale approval. When `review:needed` is added to a pull request, removes every other
- * `review:*` label, so a `review:approved` or `review:blocked` from an earlier head can't survive
+ * `review:*` label the pull request holds when the run starts (read live, not from the event, so a
+ * newer approval survives), so a `review:approved` or `review:blocked` from an earlier head can't survive
  * a new request for review. AGENTS.md has agents add only `review:needed`, so this is the one
  * place that clears the others.
  *
@@ -49,33 +50,31 @@ const readEvent: Reader<PullRequestEvent> = (value, path) => {
   };
 };
 
-type Gh = (args: string[]) => void;
+type Gh = (args: string[]) => string;
 
-export function staleReviewLabels({ action, label, pull_request: pr }: PullRequestEvent): string[] {
-  if (action !== "labeled" || label?.name !== NEEDED) return [];
-  return pr.labels
-    .map((l) => l.name)
-    .filter((name) => name.startsWith("review:") && name !== NEEDED);
+export function shouldRun({ action, label }: PullRequestEvent): boolean {
+  return action === "labeled" && label?.name === NEEDED;
 }
 
-const runGh: Gh = (args) => {
-  execFileSync("gh", args, { stdio: "inherit" });
-};
+export function staleReviewLabels(live: string[]): string[] {
+  if (!live.includes(NEEDED)) return [];
+  return live.filter((name) => name.startsWith("review:") && name !== NEEDED);
+}
+
+const runGh: Gh = (args) =>
+  execFileSync("gh", args, { encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] });
 
 export function main(env: NodeJS.ProcessEnv = process.env, gh: Gh = runGh): void {
   const payload = readEventPayload(env);
   if (payload === undefined) return;
   const event = readEvent(payload, "$");
-  const stale = staleReviewLabels(event);
+  if (!shouldRun(event)) return;
+  const pr = String(event.pull_request.number);
+  const repo = event.repository.full_name;
+  const view = gh(["pr", "view", pr, "--repo", repo, "--json", "labels", "--jq", ".labels[].name"]);
+  const stale = staleReviewLabels(view.split("\n"));
   if (stale.length === 0) return;
-  gh([
-    "pr",
-    "edit",
-    String(event.pull_request.number),
-    "--repo",
-    event.repository.full_name,
-    ...stale.flatMap((name) => ["--remove-label", name]),
-  ]);
+  gh(["pr", "edit", pr, "--repo", repo, ...stale.flatMap((name) => ["--remove-label", name])]);
 }
 
 if (import.meta.main) main();
