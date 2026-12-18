@@ -116,8 +116,8 @@ function storedThroughout(catalogs: Catalogs): StoredColumn[] {
 }
 
 /**
- * The swap retypes with `USING`. A column that reads a column the swap retypes is rebuilt around
- * it, so only one that reads none is in the way.
+ * The swap retypes with `USING`. A column the diff rebuilds, such as one that reads a column the
+ * swap retypes, drops and is added back around it, so only one it keeps is in the way.
  */
 function refuseSwapUnderGeneratedColumns(
   catalogs: Catalogs,
