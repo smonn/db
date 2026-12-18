@@ -78,6 +78,18 @@ export function runTracker(cwd: string): RunTracker {
 }
 
 /**
+ * Whether the watch log may use colors: `FORCE_COLOR` decides when set and non-empty (`0` is off),
+ * else a non-empty `NO_COLOR` turns them off, else both streams must be TTYs.
+ */
+export function useColor(env: Readonly<Record<string, string | undefined>>, tty: boolean): boolean {
+  const force = env["FORCE_COLOR"];
+  if (force !== undefined && force !== "") return force !== "0";
+  const none = env["NO_COLOR"];
+  if (none !== undefined && none !== "") return false;
+  return tty;
+}
+
+/**
  * The append-only log of `generate --watch` (ADR-0032): one line per run, local time first, and
  * its report indented under it. It never clears the screen, because a catch-up can apply
  * data-loss Hazards and the scrollback must keep them.
@@ -88,9 +100,7 @@ export function watchLog({ out, err, color, cwd }: WatchLogSink): WatchLog {
   return {
     watching(definition, migrations) {
       const folder = `${relative(cwd, migrations)}/`;
-      out(
-        `watching ${relative(cwd, definition)} and what it imports, and ${folder} (Ctrl-C to stop)`,
-      );
+      out(`watching ${relative(cwd, definition)}, what it imports, and ${folder} (Ctrl-C to stop)`);
     },
     report(run) {
       if (run.ok) {

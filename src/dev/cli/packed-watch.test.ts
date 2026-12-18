@@ -93,7 +93,7 @@ describe("the packed package's generate --watch", () => {
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
       expect(stdout).toMatch(
-        /^watching definition\.ts and what it imports, and migrations\/ \(Ctrl-C to stop\)\n/u,
+        /^watching definition\.ts, what it imports, and migrations\/ \(Ctrl-C to stop\)\n/u,
       );
       expect(stdout).toMatch(/^\d\d:\d\d:\d\d ok initial run \(\d+ ms\)$/mu);
       expect(stdout).toMatch(/^\d\d:\d\d:\d\d ok \S+( and \d+ more)? changed, \d+ ms$/mu);
