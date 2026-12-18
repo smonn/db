@@ -46,7 +46,7 @@ insert into public.users (mood) values ('c'), ('a');
         mood: reordered,
         users: defineTable(
           (c) => ({ mood: c.enum(reordered), fixed: c.enum(reordered).generatedAs() }),
-          () => ({ generated: { fixed: sql`'a'` } }),
+          (_t) => ({ generated: { fixed: sql`'a'` } }),
         ),
       },
     });
@@ -98,5 +98,52 @@ insert into public.users (mood) values ('c'), ('a');
     expect(retyped).toBeGreaterThan(dropped);
     const { rows } = await db.driver.query("select fixed::text as fixed from public.users");
     expect(rows.map((row) => row["fixed"])).toStrictEqual(["a", "a"]);
+  });
+});
+
+describe("a retype to an enum under a stored generated column", () => {
+  const mood = defineEnum(["a", "b", "c"]);
+  const START = `create type public.mood as enum ('a', 'b', 'c');
+create table public.users (label text, code text generated always as ('a') stored);
+`;
+
+  it("refuses one from text, since Postgres can't retype a generated column with USING", async () => {
+    const retyped = defineDatabase({
+      public: {
+        mood,
+        users: defineTable(
+          (c) => ({ label: c.text(), code: c.enum(mood).generatedAs() }),
+          (_t) => ({ generated: { code: sql`'a'` } }),
+        ),
+      },
+    });
+
+    await expect(run(await committed(START), retyped)).rejects.toThrow(
+      `Generate can't retype the stored generated column "public"."users"."code" from text to public.mood: Postgres can't retype a generated column with USING, which a retype to an enum needs. Generate wrote no migration: write this one by hand, dropping the column and adding it again with its new type, or drop it in an earlier migration.`,
+    );
+  });
+
+  it("rebuilds one that reads a column retyped beside it", async () => {
+    const both = defineDatabase({
+      public: {
+        mood,
+        users: defineTable(
+          (c) => ({ label: c.enum(mood), code: c.enum(mood).generatedAs() }),
+          (t) => ({ generated: { code: sql`${t.label}` } }),
+        ),
+      },
+    });
+    const start = `create type public.mood as enum ('a', 'b', 'c');
+create table public.users (label text, code text generated always as (label) stored);
+insert into public.users (label) values ('b');
+`;
+
+    const result = await run(await committed(start), both);
+
+    expect(result.sql).toContain(
+      `alter table "public"."users" add column "code" public.mood generated always as (label) stored;`,
+    );
+    const { rows } = await db.driver.query("select code::text as code from public.users");
+    expect(rows.map((row) => row["code"])).toStrictEqual(["b"]);
   });
 });
