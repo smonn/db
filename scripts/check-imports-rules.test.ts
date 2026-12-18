@@ -100,6 +100,26 @@ describe("checkImports rules", () => {
     ).toEqual(["adapter-no-npm"]);
   });
 
+  test("dev/ outside dev/cli imports no npm package (ADR-0006, ADR-0014)", async () => {
+    expect(
+      await rulesBroken({
+        "src/dev/diff/index.ts": 'import pad from "left-pad";\nexport { pad };',
+        "src/dev/shadow/index.ts": 'import postgres from "postgres";\nexport { postgres };',
+        "src/dev/diff/diff.test.ts": 'import { test } from "vitest";\nexport { test };',
+        "src/dev/diff/other.test.ts": 'import pad from "left-pad";\nexport { pad };',
+      }),
+    ).toEqual(["dev-no-npm", "dev-no-npm", "dev-no-npm"]);
+  });
+
+  test("dev/cli imports no npm package but postgres (ADR-0006, ADR-0014)", async () => {
+    expect(
+      await rulesBroken({
+        "src/dev/cli/run.ts": 'import postgres from "postgres";\nexport { postgres };',
+        "src/dev/cli/other.ts": 'import pad from "left-pad";\nexport { pad };',
+      }),
+    ).toEqual(["dev-cli-host-package"]);
+  });
+
   test("dev/ outside dev/cli never imports adapters/", async () => {
     expect(
       await rulesBroken({
