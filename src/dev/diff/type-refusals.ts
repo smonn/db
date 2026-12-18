@@ -1,6 +1,7 @@
 import { elementOf, qualified, unchangedFacts, type Catalog, type Fact } from "../catalog/index.ts";
 import { enumSwaps } from "./enum-swap.ts";
 import { storageOf } from "./generation.ts";
+import { rebuiltColumns } from "./rebuilt.ts";
 
 type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 type Domain = Extract<Fact, { readonly kind: "domain" }>;
@@ -95,11 +96,13 @@ function refuseSwapUnderDomains(
 
 /**
  * Postgres rejects `USING` on a generated column, and the swap retypes with one. A stored column
- * that stays generated can't move; one the Definition makes plain loses its expression first.
+ * that stays generated can't move; one the Definition makes plain loses its expression first, and
+ * one that reads a column the swap retypes is rebuilt around it.
  */
 function refuseSwapUnderGeneratedColumns(catalogs: Catalogs, against: Against): void {
   const { from, to } = catalogs;
-  const kept = unchangedFacts(from, to, "column");
+  const rebuilt = new Set([...rebuiltColumns(catalogs).values()]);
+  const kept = unchangedFacts(from, to, "column").filter(([, after]) => !rebuilt.has(after));
   for (const [type, { before }] of enumSwaps(catalogs)) {
     const columns = kept
       .filter(

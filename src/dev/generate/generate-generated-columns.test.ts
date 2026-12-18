@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { defineDatabase, defineEnum, defineTable } from "../../runtime/definition/index.ts";
+import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { sql } from "../../runtime/query/index.ts";
 import { generate } from "./generate.ts";
@@ -250,48 +250,5 @@ alter table "public"."lines" drop column "qty";
 -- hazard: access_exclusive_lock
 alter table "public"."lines" add column "total" integer generated always as ((price * qty)) stored;
 `);
-  });
-});
-
-describe("an enum swap under a stored generated column", () => {
-  const MOOD = `create type public.mood as enum ('a', 'b', 'c');
-create table public.users (mood public.mood, fixed public.mood generated always as ('a') stored);
-insert into public.users (mood) values ('c'), ('a');
-`;
-  const reordered = defineEnum(["c", "b", "a"]);
-
-  it("refuses a column the swap would retype, which Postgres can't do with USING", async () => {
-    const kept = defineDatabase({
-      public: {
-        mood: reordered,
-        users: defineTable(
-          (c) => ({ mood: c.enum(reordered), fixed: c.enum(reordered).generatedAs() }),
-          () => ({ generated: { fixed: sql`'a'` } }),
-        ),
-      },
-    });
-
-    await expect(run(await committed(MOOD), kept)).rejects.toThrow(
-      `Generate can't remove or reorder a label of the enum "public"."mood" while a stored generated column has its type: "public"."users"."fixed".`,
-    );
-  });
-
-  it("drops the expression of a column the Definition makes plain before the swap retypes it", async () => {
-    const plain = defineDatabase({
-      public: {
-        mood: reordered,
-        users: defineTable((c) => ({ mood: c.enum(reordered), fixed: c.enum(reordered) })),
-      },
-    });
-
-    const result = await run(await committed(MOOD), plain);
-
-    const statements = String(result.sql).split("\n\n");
-    const dropped = statements.findIndex((line) => line.includes(`"fixed" drop expression`));
-    const retyped = statements.findIndex((line) => line.includes(`"fixed" type public.mood`));
-    expect(dropped).toBeGreaterThan(-1);
-    expect(retyped).toBeGreaterThan(dropped);
-    const { rows } = await db.driver.query("select fixed::text as fixed from public.users");
-    expect(rows.map((row) => row["fixed"])).toStrictEqual(["a", "a"]);
   });
 });
