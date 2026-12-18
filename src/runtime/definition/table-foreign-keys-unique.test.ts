@@ -47,4 +47,21 @@ describe("a composite foreign key onto a unique entry", () => {
       target: { schema: "public", table: "parts", columns: ["a", "b"] },
     });
   });
+
+  it("refuses a target that covers only part of a unique entry, on a table with no primary key", () => {
+    const legs = defineTable(
+      (c) => ({ a: c.integer().notNull(), b: c.integer().notNull(), c: c.integer().notNull() }),
+      (t) => ({ unique: [{ columns: [t.a, t.b, t.c], nullsNotDistinct: true }] }),
+    );
+    const hops = defineTable(
+      (c) => ({ a: c.integer(), b: c.integer() }),
+      (t) => ({
+        foreignKeys: [{ columns: [t.a, t.b], references: () => [legs.columns.a, legs.columns.b] }],
+      }),
+    );
+
+    expect(() => defineDatabase({ public: { legs, hops } })).toThrow(
+      'the foreign key on "public"."hops" ("a", "b") points at "public"."legs" ("a", "b"), which is not the primary key or a unique entry of "public"."legs"',
+    );
+  });
 });
