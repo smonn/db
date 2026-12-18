@@ -60,7 +60,7 @@ export type WatchOptions = {
 const QUIET_MS = 100;
 
 /** `current.sql`'s content is unknown, so any event on it starts a run. */
-const UNKNOWN = Symbol("unknown");
+const UNKNOWN: unique symbol = Symbol("unknown");
 
 /**
  * Runs generate once, then again after each change to the Definition's module graph or the
@@ -75,10 +75,8 @@ export function watch(options: WatchOptions): Promise<void> {
 
 /** What watch carries from one run to the next. */
 type WatchState = {
-  /** The files whose folders are watched. */
+  /** The files whose folders are watched, and the only ones whose events count there: the module graph, or after a failed load the Definition and the files it reached. */
   files: ReadonlySet<string>;
-  /** The module graph an event in those folders must name; unknown until a good load. */
-  graph: ReadonlySet<string> | undefined;
   /** What watch's last run left in `current.sql`. */
   written: string | undefined | typeof UNKNOWN;
 };
@@ -87,7 +85,6 @@ async function watchLocked(options: WatchOptions): Promise<void> {
   const { migrations, signal } = options;
   const state: WatchState = {
     files: new Set([options.definition]),
-    graph: undefined,
     written: UNKNOWN,
   };
   const watchers = directoryWatchers((directory, filename) => {
@@ -118,13 +115,11 @@ async function watchLocked(options: WatchOptions): Promise<void> {
 
 /**
  * Whether an event at `path` in `directory` starts a run: any event in the migrations folder or
- * on the folder itself, and in a module folder one on a file of the graph, or on any file while
- * the graph is unknown.
+ * on the folder itself, and in a module folder one on a file of the graph.
  */
 function counts(state: WatchState, migrations: string, directory: string, path: string): boolean {
   if (directory === migrations || path === migrations) return true;
-  const moduleFolder = [...state.files].some((file) => dirname(file) === directory);
-  return moduleFolder && (state.graph === undefined || state.graph.has(path));
+  return state.files.has(path);
 }
 
 /** One run: loads the Definition, generates, and reports, unless `changes` are watch's own write. */
@@ -154,17 +149,19 @@ async function runOnce(
 }
 
 /**
- * Whether every change is to `current.sql`, which still holds what watch last left there. Only the
- * run at start has no changes, and nothing is written before it.
+ * Whether every change is to `current.sql`, which still holds what watch last left there, or to
+ * the migrations folder itself, which macOS can name in the same burst. Only the run at start has
+ * no changes, and nothing is written before it.
  */
-async function isOwnWrite(
-  fileSystem: FileSystem,
+export async function isOwnWrite(
+  fileSystem: Pick<FileSystem, "readFile">,
   currentPath: string,
   written: WatchState["written"],
   changes: readonly string[],
 ): Promise<boolean> {
   return (
-    changes.every((path) => path === currentPath) &&
+    changes.includes(currentPath) &&
+    changes.every((path) => path === currentPath || path === dirname(currentPath)) &&
     (await fileSystem.readFile(currentPath)) === written
   );
 }
@@ -174,12 +171,11 @@ async function loadGraph(options: WatchOptions, state: WatchState): Promise<Load
   const { definition, signal, load = loadDefinitionInWorker } = options;
   try {
     const loaded = await load(definition, { signal });
-    state.files = state.graph = new Set(loaded.files);
+    state.files = new Set(loaded.files);
     return loaded;
   } catch (error) {
     // Keep watching an import that broke, so a fix to it starts the next run.
     state.files = new Set([definition, ...filesOf(error)]);
-    state.graph = undefined;
     throw error;
   }
 }

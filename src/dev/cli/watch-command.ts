@@ -5,7 +5,7 @@ import { ignoreNotice, logToStderr, print, withDriver, type Driver } from "./run
 import { onProcessInterrupt } from "./signals.ts";
 import { watch } from "./watch.ts";
 import { watchEvents } from "./watch-events.ts";
-import { watchLog } from "./watch-log.ts";
+import { useColor, watchLog } from "./watch-log.ts";
 
 /** `generate --watch`: a log of its own, or with `--json` NDJSON events (ADR-0032). */
 export type WatchCommand = {
@@ -31,8 +31,7 @@ async function runWatch(driver: Driver, project: Project, json: boolean): Promis
     : watchLog({
         out: print,
         err: logToStderr,
-        color:
-          process.stdout.isTTY && process.stderr.isTTY && process.env["NO_COLOR"] === undefined,
+        color: useColor(process.env, process.stdout.isTTY && process.stderr.isTTY),
         cwd,
       });
   let started = false;

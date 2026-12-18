@@ -231,6 +231,24 @@ export default defineDatabase({ public: { widgets } });
     expect(await watching.quiet()).toBe(count);
   });
 
+  it("ignores an unrelated file in a module folder after a failed load", async () => {
+    await writeFile(
+      project.definition,
+      `import { defineDatabase } from ${RUNTIME};
+import { widgets } from "./tables/gone.ts";
+export default defineDatabase({ public: { widgets } });
+`,
+    );
+    const watching = project.startWatch();
+    const count = await watching.quiet();
+    expect(errorOf(watching.runs[0])).toBeDefined();
+
+    await writeFile(join(project.dir, "tables/.widgets.ts.swp"), "swap\n");
+    await delay(QUIET_FOR_MS);
+
+    expect(await watching.quiet()).toBe(count);
+  });
+
   it("runs when an import that failed to resolve appears", async () => {
     const watching = project.startWatch();
 
