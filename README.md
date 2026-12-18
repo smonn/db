@@ -110,6 +110,8 @@ DATABASE_URL=postgres://localhost/app_prod node query.ts
 [ { id: 'u1', email: 'a@example.com' } ]
 ```
 
+`postgresJsConnection` sends `DateStyle` and `bytea_output` at startup. PgBouncer closes a connection that sends `bytea_output` unless its config has `track_extra_parameters = bytea_output` (PgBouncer 1.20 or later). Don't use `ignore_startup_parameters` for it: that drops the setting, and a database whose `bytea_output` is `escape` then fails every bytea read.
+
 `values` takes one row. `valuesMany` takes an array of rows, and its `returning` makes a query that `client.one` refuses. A wrong or missing key in either is a type error that names it.
 
 ### Selecting columns
