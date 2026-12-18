@@ -25,6 +25,7 @@ export {
   rebase,
   reset,
   StrictLeftoverError,
+  WatcherLockedError,
 } from "./generate/index.ts";
 export type {
   CommitOptions,

@@ -181,6 +181,21 @@ describe("main generate --json", () => {
     });
   });
 
+  it("prints that it diffed the Dev database when an edit to the Definition can't be replayed", async () => {
+    await writeProject(USERS);
+    expect(await main(["generate", "--config", config])).toBe(0);
+    await writeProject(`${USERS}, posts: defineTable((c) => ({ id: c.text().notNull() }))`);
+
+    const { code, document } = await generateJson();
+
+    expect(code).toBe(0);
+    expect(document).toMatchObject({
+      command: "generate",
+      file: { action: "written" },
+      devDatabase: { kind: "diffed", skipped: ["current.sql"], hazards: [] },
+    });
+  });
+
   it("prints a hand edit's diff and its leftover, and keeps the file as written", async () => {
     await writeProject(USERS);
     await writeFile(CURRENT(), "select 1;\n");

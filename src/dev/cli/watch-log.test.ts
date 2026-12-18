@@ -88,7 +88,7 @@ describe("watchLog", () => {
     );
 
     expect(out).toStrictEqual([
-      "watching src/definition.ts and what it imports, and migrations/ (Ctrl-C to stop)",
+      "watching src/definition.ts, what it imports, and migrations/ (Ctrl-C to stop)",
       "14:02:11 ok initial run (301 ms)",
       "         wrote migrations/current.sql",
       "         replayed current.sql into the Dev database",
