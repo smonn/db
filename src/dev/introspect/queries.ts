@@ -83,7 +83,6 @@ const COLUMNS_READ = (
         and dep.refclassid = 'pg_class'::regclass and dep.refobjid = ${table}
         and dep.refobjsubid > 0 and dep.deptype = '${deptype}'
     )
-    order by r.attnum
   )`;
 
 // A column of an array of a composite or range type is an Unmodeled object (ADR-0005, ADR-0023).
