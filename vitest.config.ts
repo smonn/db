@@ -6,13 +6,12 @@ import { testEnv } from "./scripts/test-database-url.ts";
 // worktrees run their own test databases at once (#191).
 const usesDatabase = /^(?:import .*|\}) from ".*\/test-database\.test-helper\.ts";$/mu;
 // A test that packs the package builds the source, and Stryker's mutated source fails
-// isolatedDeclarations, so Stryker's workers skip those tests, and the `.large.test.ts` files,
-// which time out under its instrumentation.
+// isolatedDeclarations, so Stryker's workers skip those tests.
 const packs = /^(?:import .*|\}) from ".*\/packed-package\.test-helper\.ts";$/mu;
 const underStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");
 const testFiles = globSync("{src,scripts}/**/*.test.ts", { cwd: import.meta.dirname }).filter(
-  (file) => !(underStryker && (file.endsWith(".large.test.ts") || packs.test(read(file)))),
+  (file) => !(underStryker && packs.test(read(file))),
 );
 const databaseTests = testFiles.filter((file) => usesDatabase.test(read(file)));
 
