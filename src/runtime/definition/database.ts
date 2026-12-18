@@ -43,8 +43,8 @@ function tableOf(
   [schema, name]: readonly [schema: string, name: string],
   definition: TableDefinition,
 ): Table {
-  const { columns, primaryKey, declaredForeignKeys } = definition;
-  const keyed = { columns, primaryKey, declaredForeignKeys };
+  const { columns, primaryKey, uniques, declaredForeignKeys } = definition;
+  const keyed = { columns, primaryKey, uniques, declaredForeignKeys };
   return {
     ...definition,
     schema: names.schema(schema),
