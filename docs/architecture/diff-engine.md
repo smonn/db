@@ -27,7 +27,7 @@ Each fact carries its parent's key and a plain-data payload compared by deep equ
 
 A column's type is the spelling `format_type` gives (`character varying(20)`, `timestamp with time zone`), so `definitionCatalog` rewrites the Definition's `varchar(20)` and `timestamptz` to match what `introspect` reads. An array column (ADR-0023) adds `[]` to its element's spelling; `introspect` skips arrays of composite or range types as Unmodeled. NOT NULL is a column attribute; Postgres 18's `pg_constraint` NOT NULL rows are folded into it through `attnotnull`, so a constraint's name never reaches the catalog.
 
-A default is a child fact `default` whose payload is its `pg_get_expr` expression and whether it calls a volatile function. An identity is a child fact `identity` holding `always` or `by default` and its sequence name, which a table or column rename leaves behind (`introspect` reads it through `pg_depend`); sequence options are not modeled. A generated column carries neither: its child fact `generated` holds the `pg_get_expr` expression, its storage (`stored` or `virtual`), and the columns it reads in table order, which `introspect` takes from the expression's normal `pg_depend` edges. `definitionCatalog` builds one from a column's `.generatedAs()` and its table's `generated` entry, reading the columns off the expression's references (ADR-0034).
+A default is a child fact `default` whose payload is its `pg_get_expr` expression and whether it calls a volatile function. An identity is a child fact `identity` holding `always` or `by default` and its sequence name, which a table or column rename leaves behind (`introspect` reads it through `pg_depend`); sequence options are not modeled. A generated column carries neither: its child fact `generated` holds the `pg_get_expr` expression, its storage (`stored` or `virtual`), and the columns it reads, which `introspect` takes from `pg_depend`. `definitionCatalog` builds one from a column's `.generatedAs()` and its table's `generated` entry (ADR-0034).
 
 ### Primary keys and unique constraints
 
@@ -39,7 +39,7 @@ Each is a child fact of the table, named by its constraint, since a drop must sa
 
 ### Indexes
 
-An index is a child fact of its table, named by the index and keyed like a key. Its payload holds `unique`, `method`, its keys in order (a column, or an expression, with `descending` and `nullsFirst`), `include`, `where`, `nullsNotDistinct`, and `reads`: every column it reads, in table order, from its `pg_depend` edges in `introspect` and from its keys, INCLUDE columns, and the references in its expressions and predicate in `definitionCatalog`. A changed payload drops and creates it again, since no `ALTER INDEX` changes any of these. An unnamed index takes `<table>_<columns joined by _>_idx`; one with an expression key must give its name. `definitionCatalog` refuses a name over 63 bytes and one another relation of the schema holds (a table, sequence, key, or index), as two unnamed `.index()` calls on a column do. An index and a foreign key may share a name.
+An index is a child fact of its table, named by the index and keyed like a key. Its payload holds `unique`, `method`, its keys in order (a column, or an expression, with `descending` and `nullsFirst`), `include`, `where`, `nullsNotDistinct`, and `reads`, every column it reads (`catalog/payloads.ts`). A changed payload drops and creates it again, since no `ALTER INDEX` changes any of these. An unnamed index takes `<table>_<columns joined by _>_idx`; one with an expression key must give its name. `definitionCatalog` refuses a name over 63 bytes and one another relation of the schema holds (a table, sequence, key, or index), as two unnamed `.index()` calls on a column do. An index and a foreign key may share a name.
 
 An expression key or `where` is an `sql` expression whose interpolated references render as quoted columns and whose other values throw, since DDL binds nothing. The Definition keeps its text as written. `introspect` reads each expression key with `pg_get_indexdef(index, key, true)`, minus the parentheses it adds, and the predicate with `pg_get_expr`, so the Shadow's deparse normalizes spacing and casts as it does for defaults. A rebuilt column rebuilds every index whose `reads` names it, one that names it only in an expression or the predicate included.
 
@@ -63,7 +63,9 @@ A label added to an existing enum is one `ALTER TYPE ... ADD VALUE ... BEFORE|AF
 
 A `renamedLabels` entry renames a label in place with `ALTER TYPE ... RENAME VALUE`, which keeps its position and locks no table, so it avoids the swap below.
 
-A removed or reordered label swaps the type (ADR-0023): phase 1 renames the old one aside, phase 5 creates the new one, phase 6 retypes each column of it or its array with `USING col::text::<type>`, dropping and setting its default around it, and phase 8 drops the old one. The diff refuses a swap, naming the domain, while a domain depends on the enum, and, naming the column, when a column of the enum or its array is stored generated in both catalogs, since Postgres rejects `USING` on a generated column; one the Definition makes plain loses its expression first, and one whose expression reads a column the swap retypes is rebuilt around the swap instead (see SQL rules).
+A removed or reordered label swaps the type (ADR-0023): phase 1 renames the old one aside, phase 5 creates the new one, phase 6 retypes each column of it or its array with `USING col::text::<type>`, dropping and setting its default around it, and phase 8 drops the old one.
+
+The diff refuses a swap, naming the domain, while a domain depends on the enum, and, naming the column, when a column of the enum or its array is stored generated in both catalogs, since Postgres rejects `USING` on a generated column; one the Definition makes plain loses its expression first, and one reading a swapped column rebuilds.
 A created enum lists all its labels, so a swap that also adds one has no `ADD VALUE`.
 
 ### Domains
@@ -79,7 +81,7 @@ Each action is one statement-sized change, such as create table or set default. 
 3. Drop foreign key, index, unique constraint, primary key.
 4. Drop expression and drop generated column, so a column an expression reads can drop, then column, then table.
 5. Create or alter schema or type: create schema, enum; enum `ADD VALUE`; create domain, after the labels it may use; domain alters and checks. All before columns, so a new column gets the new domain default.
-6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), add generated column, after the columns it may read are added or retyped, NOT NULL, set default or expression, add identity or switch identity mode.
+6. Create table, add column, then column alters: drop default, drop identity, type (an enum swap's retypes included), add generated column (after the columns it reads), NOT NULL, set default or expression, add identity or switch identity mode.
 7. Add primary key, unique constraint, index, foreign key.
 8. Drop domain, then enum, after the retypes.
 9. Drop schema, last so a type drop precedes it.
@@ -94,8 +96,8 @@ Dropping a table or column drops what it holds, so no separate drop is emitted f
 
 - Never `CASCADE` (ADR-0013).
 - A default renders in parentheses (`default (now())`), so any expression the Definition writes parses.
-- A generation expression renders inline in `CREATE TABLE` and `ADD COLUMN`, changes with `SET EXPRESSION`, and drops with `DROP EXPRESSION` from a stored column. Any other change to it drops the column and adds it back (appended, with its keys and every index whose `reads` names it).
-- Postgres refuses to drop or retype a column a generation expression reads. A column that stays generated, with an expression that reads a column the migration drops or retypes (an enum swap's included), drops before it and is added back after it, even when its own expression is unchanged. `SET EXPRESSION` can't help, since it runs while the old expression still reads the column. The columns an expression reads come from `pg_depend` on both sides (ADR-0013), so no TypeScript parses one.
+- A generation expression renders inline in `CREATE TABLE` and `ADD COLUMN`, changes with `SET EXPRESSION`, and drops with `DROP EXPRESSION` from a stored column. Any other change to it drops the column and adds it back (appended, with its keys and indexes).
+- Postgres refuses to drop or retype a column a generation expression reads. A column that stays generated, with an expression that reads a column the migration drops or retypes (an enum swap's included), drops before it and is added back after it, even when its expression is unchanged.
 - A column's identity is added or dropped, or switched between `always` and `by default` with `ALTER COLUMN ... SET GENERATED`. Sequence options are not modeled.
 - Primary keys and unique constraints drop with `ALTER TABLE ... DROP CONSTRAINT` in phase 3 and add with `ALTER TABLE ... ADD CONSTRAINT` in phase 7, never inline in `CREATE TABLE`, which also silently drops an inline unique that duplicates the primary key.
 - Indexes drop with `DROP INDEX` in phase 3 and add with `CREATE INDEX` in phase 7, never `CONCURRENTLY` (ADR-0020). The statement leaves out the clauses at Postgres's defaults (`btree`, the order and NULLs placement a key sorts by). An expression key renders in its own parentheses, and `where` comes last.
