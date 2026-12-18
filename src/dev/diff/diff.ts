@@ -27,8 +27,10 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
   // A name that changes kind (a table for an enum) drops the old fact whole and creates the new
   // one whole, so neither side sees what the other holds under that name.
   const switched = kindSwitches(catalogs);
-  const keptFrom = withoutSwitched(without(from, rebuilt, columnsNamedBy), switched);
-  const keptTo = withoutSwitched(without(to, rebuilt, columnsNamedBy), switched);
+  const unrebuiltFrom = without(from, rebuilt, columnsNamedBy);
+  const unrebuiltTo = without(to, rebuilt, columnsNamedBy);
+  const keptFrom = withoutSwitched(unrebuiltFrom, switched);
+  const keptTo = withoutSwitched(unrebuiltTo, switched);
   const tableTypes = replacedTypes(catalogs);
   const actions = renames.map((rename) => renameAction(rename, from));
   for (const [key, fact] of from) {
@@ -49,9 +51,23 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
     );
   }
   return {
-    ...emit(foreignKeysAround(renameByPayload(actions, catalogs), catalogs), catalogs),
+    ...emit(
+      foreignKeysAround(
+        renameByPayload(actions, catalogs, [
+          ...removedFacts(from, unrebuiltFrom),
+          ...removedFacts(to, unrebuiltTo),
+        ]),
+        catalogs,
+      ),
+      catalogs,
+    ),
     hints: renameHints(from, to),
   };
+}
+
+/** The facts of `catalog` that `kept` leaves out. */
+function removedFacts(catalog: Catalog, kept: Catalog): Fact[] {
+  return [...catalog].filter(([key]) => !kept.has(key)).map(([, fact]) => fact);
 }
 
 /** The keys at which the two catalogs hold different kinds of fact. */

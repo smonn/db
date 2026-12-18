@@ -145,11 +145,11 @@ create table public.users (
     expect(sql.replaceAll(/^-- hazard: \w+\n/gmu, ""))
       .toBe(`alter type "public"."mood" rename to "mood_old";
 
-create type "public"."mood" as enum ('b', 'a');
-
 alter table "public"."users" alter column "feeling" drop expression;
 
 alter table "public"."users" alter column "feelings" drop expression;
+
+create type "public"."mood" as enum ('b', 'a');
 
 alter table "public"."users" alter column "mood" type public.mood using "mood"::text::public.mood;
 

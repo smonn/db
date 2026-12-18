@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { MIGRATION_LOCK_KEY } from "../../runtime/internal/index.ts";
 import { run, usePackedPackage } from "./packed-package.test-helper.ts";
 
 const db = useTestDatabase();
@@ -92,7 +93,7 @@ describe("the packed package's generate --watch", () => {
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
       expect(stdout).toMatch(
-        /^watching definition\.ts and what it imports, and migrations\/ \(Ctrl-C to stop\)\n/u,
+        /^watching definition\.ts, what it imports, and migrations\/ \(Ctrl-C to stop\)\n/u,
       );
       expect(stdout).toMatch(/^\d\d:\d\d:\d\d ok initial run \(\d+ ms\)$/mu);
       expect(stdout).toMatch(/^\d\d:\d\d:\d\d ok \S+( and \d+ more)? changed, \d+ ms$/mu);
@@ -123,6 +124,9 @@ describe("the packed package's generate --watch", () => {
     child.stderr?.on("data", (chunk: string) => {
       stderr += chunk;
     });
+    // A migrator that holds the lock makes the first run print a progress line.
+    const holder = await db.connectSingle(db.name);
+    await holder.driver.query(`select pg_advisory_lock(${MIGRATION_LOCK_KEY})`);
     const events = (): unknown[] =>
       stdout
         .split("\n")
@@ -137,6 +141,13 @@ describe("the packed package's generate --watch", () => {
       );
     try {
       const exited = once(child, "exit");
+      await vi.waitFor(
+        () => {
+          expect(stderr).toContain("waiting for the migrator's lock");
+        },
+        { timeout: 20_000, interval: 50 },
+      );
+      await holder.driver.query(`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`);
       await untilEvents(2);
 
       await writeFile(join(project, "definition.ts"), 'throw new Error("broken definition");\n');
@@ -146,6 +157,8 @@ describe("the packed package's generate --watch", () => {
       child.kill("SIGINT");
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
+      expect(stdout).toMatch(/^(\{.*\}\n)+$/u);
+      expect(stdout).not.toContain("waiting for the migrator's lock");
       expect(events()).toMatchObject([
         { event: "started", definition: "definition.ts", migrations: "migrations" },
         { event: "run", ok: true, outcome: "initial", trigger: [] },
@@ -171,6 +184,7 @@ describe("the packed package's generate --watch", () => {
       });
     } finally {
       await killIfRunning(child);
+      await holder.close();
     }
   });
 });

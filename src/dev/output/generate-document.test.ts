@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { GenerateResult } from "../generate/index.ts";
+import type { GenerateDocument } from "./document.ts";
 import { generateDocument } from "./generate-document.ts";
+
+/** Rewrites an intersection as one object type, which `toEqualTypeOf` needs to compare it with a plain one. */
+type Flat<T> = T extends readonly (infer Item)[]
+  ? readonly Flat<Item>[]
+  : T extends object
+    ? { [Key in keyof T]: Flat<T[Key]> }
+    : T;
 
 const base: GenerateResult = {
   path: "/p/migrations/current.sql",
@@ -12,6 +20,12 @@ const base: GenerateResult = {
 };
 
 describe("generateDocument", () => {
+  it("types devDatabase as the outcome generate returns, so a new outcome field reaches the type", () => {
+    expectTypeOf<Flat<GenerateDocument["devDatabase"]>>().toEqualTypeOf<
+      Flat<GenerateResult["devDatabase"]>
+    >();
+  });
+
   it.each(["written", "removed", "kept", "absent"] as const)(
     "names a generated file as %s, not hand-edited",
     (file) => {

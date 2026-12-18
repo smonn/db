@@ -138,18 +138,18 @@ All port types live in `runtime/ports` as type-only exports, so adapters depend 
 
 The layer map is design intent: when code breaks it, fix the code, and change the map only with the design.
 
-| Layer       | Paths                    | May import                                         | Bans                                         |
-| ----------- | ------------------------ | -------------------------------------------------- | -------------------------------------------- |
-| runtime     | `src/runtime/`           | only itself, no npm packages                       | `node:*`; `process`, `Buffer`, `__dirname`   |
-| adapters    | `src/adapters/<name>/`   | `runtime/ports`, `runtime/internal`, its own files | npm packages but its host (`postgres`)       |
-| dev         | `src/dev/` but `dev/cli` | `runtime/`, other `dev/` modules                   | `adapters/`; `node:*`; Node globals as above |
-| composition | `src/dev/cli/`           | everything above                                   | nothing                                      |
+| Layer       | Paths                    | May import                                         | Bans                                            |
+| ----------- | ------------------------ | -------------------------------------------------- | ----------------------------------------------- |
+| runtime     | `src/runtime/`           | only itself, no npm packages                       | `node:*`; Node types (`tsconfig.no-node.json`)  |
+| adapters    | `src/adapters/<name>/`   | `runtime/ports`, `runtime/internal`, its own files | npm packages but its host (`postgres`)          |
+| dev         | `src/dev/` but `dev/cli` | `runtime/`, other `dev/` modules                   | `adapters/`; `node:*`; npm; Node types as above |
+| composition | `src/dev/cli/`           | everything above                                   | npm packages but `postgres`                     |
 
 Each folder under a group is a module: its `index.ts` is its only entry point, and any other module imports it through that file. To add a module, create the folder with an `index.ts` of named re-exports, then run `pnpm check`. The rules match folders by pattern, so a new module needs no config change.
 
 A file in `scripts/` follows the same rule: it imports a `src/` module only through that module's `index.ts`. A script test may also import a `*.test-helper.ts` file from `src/`.
 
-CI enforces the boundaries. `scripts/check-imports.ts` holds the dependency-cruiser rules for `src/` and `scripts/`, each with a comment saying what it guards; `.oxlintrc.json` bans the Node globals; and `scripts/check-index-exports.ts` keeps each `index.ts` to named re-exports and checks what the group indexes export.
+CI enforces the boundaries. `scripts/check-imports.ts` holds the dependency-cruiser rules for `src/` and `scripts/`; `tsconfig.no-node.json` compiles runtime and dev core without Node types; and `scripts/check-index-exports.ts` keeps each `index.ts` to named re-exports and checks what the group indexes export.
 
 ## Package entry points
 
