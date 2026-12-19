@@ -157,7 +157,7 @@ function columnVariant(column: ColumnSpec, enums: readonly EnumSpec[]): fc.Arbit
   );
 }
 
-/** The keys of `table` that read only `columns`, as Postgres keeps them when a column drops. */
+/** The keys that read only `columns`, since Postgres drops a key with its column. */
 function within<T extends KeySpec>(entries: readonly T[], columns: readonly string[]): T[] {
   return entries.filter((key) => key.columns.every((name) => columns.includes(name)));
 }
