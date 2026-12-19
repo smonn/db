@@ -192,3 +192,8 @@ export function errorOf(run: WatchRun | undefined): unknown {
   if (run === undefined || run.ok) throw new Error(`expected a failed run, got ${String(run?.ok)}`);
   return run.error;
 }
+
+/** The error of each run that failed, in order. */
+export function errorsOf(runs: readonly WatchRun[]): unknown[] {
+  return runs.flatMap((run) => (run.ok ? [] : [run.error]));
+}
