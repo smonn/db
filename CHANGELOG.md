@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.5.0](https://github.com/smonn/db/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **queries:** read escape-format bytea and drop the bytea_output pin ([#906](https://github.com/smonn/db/issues/906))
+* **driver:** the postgres.js adapter needs `postgres` `^4.3.0`.
+    - A statement running when its backend ends rejects with the server's
+    `FATAL` error, such as `57P01`.
+    - A socket error rejects as `CONNECTION_CLOSED`, with the socket error
+    as its cause.
+    - After a column type change that keeps its type (such as `varchar(10)`
+    to `varchar(20)`), or a column rename read through `select *`, cached
+    queries outside a transaction fail with `cached plan must not change
+    result type` until their connection closes (v3 recovered).
+    - A param postgres.js can't serialize, such as `undefined`, aborts its
+    transaction. v3 skipped the statement and committed the rest.
+    - Raw `sql` params store different values. `1`, `"1"`, `"t"`, and
+    `"true"` store true in a boolean column (v3: false). A string starting
+    `\x` stores its text in a domain over bytea. Stringified JSON stores a
+    JSON string in a domain over jsonb. An array or object in a text column
+    stores array text or JSON (v3: `String(value)`).
+
+### Features
+
+* **definition:** declare generated columns with generatedAs ([#913](https://github.com/smonn/db/issues/913)) ([f0b2973](https://github.com/smonn/db/commit/f0b297341505db1badcac0b82731e5868cb00cfa))
+* **definition:** let a composite foreign key target a unique entry ([#912](https://github.com/smonn/db/issues/912)) ([378e638](https://github.com/smonn/db/commit/378e6386053ee91ffaa0a952bd792693e774d3ac))
+* **driver:** require postgres.js v4 ([#697](https://github.com/smonn/db/issues/697)) ([b5a85a9](https://github.com/smonn/db/commit/b5a85a9ebb8cd36865ba96410d40433a0bcc6d58))
+* **introspect:** model an expression index key's inherited collation ([#898](https://github.com/smonn/db/issues/898)) ([2086f0c](https://github.com/smonn/db/commit/2086f0cd80f06ac20f5c6b54904a76b71ffe37da))
+
+
+### Bug Fixes
+
+* **cli:** exit 1 when watch loses its lock session ([#916](https://github.com/smonn/db/issues/916)) ([7c3d77c](https://github.com/smonn/db/commit/7c3d77ca43e446856c0f5948ce55002feb5dd51c))
+* **cli:** honor FORCE_COLOR and empty NO_COLOR in watch ([#905](https://github.com/smonn/db/issues/905)) ([8f30cef](https://github.com/smonn/db/commit/8f30cefd411100d176917b4ed0641218a941dfae))
+* **cli:** report the run in flight at Ctrl-C before stopped in watch ([#894](https://github.com/smonn/db/issues/894)) ([b374537](https://github.com/smonn/db/commit/b37453741517df87992d09a9fbb99484116192ee))
+* **cli:** watch reruns only on files a failed load reached ([#904](https://github.com/smonn/db/issues/904)) ([8f30cef](https://github.com/smonn/db/commit/8f30cefd411100d176917b4ed0641218a941dfae))
+* **cli:** watch reruns only on files a failed load reached ([#904](https://github.com/smonn/db/issues/904)) ([b374537](https://github.com/smonn/db/commit/b37453741517df87992d09a9fbb99484116192ee))
+* **definition:** accept a parameterless second callback with generated ([#930](https://github.com/smonn/db/issues/930)) ([18d60d0](https://github.com/smonn/db/commit/18d60d0bd433542d21193224259f9e6d67e3bf6b))
+* **diff:** close the enum retype and type replacement gaps ([#893](https://github.com/smonn/db/issues/893)) ([b374537](https://github.com/smonn/db/commit/b37453741517df87992d09a9fbb99484116192ee))
+* **diff:** drop a generation expression before the columns it reads ([#899](https://github.com/smonn/db/issues/899)) ([3da0d21](https://github.com/smonn/db/commit/3da0d219450012e0fe8b14e7e656d38d2240b6f0))
+* **diff:** order around the columns a generated expression reads ([#917](https://github.com/smonn/db/issues/917)) ([1df70c0](https://github.com/smonn/db/commit/1df70c0f5c3cc0d887fe7fd872b47ccd8c11be61))
+* **diff:** skip derived renames to names held in a shared name space ([#896](https://github.com/smonn/db/issues/896)) ([5b9cc78](https://github.com/smonn/db/commit/5b9cc7884cdf9c1a4eff3d4413429a8a6b39f5e7))
+* **driver:** reject a transaction that Postgres rolled back at commit ([#878](https://github.com/smonn/db/issues/878)) ([f7160c3](https://github.com/smonn/db/commit/f7160c3d49a5271037955377594ed72014d8691b))
+* **generate:** refuse a declared index that reads back as Unmodeled ([#931](https://github.com/smonn/db/issues/931)) ([712b09a](https://github.com/smonn/db/commit/712b09a21a855995c10f6179c746c0ee0e9829ec))
+* **generate:** scan the Dev database for blockers before a catch-up ([#929](https://github.com/smonn/db/issues/929)) ([91bf833](https://github.com/smonn/db/commit/91bf83305412b628f413d73120d2818cc53c4e78))
+* **generate:** stop on a rebuilt column's grants and comments ([#922](https://github.com/smonn/db/issues/922)) ([f3f087c](https://github.com/smonn/db/commit/f3f087c9885be4024bb89fc779c058f0c41c97a2))
+* **output:** close the --json contract's export, type, and test gaps ([#897](https://github.com/smonn/db/issues/897)) ([8f30cef](https://github.com/smonn/db/commit/8f30cefd411100d176917b4ed0641218a941dfae))
+* **output:** close the --json contract's export, type, and test gaps ([#897](https://github.com/smonn/db/issues/897)) ([b374537](https://github.com/smonn/db/commit/b37453741517df87992d09a9fbb99484116192ee))
+* **queries:** read escape-format bytea and drop the bytea_output pin ([#906](https://github.com/smonn/db/issues/906)) ([03b7c2d](https://github.com/smonn/db/commit/03b7c2d854466898603a007d5e6dc852814852e1))
+* **query:** compare an enum domain column as its enum ([#892](https://github.com/smonn/db/issues/892)) ([d240c76](https://github.com/smonn/db/commit/d240c769ea10054c837f1f007b4f6934f653bdbc))
+* **query:** refuse a ref, a wrapped statement, and nested Exprs in sql ([#886](https://github.com/smonn/db/issues/886)) ([3cdb39e](https://github.com/smonn/db/commit/3cdb39eeab687f956d2dbd36dc7c47c7fb0f9997))
+* **query:** write a JSON array element of a json[] column as one value ([#884](https://github.com/smonn/db/issues/884)) ([c1252d5](https://github.com/smonn/db/commit/c1252d58dcbf632c50eb22a31b40a76ce526b8df))
+* **query:** write a jsonb value as JSON text ([#895](https://github.com/smonn/db/issues/895)) ([3d8203d](https://github.com/smonn/db/commit/3d8203dd6fad70f82de00438ad2946d9bccd30aa))
+* **query:** write domain params correctly on postgres.js v4 ([#864](https://github.com/smonn/db/issues/864)) ([e39bfd7](https://github.com/smonn/db/commit/e39bfd74763161c1be88bc315b54e3a4f8512f98))
+* **rebase:** refuse an ignored migrations folder, hint tracked restores ([#885](https://github.com/smonn/db/issues/885)) ([80d813a](https://github.com/smonn/db/commit/80d813a74226dd291fb55984a4e7a07004509db6))
+* **runtime:** keep non-ASCII whitespace at array element edges ([#882](https://github.com/smonn/db/issues/882)) ([2e45a6c](https://github.com/smonn/db/commit/2e45a6c16592f1df3b17969b1a69b65617fbdf41))
+
 ## [0.4.0](https://github.com/smonn/db/compare/v0.3.0...v0.4.0) (2026-11-13)
 
 
