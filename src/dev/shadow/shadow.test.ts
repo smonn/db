@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import type { Connect, Driver } from "../../runtime/ports/index.ts";
-import { currentDatabase, databaseExistsOn } from "./shadow.test-helper.ts";
+import { currentDatabase, databaseExistsOn, listingIdleDatabases } from "./shadow.test-helper.ts";
 import { sweepStaleDatabases, withShadowDatabases } from "./shadow.ts";
 
 const db = useTestDatabase();
@@ -147,20 +147,22 @@ describe("withShadowDatabases", () => {
   });
 
   it("sweeps stale Shadow and Definition databases before it creates its own", async () => {
+    // Never created, since generate tests in other files sweep the real prefixes concurrently.
+    // The server lists them as idle, so the sweep takes them for leftovers.
     const hoursAgo = Math.floor(Date.now() / 1000) - 7200;
     const stale = [
       `smonn_db_shadow_${hoursAgo}_deadbeef`,
       `smonn_db_definition_${hoursAgo}_deadbeef`,
     ];
-    await Promise.all(
-      stale.map((name) => db.driver.execute(`create database ${name} template template0`)),
-    );
+    const executed: string[] = [];
+    const driver = listingIdleDatabases(db.driver, stale, executed);
 
-    await withShadowDatabases(db.driver, db.connect, async () => {});
+    await withShadowDatabases(driver, db.connect, async () => {});
 
-    expect(await Promise.all(stale.map((name) => databaseExists(name)))).toStrictEqual([
-      false,
-      false,
+    const statements = executed.filter((script) => /^(drop|create) database/u.test(script));
+    expect(statements.slice(0, 3)).toStrictEqual([
+      ...stale.map((name) => `drop database if exists "${name}" with (force)`),
+      expect.stringMatching(/^create database/u),
     ]);
   });
 });
