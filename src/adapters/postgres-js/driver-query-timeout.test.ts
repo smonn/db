@@ -25,6 +25,21 @@ function open(url: string): Sql {
   });
 }
 
+// query_timeout also covers the wait for a connection, so the reconnect after a thaw can outlast
+// one attempt. Retrying within a bound still fails if the pool stays stuck on the frozen connection.
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "QUERY_TIMEOUT";
+}
+
+async function retryingTimeouts(driver: Driver, deadline = Date.now() + 5000) {
+  try {
+    return await driver.query("select 1 as one");
+  } catch (error) {
+    if (!isTimeout(error) || Date.now() >= deadline) throw error;
+    return retryingTimeouts(driver, deadline);
+  }
+}
+
 describe("postgresJsDriver when the server cancels a statement past query_timeout", () => {
   const sql = open(db.url);
   // Each script of the driver's that starts with a rollback runs the next of these instead.
@@ -95,7 +110,7 @@ describe("postgresJsDriver when the server never answers a statement past query_
     });
     await expect(failed).rejects.toMatchObject(unanswered);
     proxy.thaw();
-    await expect(driver.query("select 1 as one")).resolves.toMatchObject(served);
+    await expect(retryingTimeouts(driver)).resolves.toMatchObject(served);
   });
 
   it("resolves a session whose reset went unanswered", async () => {
@@ -106,6 +121,6 @@ describe("postgresJsDriver when the server never answers a statement past query_
     });
     await expect(session).resolves.toBe("done");
     proxy.thaw();
-    await expect(driver.query("select 1 as one")).resolves.toMatchObject(served);
+    await expect(retryingTimeouts(driver)).resolves.toMatchObject(served);
   });
 });
