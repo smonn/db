@@ -14,7 +14,7 @@ import {
   WATCH_LOCK_KEY,
   WatcherLockedError,
 } from "../generate/index.ts";
-import { errorOf, QUIET_FOR_MS, useWatchProject } from "./watch.test-helper.ts";
+import { errorOf, errorsOf, QUIET_FOR_MS, useWatchProject } from "./watch.test-helper.ts";
 
 const db = useTestDatabase();
 const project = useWatchProject(db);
@@ -53,18 +53,26 @@ describe("watch and the locks", () => {
     expect(written).toMatchObject({ ok: true, result: { file: "written" } });
 
     let path = "";
-    const committed = await watching.runAfter(async () => {
-      ({ path } = await commit({
-        driver: db.driver,
-        fileSystem: nodeFileSystem(),
-        migrations: project.migrations,
-        slug: "widgets",
-        accept: [],
-      }));
-    });
+    const before = await watching.quiet();
+    ({ path } = await commit({
+      driver: db.driver,
+      fileSystem: nodeFileSystem(),
+      migrations: project.migrations,
+      slug: "widgets",
+      accept: [],
+    }));
+    await watching.quiet();
 
-    expect(committed.changes).toContain(path);
-    expect(committed).toMatchObject({ ok: true, result: { file: "absent", sql: undefined } });
+    // A run that begins while commit still holds the Dev lock may fail, but only on the lock.
+    const after = watching.runs.slice(before);
+    const last = after.at(-1);
+    const earlier = errorsOf(after.slice(0, -1));
+    expect(earlier.map((error) => error instanceof DevDatabaseLockedError)).toStrictEqual(
+      earlier.map(() => true),
+    );
+    expect(after.some((run) => run.changes.includes(path))).toBe(true);
+    expect(errorsOf(after.slice(-1))).toStrictEqual([]);
+    expect(last).toMatchObject({ ok: true, result: { file: "absent", sql: undefined } });
   });
 
   it("stops a wait for the migrator's lock when the signal aborts, and reports no run", async () => {
