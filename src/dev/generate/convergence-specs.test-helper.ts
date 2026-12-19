@@ -35,10 +35,12 @@ const SCALARS: Readonly<Record<string, readonly string[]>> = {
 
 export const isScalar = (type: string): boolean => Object.hasOwn(SCALARS, type);
 
+const LABELS = ["x", "y", "z"];
+
 const enumSpecs: fc.Arbitrary<EnumSpec[]> = fc.uniqueArray(
   fc.record({
     name: fc.constantFrom("e0", "e1"),
-    labels: fc.uniqueArray(fc.constantFrom("x", "y", "z"), { minLength: 1, maxLength: 3 }),
+    labels: fc.uniqueArray(fc.constantFrom(...LABELS), { minLength: 1, maxLength: 3 }),
   }),
   { selector: (spec) => spec.name, maxLength: 2 },
 );
@@ -187,9 +189,39 @@ function variant(table: TableSpec, enums: readonly EnumSpec[]): fc.Arbitrary<Tab
     });
 }
 
+/** Each way to add, remove, or swap two labels of one enum, the rest kept. */
+function labelEdits(enums: readonly EnumSpec[]): EnumSpec[][] {
+  return enums.flatMap((spec, at) => {
+    const edits: (readonly string[])[] = [
+      ...LABELS.filter((label) => !spec.labels.includes(label)).flatMap((label) =>
+        // An insert at each position, so the new label lands first, between, or last.
+        spec.labels
+          .map((_, index) => spec.labels.toSpliced(index, 0, label))
+          .concat([[...spec.labels, label]]),
+      ),
+      ...spec.labels
+        .map((_, index) => spec.labels.toSpliced(index, 1))
+        .filter((rest) => rest.length > 0),
+      ...spec.labels.flatMap((first, one) =>
+        spec.labels
+          .slice(one + 1)
+          .map((other, offset) => spec.labels.with(one, other).with(one + 1 + offset, first)),
+      ),
+    ];
+    return edits.map((labels) => enums.with(at, { name: spec.name, labels }));
+  });
+}
+
+/** `enums` kept, drawn again, or with one label of one enum added, removed, or moved. */
+function nearEnums(enums: readonly EnumSpec[]): fc.Arbitrary<readonly EnumSpec[]> {
+  const edits = labelEdits(enums);
+  const edited = edits.length === 0 ? [] : [fc.constantFrom(...edits)];
+  return fc.oneof(fc.constant(enums), enumSpecs, ...edited);
+}
+
 /** `from` with a few parts changed, so the pair shares most of its tables, columns, and enums. */
 function near(from: Spec): fc.Arbitrary<Spec> {
-  return keepOr(from.enums, enumSpecs).chain((enums) =>
+  return nearEnums(from.enums).chain((enums) =>
     fc
       .tuple(
         ...TABLES.map((name) => {
@@ -202,8 +234,28 @@ function near(from: Spec): fc.Arbitrary<Spec> {
   );
 }
 
-/** Two Definitions, drawn apart or the second near the first: generate migrates from one to the other. */
+/**
+ * `from` with one label of one enum added, removed, or moved and every table kept, so a column on
+ * that enum stays and its type changes under it. Without an enum, `near`.
+ */
+function relabelled(from: Spec): fc.Arbitrary<Spec> {
+  const edits = labelEdits(from.enums);
+  if (edits.length === 0) return near(from);
+  return fc.constantFrom(...edits).map((enums) => ({
+    enums,
+    tables: from.tables.map((table) => ({
+      ...table,
+      columns: table.columns.map((column) => fitted(column, enums)),
+    })),
+  }));
+}
+
+/**
+ * Two Definitions: drawn apart, the second near the first, or the second the first with one enum
+ * label changed. Generate migrates from one to the other.
+ */
 export const pairs: fc.Arbitrary<[Spec, Spec]> = fc.oneof(
   fc.tuple(specs, specs),
   specs.chain((from) => near(from).map((to): [Spec, Spec] => [from, to])),
+  specs.chain((from) => relabelled(from).map((to): [Spec, Spec] => [from, to])),
 );

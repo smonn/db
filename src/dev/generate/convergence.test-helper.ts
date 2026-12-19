@@ -33,10 +33,11 @@ function swaps(type: string, from: Spec, to: Spec): boolean {
 
 type Cast = { readonly column: string; readonly type: string };
 
-function castOf(message: string): Cast {
-  const [, column = "", type = ""] =
-    /column "(\w+)" cannot be cast automatically to type (\S+)/u.exec(message) ?? [];
-  return { column, type: type.replace(/^public\./u, "") };
+function castOf(message: string): Cast | undefined {
+  const match = /column "(\w+)" cannot be cast automatically to type (\S+)/u.exec(message);
+  return match === null
+    ? undefined
+    : { column: match[1]!, type: match[2]!.replace(/^public\./u, "") };
 }
 
 const spelling = (spec: ColumnSpec): string => `${spec.type}${spec.array ? "[]" : ""}`;
@@ -72,7 +73,8 @@ export function documentedRefusal(error: unknown, from: Spec, to: Spec): boolean
   const code = codeOf(error);
   if (code === "55P04") return true;
   if (code !== "42804") return false;
-  return !retypesWithUsing(from, to, castOf(error instanceof Error ? error.message : ""));
+  const cast = castOf(error instanceof Error ? error.message : "");
+  return cast !== undefined && !retypesWithUsing(from, to, cast);
 }
 
 /**
