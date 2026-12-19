@@ -1,7 +1,7 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
 import type { Connect, Driver, MigrationSource } from "../../runtime/ports/index.ts";
-import type { Catalog, CatalogDefinition } from "../catalog/index.ts";
+import { namesOf, type Catalog, type CatalogDefinition } from "../catalog/index.ts";
 import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
@@ -50,6 +50,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         await definitionSql(databases.definition, definition.catalog),
       );
       const target = await introspect(databases.definition, tracking);
+      refuseUnreadIndexes(definition.catalog, target);
       const { catalog, renames } = await renameInShadow(
         databases.shadow,
         definition.renames,
@@ -73,6 +74,25 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
       return { ...result, shadow };
     },
     options.shadowOptions,
+  );
+}
+
+/**
+ * Throws when a declared index is missing from what the Definition database reads back, so
+ * introspect skipped it as Unmodeled (ADR-0005). The diff would never create it, and would drop a
+ * Dev copy that the Dev database reads as modeled.
+ */
+function refuseUnreadIndexes(declared: Catalog, target: Catalog): void {
+  const skipped = [...declared]
+    .filter(([key, fact]) => fact.kind === "index" && !target.has(key))
+    .map(([, fact]) => `  index ${namesOf(declared, fact).join(".")}`);
+  if (skipped.length === 0) return;
+  throw new UnmodeledBlockerError(
+    [
+      "The Definition declares an index that generate reads back as Unmodeled, so it can't create or keep it:",
+      ...skipped,
+      "Declare it without the explicit key collation or other option that generate does not model.",
+    ].join("\n"),
   );
 }
 
