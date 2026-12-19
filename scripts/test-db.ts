@@ -27,13 +27,39 @@ export function parsePort(address: string): number | undefined {
   return match === null ? undefined : Number(match[1]);
 }
 
-function compose(root: string, name: string, args: string[], env = process.env) {
-  const result = spawnSync("docker", ["compose", "-p", name, ...args], {
+// `up -d --wait` pulls the image on a first run (about 450 MB for postgres:18) and then waits up to
+// 30 s for the health check, so it gets ten minutes: a slow connection still finishes, and a hang
+// costs minutes instead of the hours #910 lost. Every other call returns in seconds.
+const upTimeoutMs = 10 * 60_000;
+const defaultTimeoutMs = 2 * 60_000;
+
+function runCompose(root: string, args: string[], timeoutMs: number, env = process.env) {
+  const result = spawnSync("docker", ["compose", ...args], {
     encoding: "utf8",
     cwd: root,
     env,
+    timeout: timeoutMs,
+    // A compose CLI stuck on a dead daemon may not act on SIGTERM, and spawnSync would keep waiting.
+    killSignal: "SIGKILL",
   });
-  return { ok: result.status === 0, out: `${result.stdout}${result.stderr}`.trim() };
+  const out = `${result.stdout}${result.stderr}`.trim();
+  // spawnSync types `error` as a plain Error; Node sets `code` on it.
+  const code: unknown = result.error === undefined ? undefined : Reflect.get(result.error, "code");
+  if (code === "ETIMEDOUT") {
+    throw new Error(
+      `docker compose ${args.join(" ")} timed out after ${timeoutMs / 1000}s:\n${out === "" ? "(no output)" : out}`,
+    );
+  }
+  return { ok: result.status === 0, out, stdout: result.stdout };
+}
+
+function compose(
+  root: string,
+  name: string,
+  args: string[],
+  { env = process.env, timeoutMs = defaultTimeoutMs } = {},
+) {
+  return runCompose(root, ["-p", name, ...args], timeoutMs, env);
 }
 
 function runningPort(root: string, name: string): number | undefined {
@@ -43,10 +69,7 @@ function runningPort(root: string, name: string): number | undefined {
 
 function removeOrphans(root: string): void {
   // A failed listing has empty stdout, which names nothing; `up` then reports the real error.
-  const { stdout } = spawnSync("docker", ["compose", "ls", "--all", "--format", "json"], {
-    encoding: "utf8",
-    cwd: root,
-  });
+  const { stdout } = runCompose(root, ["ls", "--all", "--format", "json"], defaultTimeoutMs);
   for (const name of orphanedProjects(stdout, existsSync)) {
     const down = compose(root, name, ["down", "--volumes"]);
     if (down.ok) console.log(`Removed ${name}, whose worktree is gone`);
@@ -60,7 +83,10 @@ function start(root: string, name: string): void {
   const reused = port !== undefined;
   if (port === undefined) {
     // Port 0 lets Docker choose a free host port.
-    const up = compose(root, name, ["up", "-d", "--wait"], { ...process.env, POSTGRES_PORT: "0" });
+    const up = compose(root, name, ["up", "-d", "--wait"], {
+      env: { ...process.env, POSTGRES_PORT: "0" },
+      timeoutMs: upTimeoutMs,
+    });
     if (!up.ok) throw new Error(`docker compose -p ${name} up -d --wait failed:\n${up.out}`);
     port = runningPort(root, name);
     if (port === undefined) throw new Error(`${name} started but publishes no port for 5432`);
