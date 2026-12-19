@@ -1,14 +1,18 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const { execFileSync, appendFileSync, readFileSync, mutatedFiles } = vi.hoisted(() => ({
-  execFileSync: vi.fn<(...args: unknown[]) => string>(),
-  appendFileSync: vi.fn<(...args: unknown[]) => void>(),
-  readFileSync: vi.fn<(...args: unknown[]) => string>(),
-  mutatedFiles: vi.fn<(...args: unknown[]) => string[]>(),
-}));
+const { execFileSync, appendFileSync, existsSync, readFileSync, rmSync, mutatedFiles } = vi.hoisted(
+  () => ({
+    execFileSync: vi.fn<(...args: unknown[]) => string>(),
+    appendFileSync: vi.fn<(...args: unknown[]) => void>(),
+    existsSync: vi.fn<(...args: unknown[]) => boolean>(),
+    readFileSync: vi.fn<(...args: unknown[]) => string>(),
+    rmSync: vi.fn<(...args: unknown[]) => void>(),
+    mutatedFiles: vi.fn<(...args: unknown[]) => string[]>(),
+  }),
+);
 
 vi.mock("node:child_process", () => ({ execFileSync }));
-vi.mock("node:fs", () => ({ appendFileSync, readFileSync }));
+vi.mock("node:fs", () => ({ appendFileSync, existsSync, readFileSync, rmSync }));
 vi.mock("./mark-stryker-disables.ts", () => ({ mutatedFiles }));
 
 const { realDeps } = await import("./mutation-pr.ts");
@@ -23,13 +27,27 @@ test("git runs git and returns its output as text", () => {
   expect(execFileSync).toHaveBeenCalledExactlyOnceWith("git", ["diff"], { encoding: "utf8" });
 });
 
-test("stryker runs the local binary on the files with its output passed through", () => {
+test("stryker runs the local binary on the files, allowing an empty run, with its output passed through", () => {
   realDeps({}).stryker(["a.ts", "b.ts"]);
   expect(execFileSync).toHaveBeenCalledExactlyOnceWith(
     "node_modules/.bin/stryker",
-    ["run", "--mutate", "a.ts,b.ts"],
+    ["run", "--allowEmpty", "--mutate", "a.ts,b.ts"],
     { stdio: "inherit" },
   );
+});
+
+test("stryker removes the report an earlier run left, before it runs", () => {
+  const calls: string[] = [];
+  rmSync.mockImplementation(() => {
+    calls.push("rm");
+  });
+  execFileSync.mockImplementation(() => {
+    calls.push("stryker");
+    return "";
+  });
+  realDeps({}).stryker(["a.ts"]);
+  expect(rmSync).toHaveBeenCalledExactlyOnceWith("reports/mutation/mutation.json", { force: true });
+  expect(calls).toEqual(["rm", "stryker"]);
 });
 
 test("mutable expands every mutate glob from the working directory", () => {
@@ -40,7 +58,14 @@ test("mutable expands every mutate glob from the working directory", () => {
   expect(mutatedFiles.mock.calls[0]?.[0]).toContain("src/runtime/**/*.ts");
 });
 
+test("report is undefined when Stryker wrote none", () => {
+  existsSync.mockReturnValue(false);
+  expect(realDeps({}).report()).toBeUndefined();
+  expect(readFileSync).not.toHaveBeenCalled();
+});
+
 test("report parses Stryker's JSON report", () => {
+  existsSync.mockReturnValue(true);
   readFileSync.mockReturnValue('{"files":{}}');
   expect(realDeps({}).report()).toEqual({ files: {} });
   expect(readFileSync).toHaveBeenCalledExactlyOnceWith("reports/mutation/mutation.json", "utf8");

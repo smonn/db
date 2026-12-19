@@ -6,10 +6,12 @@
  *
  * Run as `pnpm mutation:pr` after `pnpm mutation:mark`, in the checkout of a pull request's merge
  * commit: it diffs `PR_DIFF_BASE` (default `HEAD^1`, the base) against `HEAD`. It writes to the file
- * `GITHUB_STEP_SUMMARY` names, or to stdout when that is unset.
+ * `GITHUB_STEP_SUMMARY` names, or to stdout when that is unset. Changed files that hold no mutants
+ * (a re-export file) skip the run: it sets `allowEmpty`, which Stryker needs to exit 0 then, and
+ * Stryker writes no report (#908).
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { parseJson } from "./github-json.ts";
 import { mutatedFiles } from "./mark-stryker-disables.ts";
 import { mutateGlobs } from "./mutation-shards.ts";
@@ -119,6 +121,7 @@ export type Deps = {
   git: (args: string[]) => string;
   mutable: () => string[];
   stryker: (files: string[]) => void;
+  /** The parsed Stryker report, or `undefined` when the run wrote none because it had no mutants. */
   report: () => unknown;
   now: () => number;
   write: (text: string) => void;
@@ -130,11 +133,16 @@ export function realDeps(env: NodeJS.ProcessEnv = process.env): Deps {
     git: (args) => execFileSync("git", args, { encoding: "utf8" }),
     mutable: () => mutatedFiles(mutateGlobs({}), process.cwd()),
     stryker: (files) => {
-      execFileSync("node_modules/.bin/stryker", ["run", "--mutate", files.join(",")], {
-        stdio: "inherit",
-      });
+      // A report an earlier run left behind would pass for this run's.
+      rmSync(REPORT, { force: true });
+      execFileSync(
+        "node_modules/.bin/stryker",
+        ["run", "--allowEmpty", "--mutate", files.join(",")],
+        { stdio: "inherit" },
+      );
     },
-    report: () => parseJson(readFileSync(REPORT, "utf8"), REPORT),
+    report: () =>
+      existsSync(REPORT) ? parseJson(readFileSync(REPORT, "utf8"), REPORT) : undefined,
     now: () => Date.now(),
     write: (text) => {
       if (summaryPath === undefined || summaryPath === "") process.stdout.write(text);
@@ -161,9 +169,18 @@ export function main(env: NodeJS.ProcessEnv = process.env, deps: Deps = realDeps
     throw error;
   }
   const ms = deps.now() - start;
+  deps.write(report(deps, base, ms));
+}
+
+/** The summary of a finished run, or the skip notice when Stryker wrote no report. */
+function report(deps: Deps, base: string, ms: number): string {
+  const parsed = deps.report();
+  if (parsed === undefined) {
+    return `\nSkipped: the changed files hold no mutants. Run time: ${formatDuration(ms)}\n`;
+  }
   const lines = changedLines(deps.git(["diff", "--unified=0", "--no-color", base, "HEAD"]));
-  const { survivors, stale } = findings(deps.report());
-  deps.write(summary({ ...splitSurvivors(survivors, lines), stale, ms }));
+  const { survivors, stale } = findings(parsed);
+  return summary({ ...splitSurvivors(survivors, lines), stale, ms });
 }
 
 if (import.meta.main) main();
