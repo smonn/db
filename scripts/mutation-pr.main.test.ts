@@ -53,6 +53,16 @@ test("runs Stryker on the changed mutable files and summarizes by changed line",
   expect(text).toContain("Run time: 3s");
 });
 
+test("skips and says so when the changed files hold no mutants, so Stryker wrote no report", () => {
+  const d = deps({ git: vi.fn<Deps["git"]>(() => "src/b.ts\n"), report: () => {} });
+  main({}, d);
+  expect(d.stryker).toHaveBeenCalledExactlyOnceWith(["src/b.ts"]);
+  const text = d.written.join("");
+  expect(text).toContain("Skipped: the changed files hold no mutants. Run time: 3s");
+  expect(text).not.toContain("No mutant survives.");
+  expect(d.git).toHaveBeenCalledTimes(1);
+});
+
 test("diffs HEAD^1 against HEAD unless PR_DIFF_BASE says otherwise", () => {
   const d = deps();
   main({}, d);
