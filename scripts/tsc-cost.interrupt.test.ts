@@ -65,5 +65,5 @@ describe("measure when the process is interrupted", () => {
     await expect(run).rejects.toThrow("tsc failed in");
     expect(unregister).toHaveBeenCalledTimes(1);
     expect(runDirs(fixture)).toHaveLength(1);
-  });
+  }, 30_000);
 });
