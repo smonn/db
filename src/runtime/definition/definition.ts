@@ -4,7 +4,7 @@ import { declaredForeignKeysOf } from "./foreign-keys.ts";
 import { generationsOf } from "./generations.ts";
 import { indexesOf } from "./indexes.ts";
 import type { ColumnRefs } from "./refs.ts";
-import type { ExtrasArgs, KeyOf, KeySetsOf } from "./table-extras.ts";
+import type { ExtrasArgs, KeyOf, KeySetsOf, UninferredColumns } from "./table-extras.ts";
 import { keyColumns, refsOf, type RuntimeRefs, uniquesOf } from "./table-keys.ts";
 import type { TableDefinition } from "./table.ts";
 
@@ -92,7 +92,10 @@ function keysOf(columns: Columns, own: RuntimeRefs, declared: Extras | undefined
   };
 }
 
-export function defineTable<C extends Columns, Args extends ExtrasArgs<C, Args>>(
+export function defineTable<
+  Args extends ExtrasArgs<C, Args>,
+  C extends Columns = UninferredColumns,
+>(
   define: (c: ColumnFactories) => C,
   ...args: Args
 ): TableDefinition<C, KeyOf<C, Args>, KeySetsOf<C, Args>> {

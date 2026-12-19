@@ -54,8 +54,9 @@ it("exits 1 when the Dev database can't catch up, after printing the file and it
   expect(project.stdout).toMatch(/^wrote .*current\.sql$/mu);
   expect(project.stdout).toContain(`hazard data_loss: ${DROP_EMAIL}`);
   expect(project.stdout.slice(project.stdout.indexOf("wrote "))).not.toContain("Dev database");
-  expect(project.stderr).toMatch(
-    /^the Dev database didn't catch up, so it was left as it was: .+; run smonndb reset to rebuild it from the files\n$/su,
+  // A reset would wipe the view, so the refusal points at the Dev database instead.
+  expect(project.stderr).toBe(
+    "the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:\n  table column public.users.email, which it drops:\n    view public.emails\nGenerate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.\n",
   );
 
   const second = await main(["generate", "--config", config]);
@@ -64,7 +65,7 @@ it("exits 1 when the Dev database can't catch up, after printing the file and it
   expect(project.stdout.split(`hazard data_loss: ${DROP_EMAIL}`)).toHaveLength(2);
 });
 
-it("prints a catch_up_failed document with the file and its Hazards under --json", async () => {
+it("prints an unmodeled_blocker document with the file and its Hazards under --json", async () => {
   const config = await projectWithEmail();
   expect(await main(["reset", "--config", config])).toBe(0);
   await db.driver.execute("create view public.emails as select email from public.users");
@@ -79,7 +80,7 @@ it("prints a catch_up_failed document with the file and its Hazards under --json
     command: "generate",
     ok: false,
     error: {
-      code: "catch_up_failed",
+      code: "unmodeled_blocker",
       message: expect.stringMatching(
         /^the Dev database didn't catch up, so it was left as it was: /u,
       ) as unknown,

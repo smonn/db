@@ -11,14 +11,12 @@ const db = useTestDatabase();
 
 const MIGRATIONS = "db/migrations";
 
-const HINT =
-  "Generate never uses CASCADE or alters an Unmodeled object. Hand edit the Current migration to drop or change each one before the statement it blocks.";
-
+// The whole message: the fix is on the Dev database first, and a reset names what it wipes.
 function refusal(verb: string, blocker: string): string {
-  return `Unmodeled objects block what the Current migration drops or retypes:
+  return `the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:
   table column public.lines.total, which it ${verb}:
     ${blocker}
-${HINT}`;
+Generate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.`;
 }
 
 const lines = defineDatabase({
@@ -101,7 +99,7 @@ describe.each(cases)(
 
       const result = generateWith(fileSystem, c.target);
 
-      await expect(result).rejects.toThrow(c.message);
+      await expect(result).rejects.toHaveProperty("message", c.message);
       expect(await devState()).toStrictEqual(before);
     });
 
@@ -125,8 +123,73 @@ describe.each(cases)(
 
       const result = generateWith(fileSystem, c.target);
 
-      await expect(result).rejects.toThrow(c.message);
+      await expect(result).rejects.toHaveProperty("message", c.message);
       expect(await devState()).toStrictEqual(before);
     });
   },
 );
+
+describe("a catch-up that replays a pulled file dropping a Committed CHECK before a rebuild", () => {
+  it("replays it, since the files built the CHECK and drop it themselves", async () => {
+    const fileSystem = memoryFileSystem();
+    await generateWith(fileSystem, lines);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: MIGRATIONS,
+      slug: "create",
+      accept: [],
+    });
+    await pull(
+      fileSystem,
+      "000002-check.sql",
+      "alter table public.lines add constraint positive check (total > 0);\n",
+    );
+    await generateWith(fileSystem, lines);
+    await pull(
+      fileSystem,
+      "000003-derive.sql",
+      `alter table public.lines drop constraint positive;\n${REBUILD}`,
+    );
+
+    const result = await generateWith(fileSystem, derived);
+
+    expect(result.devDatabase).toMatchObject({ kind: "replayed", files: ["000003-derive.sql"] });
+  });
+});
+
+describe("a catch-up that replays past Modeled drift with an Unmodeled dependent", () => {
+  it("replays, since the files leave the drifted column alone", async () => {
+    const fileSystem = memoryFileSystem();
+    await generateWith(fileSystem, lines);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: MIGRATIONS,
+      slug: "create",
+      accept: [],
+    });
+    await db.driver.execute(`
+      alter table public.lines add column note text;
+      create view public.notes as select note from public.lines;
+    `);
+    await pull(
+      fileSystem,
+      "000002-index.sql",
+      "create index lines_price on public.lines (price);\n",
+    );
+
+    const result = await generateWith(fileSystem, lines);
+
+    expect(result.devDatabase).toMatchObject({
+      kind: "replayed",
+      files: ["000002-index.sql", "current.sql"],
+    });
+  });
+});
+
+async function pull(fileSystem: MemoryFileSystem, filename: string, body: string): Promise<void> {
+  const chain = (await readCommitted(fileSystem, MIGRATIONS)).map((file) => parseMigration(file));
+  const file = await writeMigration(filename, chain.at(-1)?.hash, body);
+  fileSystem.files.set(`${MIGRATIONS}/${filename}`, file.content);
+}

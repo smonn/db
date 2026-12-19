@@ -26,16 +26,17 @@ const NPM: DependencyType[] = [
 ];
 const TEST_ONLY = String.raw`\.test(-helper)?\.ts$`;
 const TEST_PACKAGES = "(^|/)node_modules/(vitest|fast-check)/";
-// Integration tests in every group need a real database. no-test-imports keeps it out of non-test code.
-const TEST_DATABASE = String.raw`^src/adapters/postgres-js/test-database\.test-helper\.ts$`;
+// Integration tests in every group need a real database, and property tests replay through FC_SEED.
+// no-test-imports keeps both out of non-test code.
+const TEST_HELPERS = String.raw`^src/adapters/postgres-js/(test-database|fast-check-replay)\.test-helper\.ts$`;
 
 export const importRules: IForbiddenRuleType[] = [
   {
     name: "runtime-stays-in-runtime",
-    comment: "runtime/ imports nothing outside runtime/ but the test database helper.",
+    comment: "runtime/ imports nothing outside runtime/ but the test database and replay helpers.",
     severity: "error",
     from: { path: "^src/runtime/" },
-    to: { path: "^src/", pathNot: ["^src/runtime/", TEST_DATABASE] },
+    to: { path: "^src/", pathNot: ["^src/runtime/", TEST_HELPERS] },
   },
   {
     name: "runtime-no-npm",
@@ -47,12 +48,12 @@ export const importRules: IForbiddenRuleType[] = [
   {
     name: "adapter-imports-ports-or-internal",
     comment:
-      "An adapter imports only runtime/ports, runtime/internal, its own files, and the test database helper, never another adapter or dev/.",
+      "An adapter imports only runtime/ports, runtime/internal, its own files, and the test database and replay helpers, never another adapter or dev/.",
     severity: "error",
     from: { path: "^src/adapters/([^/]+)/" },
     to: {
       path: "^src/",
-      pathNot: ["^src/runtime/(ports|internal)/", "^src/adapters/$1/", TEST_DATABASE],
+      pathNot: ["^src/runtime/(ports|internal)/", "^src/adapters/$1/", TEST_HELPERS],
     },
   },
   {
@@ -72,10 +73,10 @@ export const importRules: IForbiddenRuleType[] = [
   {
     name: "dev-no-adapters",
     comment:
-      "dev/ never imports adapters/, except dev/cli, the Node composition root, and the test database helper.",
+      "dev/ never imports adapters/, except dev/cli, the Node composition root, and the test database and replay helpers.",
     severity: "error",
     from: { path: "^src/dev/", pathNot: "^src/dev/cli/" },
-    to: { path: "^src/adapters/", pathNot: TEST_DATABASE },
+    to: { path: "^src/adapters/", pathNot: TEST_HELPERS },
   },
   {
     name: "dev-no-npm",
@@ -103,12 +104,12 @@ export const importRules: IForbiddenRuleType[] = [
   {
     name: "cross-module-through-index",
     comment:
-      "An import from another module goes through that module's index.ts, except the test database helper.",
+      "An import from another module goes through that module's index.ts, except the test database and replay helpers.",
     severity: "error",
     from: { path: "^src/([^/]+)/([^/]+)/" },
     to: {
       path: "^src/[^/]+/[^/]+/",
-      pathNot: ["^src/$1/$2/", "^src/[^/]+/[^/]+/index\\.ts$", TEST_DATABASE],
+      pathNot: ["^src/$1/$2/", "^src/[^/]+/[^/]+/index\\.ts$", TEST_HELPERS],
     },
   },
   {
