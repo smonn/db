@@ -59,13 +59,15 @@ Generate writes `<migrations>/current.sql`, or deletes it when there is no diff,
 
 ### Hand edits
 
-Generate writes `--! Generated: sha256:<hex>` over the body it produced. A body that no longer matches counts as hand-edited, and generate stops overwriting it (ADR-0003): it keeps the file, replays it as written, and prints the lines that differ from what it would have generated. It runs the edit in the Shadow instead of the generated body, so a SQL error fails the run before the Dev database is touched, and a leftover difference from the Definition prints as a warning (ADR-0013), or under `strict: true` fails the run first (ADR-0031). Deleting `current.sql` resumes generation.
+Generate writes `--! Generated: sha256:<hex>` over the body it produced. A body that no longer matches counts as hand-edited, and generate stops overwriting it (ADR-0003): it keeps the file, replays it as written, and prints how it differs from the generation. It runs the edit in the Shadow, so a SQL error fails before the Dev database is touched, and a leftover difference from the Definition prints as a warning (ADR-0013), or under `strict: true` fails the run first (ADR-0031). Deleting `current.sql` resumes generation.
 
 ### Dev database catch-up
 
-Generate compares every hash in `smonn_db.migrations` with the Committed chain, the check `commit` makes, and `smonn_db.current` with the Current migration. Matching markers mean no work, and an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and recorded rows that prefix the Committed chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow holding the Current migration, keeping data, and names files that skipped replay. Steps, markers, and the diff's zero-diff check share one transaction, which a failure rolls back, naming `reset`.
+Generate compares the hashes in `smonn_db.migrations` with the Committed chain, as `commit` does, and `smonn_db.current` with the Current migration. Matching markers mean no work; an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and rows prefixing the chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow, keeping data, and names files that skipped replay. Steps, markers, and the diff's zero-diff check share one transaction, which a failure rolls back, naming `reset`.
 
-The diff runs no statement from a skipped file, so a rename or backfill that only such a file performed, and the Definition doesn't declare, lands as a drop and an add with a `data_loss` Hazard (ADR-0030).
+Both paths scan the Dev database for Unmodeled blockers (ADR-0025), which stop it without naming `reset`. A replay skips objects the files it already ran built.
+
+The diff runs no statement from a skipped file, so a rename or backfill only that file made, which the Definition doesn't declare, lands as a drop and add with a `data_loss` Hazard (ADR-0030).
 
 ### Watch
 
