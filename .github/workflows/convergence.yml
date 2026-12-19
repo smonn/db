@@ -1,0 +1,48 @@
+name: Convergence
+
+# Not a required check. Pull requests run src/dev/generate/convergence.test.ts on its fixed seeds in
+# ci.yml's Test job; this runs it on more pairs from a fresh seed. A failure prints the seed and
+# path to replay through FC_SEED and FC_PATH.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Pairs of Definitions to try
+        default: "1000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  convergence:
+    name: Convergence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      FC_RUNS: ${{ inputs.runs || '1000' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+      - run: node_modules/.bin/vitest run src/dev/generate/convergence.test.ts
