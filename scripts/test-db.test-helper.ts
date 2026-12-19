@@ -1,7 +1,12 @@
 import type { SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { type Mock, vi } from "vitest";
 
-export type Result = { status: number | null; stdout: string; stderr: string };
+export type Result = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  error?: NodeJS.ErrnoException;
+};
 export type Spawn = (
   command: string,
   args: string[],
@@ -21,6 +26,16 @@ export function ok(stdout = ""): Result {
 
 export function fail(stderr: string): Result {
   return { status: 1, stdout: "", stderr };
+}
+
+// What `spawnSync` returns when its `timeout` kills the child: no status, the output so far.
+export function timedOut(stdout = "", stderr = ""): Result {
+  return {
+    status: null,
+    stdout,
+    stderr,
+    error: Object.assign(new Error("spawnSync docker ETIMEDOUT"), { code: "ETIMEDOUT" }),
+  };
 }
 
 // `docker compose ls --all --format json` lists each project's config files, comma-separated.
