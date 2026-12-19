@@ -9,6 +9,7 @@ import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
 const db = useTestDatabase();
 const slow = "select pg_sleep(30)";
+const pid = "select pg_backend_pid() as pid";
 const served = { rows: [{ one: 1 }] };
 const canceled = { code: "QUERY_TIMEOUT", cause: { code: "57014" } };
 const unanswered = { code: "QUERY_TIMEOUT", cause: { code: "CANCEL_UNANSWERED" } };
@@ -23,6 +24,21 @@ function open(url: string): Sql {
     types: postgresJsTypes,
     connection: postgresJsConnection,
   });
+}
+
+// query_timeout also covers the wait for a connection, so the reconnect after a thaw can outlast
+// one attempt. Retrying within a bound still fails if the pool stays stuck on the frozen connection.
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "QUERY_TIMEOUT";
+}
+
+async function retryingTimeouts(driver: Driver, deadline = Date.now() + 5000) {
+  try {
+    return await driver.query("select 1 as one");
+  } catch (error) {
+    if (!isTimeout(error) || Date.now() >= deadline) throw error;
+    return retryingTimeouts(driver, deadline);
+  }
 }
 
 describe("postgresJsDriver when the server cancels a statement past query_timeout", () => {
@@ -48,7 +64,6 @@ describe("postgresJsDriver when the server cancels a statement past query_timeou
 
   it("closes a connection whose reset was canceled", async () => {
     swaps = [slow];
-    const pid = "select pg_backend_pid() as pid";
     const { rows } = await driver.session((session) => session.query(pid));
     expect(swaps).toStrictEqual([]);
     expect((await driver.query(pid)).rows).not.toStrictEqual(rows);
@@ -88,24 +103,28 @@ describe("postgresJsDriver when the server never answers a statement past query_
   });
 
   it("rejects a transaction with the timeout", async () => {
+    let frozen: unknown;
     const failed = driver.transaction(async (tx) => {
-      await tx.query("select 1");
+      frozen = (await tx.query(pid)).rows;
       proxy.freeze();
       await tx.query("select 2");
     });
     await expect(failed).rejects.toMatchObject(unanswered);
     proxy.thaw();
-    await expect(driver.query("select 1 as one")).resolves.toMatchObject(served);
+    await expect(retryingTimeouts(driver)).resolves.toMatchObject(served);
+    expect((await driver.query(pid)).rows).not.toStrictEqual(frozen);
   });
 
   it("resolves a session whose reset went unanswered", async () => {
+    let frozen: unknown;
     const session = driver.session(async (held) => {
-      await held.query("select 1");
+      frozen = (await held.query(pid)).rows;
       proxy.freeze();
       return "done";
     });
     await expect(session).resolves.toBe("done");
     proxy.thaw();
-    await expect(driver.query("select 1 as one")).resolves.toMatchObject(served);
+    await expect(retryingTimeouts(driver)).resolves.toMatchObject(served);
+    expect((await driver.query(pid)).rows).not.toStrictEqual(frozen);
   });
 });
