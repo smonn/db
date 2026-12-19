@@ -74,9 +74,22 @@ type TableExtras<C extends Columns> = GeneratedEntry<C> & {
     ? { readonly primaryKey?: KeyEntry<C> }
     : { readonly primaryKey?: never });
 
-/** The arguments after the columns; a misuse of the primary key leaves no argument list that fits. */
-export type ExtrasArgs<C extends Columns, Args = never> =
-  IsUnion<KeyedColumns<C>> extends true
+declare const uninferred: unique symbol;
+
+/**
+ * `defineTable`'s `C` before TypeScript infers it from the first callback. TypeScript checks a
+ * callback with no parameter in that first pass, so the default marks the pass apart from a
+ * declared wide `Columns`.
+ */
+export type UninferredColumns = Columns & { readonly [uninferred]: true };
+
+/**
+ * The arguments after the columns; a misuse of the primary key leaves no argument list that fits.
+ * In the first inference pass any object fits, and the full check runs once `C` is known.
+ */
+export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [UninferredColumns]
+  ? [extras?: (t: ColumnRefs<C>) => object]
+  : IsUnion<KeyedColumns<C>> extends true
     ? [
         extras: (t: ColumnRefs<C>) => {
           readonly primaryKey?: never;
