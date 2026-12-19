@@ -50,7 +50,6 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         await definitionSql(databases.definition, definition.catalog),
       );
       const target = await introspect(databases.definition, tracking);
-      refuseUnreadIndexes(definition.catalog, target);
       const { catalog, renames } = await renameInShadow(
         databases.shadow,
         definition.renames,
@@ -64,6 +63,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         });
         return { ...result, ...after };
       }
+      refuseUnreadIndexes(definition.catalog, target);
       refuseTypeChanges({ from: catalog, to: target });
       // The scan names objects as the diff does, so it reads the Shadow with the renames run.
       const blockers = await withRenames(databases.shadow, renames, (tx) =>

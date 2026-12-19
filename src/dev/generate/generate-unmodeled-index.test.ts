@@ -56,3 +56,21 @@ describe("a declared index that the Definition database reads back as Unmodeled"
     expect(rows).toHaveLength(1);
   });
 });
+
+describe("generate with a hand-edited current.sql declaring the Unmodeled index", () => {
+  it("keeps the edit and creates the index", async () => {
+    const fileSystem = memoryFileSystem({
+      "db/migrations/current.sql": `create table public.slots (a integer, b text, c integer);
+create index by_lower on slots ((lower(b) collate "C"));
+`,
+    });
+
+    const result = await run(fileSystem);
+
+    expect(result.file).toBe("kept");
+    const { rows } = await db.driver.query(
+      "select indexname from pg_indexes where indexname = 'by_lower'",
+    );
+    expect(rows).toHaveLength(1);
+  });
+});
