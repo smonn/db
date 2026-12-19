@@ -123,7 +123,12 @@ export type ErrorBody =
       /** The difference a hand edit leaves from the Definition, which `strict: true` refuses. */
       readonly leftover: string;
     }
-  | { readonly code: "unmodeled_blocker"; readonly message: string }
+  | {
+      readonly code: "unmodeled_blocker";
+      readonly message: string;
+      /** What generate settled in the files, when the blocker stopped the Dev database catch-up. */
+      readonly generated?: GeneratedPart;
+    }
   | { readonly code: "chain_broken"; readonly message: string }
   | { readonly code: "not_dev_database"; readonly message: string }
   | { readonly code: "failed"; readonly message: string };

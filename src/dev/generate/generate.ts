@@ -173,6 +173,8 @@ async function generateLocked(options: GenerateFromCatalogOptions): Promise<Gene
 
   const kept = {
     driver,
+    connect,
+    shadowOptions,
     source,
     tracking,
     committed,

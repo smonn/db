@@ -26,7 +26,7 @@ Plain text: results to stdout, errors to stderr, no colors off a TTY. Exit codes
 
 `--json` prints one document on stdout, success or failure, holding `command`, `ok`, and a failure's `error` (`code`, `message`, per-code fields). Exit codes and stderr's progress lines stay; a usage error prints a document. Codes: `usage`, `locked`, `hazard_not_accepted`, `catch_up_failed`, `leftover`, `unmodeled_blocker`, `chain_broken`, `not_dev_database`, else `failed`. `@smonn/db/dev` exports the types and the dev errors.
 
-`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), then a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last line, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`), a lost watcher-lock session a `failed` one, not `stopped`; both exit 1.
+`generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` or catch-up `unmodeled_blocker` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`), a lost watcher-lock session a `failed` one, not `stopped`; both exit 1.
 
 ## generate
 
@@ -55,17 +55,19 @@ sequenceDiagram
   Gen->>DB: if behind, replay the new files, or diff it against the Shadow
 ```
 
-Generate writes `<migrations>/current.sql`, or deletes it when there is no diff, then catches up the Dev database. It prints the file it wrote and each Hazard, then one line for the Dev database and each Hazard it applied; a failed catch-up still prints the file and its Hazards, then exits 1. `--json` prints `GenerateDocument`: `file`, `hazards`, `hints`, `devDatabase`.
+Generate writes `<migrations>/current.sql`, or deletes it on no diff, then catches up the Dev database. It prints the file and its Hazards, then a Dev database line and each Hazard it applied; a failed catch-up prints the file and Hazards, then exits 1. `--json` prints `GenerateDocument`: `file`, `hazards`, `hints`, `devDatabase`.
 
 ### Hand edits
 
-Generate writes `--! Generated: sha256:<hex>` over the body it produced. A body that no longer matches counts as hand-edited, and generate stops overwriting it (ADR-0003): it keeps the file, replays it as written, and prints the lines that differ from what it would have generated. It runs the edit in the Shadow instead of the generated body, so a SQL error fails the run before the Dev database is touched, and a leftover difference from the Definition prints as a warning (ADR-0013), or under `strict: true` fails the run first (ADR-0031). Deleting `current.sql` resumes generation.
+Generate writes `--! Generated: sha256:<hex>` over the body it produced. A body that no longer matches counts as hand-edited, and generate stops overwriting it (ADR-0003): it keeps the file, replays it as written, and prints how it differs from the generation. It runs the edit in the Shadow instead of the generated body, so a SQL error fails before the Dev database is touched, and a leftover difference from the Definition prints as a warning (ADR-0013), or under `strict: true` fails the run first (ADR-0031). Deleting `current.sql` resumes generation.
 
 ### Dev database catch-up
 
-Generate compares every hash in `smonn_db.migrations` with the Committed chain, the check `commit` makes, and `smonn_db.current` with the Current migration. Matching markers mean no work, and an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and recorded rows that prefix the Committed chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow holding the Current migration, keeping data, and names files that skipped replay. Steps, markers, and the diff's zero-diff check share one transaction, which a failure rolls back, naming `reset`.
+Generate compares the hashes in `smonn_db.migrations` with the Committed chain, as `commit` does, and `smonn_db.current` with the Current migration. Matching markers mean no work; an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and rows prefixing the chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow holding the Current migration, keeping data, and names files that skipped replay. Steps, markers, and the zero-diff check share one transaction, which a failure rolls back, naming `reset`.
 
-The diff runs no statement from a skipped file, so a rename or backfill that only such a file performed, and the Definition doesn't declare, lands as a drop and an add with a `data_loss` Hazard (ADR-0030).
+An Unmodeled blocker on the Dev database stops both paths (ADR-0025) as `unmodeled_blocker`, with the file, naming the lossy `reset` last. A replay skips objects its files built.
+
+The diff runs nothing from a skipped file, so a rename or backfill only it made, undeclared in the Definition, lands as a drop and add with a `data_loss` Hazard (ADR-0030).
 
 ### Watch
 

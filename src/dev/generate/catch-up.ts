@@ -8,6 +8,7 @@ import {
   type ParsedMigration,
   type RecordedMigration,
   type TrackingSchema,
+  UnmodeledBlockerError,
 } from "../../runtime/internal/index.ts";
 import type {
   Driver,
@@ -16,9 +17,10 @@ import type {
   Queryable,
 } from "../../runtime/ports/index.ts";
 import type { Hazard } from "../diff/index.ts";
-import { applyDevDiff, type DevDiffTarget } from "./dev-diff.ts";
+import { applyDevDiff } from "./dev-diff.ts";
 import { hazardsIn, type HazardLine } from "./hazards.ts";
 import { compareRecorded, type RecordedChain } from "./recorded-chain.ts";
+import { refuseReplayBlockers, type ReplayBlockersTarget } from "./replay-blockers.ts";
 import { replay, requireDevDatabase, resetDevDatabase } from "./reset.ts";
 
 /** A Hazard in a Committed file that the catch-up applied. */
@@ -41,11 +43,8 @@ export type DevDatabaseOutcome =
       readonly hazards: readonly Hazard[];
     };
 
-export type CatchUpTarget = Omit<DevDiffTarget, "tracking"> & {
-  /** The Dev database, on the Dev lock's connection. */
-  readonly driver: Driver;
+export type CatchUpTarget = ReplayBlockersTarget & {
   readonly source: MigrationSource;
-  readonly tracking: TrackingSchema;
   readonly committed: readonly MigrationFile[];
 };
 
@@ -100,7 +99,7 @@ export async function catchUp(
       await resetDevDatabase(driver, source, tracking, { current });
       return path;
     case "replay":
-      return replayNew(driver, tracking, { migrations: path.pending, current });
+      return replayNew(target, { migrations: path.pending, current });
     case "diff":
       return diffDev(target, { migrations: chain, current, replace: true }, path.skipped);
     // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since the type forbids any other kind.
@@ -186,14 +185,19 @@ function skippedFiles(
 }
 
 async function replayNew(
-  driver: Driver,
-  tracking: TrackingSchema,
+  target: CatchUpTarget,
   markers: CatchUpMarkers,
 ): Promise<DevDatabaseOutcome> {
+  const { driver, tracking } = target;
   const steps = markers.migrations.map(({ filename, body }) => ({ filename, body }));
   if (markers.current !== undefined) {
     steps.push({ filename: CURRENT_FILENAME, body: markers.current.body });
   }
+  const applied = target.committed.slice(0, target.committed.length - markers.migrations.length);
+  // Builds a Shadow when it scans one, which can't happen inside the transaction below.
+  await refuseReplayBlockers(target, applied).catch((error: unknown) => {
+    throw failedCatchUp(error);
+  });
   await applyWithMarkers(
     driver,
     tracking,
@@ -236,8 +240,8 @@ async function diffDev(
 
 /**
  * Runs `apply`, then writes `markers`, in one Dev database transaction. A failure rolls all of it
- * back, so the Dev database stays as it was (#245), and the error names `reset`. Generate never
- * resets on a failure: a visible one beats a silent wipe (#768).
+ * back, so the Dev database stays as it was (#245). Generate never resets on a failure: a visible
+ * one beats a silent wipe (#768).
  */
 async function applyWithMarkers<T>(
   driver: Driver,
@@ -261,10 +265,21 @@ async function applyWithMarkers<T>(
       return applied;
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `the Dev database didn't catch up, so it was left as it was: ${message}; run smonndb reset to rebuild it from the files`,
-      { cause: error },
-    );
+    throw failedCatchUp(error);
   }
+}
+
+/**
+ * Says the Dev database was left as it was, and names `reset`, which a blocker's own hint names
+ * after the Dev fix. A blocker stays an `UnmodeledBlockerError`, so `--json` reports its code.
+ */
+function failedCatchUp(error: unknown): Error {
+  const prefix = "the Dev database didn't catch up, so it was left as it was: ";
+  if (error instanceof UnmodeledBlockerError) {
+    return new UnmodeledBlockerError(`${prefix}${error.message}`);
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return new Error(`${prefix}${message}; run smonndb reset to rebuild it from the files`, {
+    cause: error,
+  });
 }
