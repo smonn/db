@@ -55,7 +55,7 @@ async function converges([from, to]: [Spec, Spec]): Promise<void> {
 // Pull requests run these seeds, so a run repeats and stays short. The Convergence workflow sets
 // FC_RUNS to run that many pairs from a fresh seed. A failure prints its seed and path: rerun with
 // FC_SEED and FC_PATH set to them to replay it.
-const runs = fastCheckRuns([1, 2, 3], 8);
+const runs = fastCheckRuns([1, 2, 3], 64);
 const timeout = Math.max(...runs.map((run) => run.numRuns)) * 5_000;
 
 describe("a generated migration between two Definitions", () => {
