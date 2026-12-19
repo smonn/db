@@ -269,16 +269,17 @@ async function applyWithMarkers<T>(
   }
 }
 
-/** Says the Dev database was left as it was, and names `reset` unless a blocker stopped it. */
+/**
+ * Says the Dev database was left as it was, and names `reset`, which a blocker's own hint names
+ * after the Dev fix. A blocker stays an `UnmodeledBlockerError`, so `--json` reports its code.
+ */
 function failedCatchUp(error: unknown): Error {
+  const prefix = "the Dev database didn't catch up, so it was left as it was: ";
+  if (error instanceof UnmodeledBlockerError) {
+    return new UnmodeledBlockerError(`${prefix}${error.message}`);
+  }
   const message = error instanceof Error ? error.message : String(error);
-  // A reset would wipe the Unmodeled objects a blocker names (ADR-0005).
-  const reset =
-    error instanceof UnmodeledBlockerError
-      ? ""
-      : "; run smonndb reset to rebuild it from the files";
-  return new Error(
-    `the Dev database didn't catch up, so it was left as it was: ${message}${reset}`,
-    { cause: error },
-  );
+  return new Error(`${prefix}${message}; run smonndb reset to rebuild it from the files`, {
+    cause: error,
+  });
 }

@@ -11,12 +11,12 @@ const db = useTestDatabase();
 
 const MIGRATIONS = "db/migrations";
 
-// The whole message: the fix is on the Dev database, and a reset would wipe the blocker.
+// The whole message: the fix is on the Dev database first, and a reset names what it wipes.
 function refusal(verb: string, blocker: string): string {
   return `the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:
   table column public.lines.total, which it ${verb}:
     ${blocker}
-Generate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate.`;
+Generate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.`;
 }
 
 const lines = defineDatabase({

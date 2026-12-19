@@ -36,10 +36,12 @@ const RULES: readonly Rule[] = [
     error instanceof StrictLeftoverError
       ? { code: "leftover", message, leftover: error.leftover }
       : undefined,
+  // A blocker's fix is to drop or change the object, which a reset would wipe, so it keeps its code.
   (error, message, displayPath) =>
     error instanceof CatchUpFailedError
       ? {
-          code: "catch_up_failed",
+          code:
+            error.cause instanceof UnmodeledBlockerError ? "unmodeled_blocker" : "catch_up_failed",
           message,
           generated: generatedPart(error.generated, displayPath(error.generated.path)),
         }

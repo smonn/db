@@ -190,10 +190,10 @@ const SHADOW_WORDING: BlockerWording = {
   fix: "Hand edit the Current migration to drop or change each one before the statement it blocks.",
 };
 
-/** The catch-up applies files the user can't edit, so the fix is on the Dev database (ADR-0005). */
+/** The catch-up applies files the user can't edit, so the fix is on the Dev database; a reset wipes the blockers (ADR-0005). */
 export const DEV_WORDING: BlockerWording = {
   subject: "Unmodeled objects on the Dev database block what the catch-up drops or retypes",
-  fix: "Drop or change each one on the Dev database, then rerun generate.",
+  fix: "Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.",
 };
 
 /** One object in the way of a drop or retype, named as the message names it. */

@@ -50,6 +50,24 @@ describe("errorBody", () => {
         },
       },
     ],
+    [
+      new CatchUpFailedError(new UnmodeledBlockerError("blocked"), {
+        path: "/work/db/current.sql",
+        sql: "select 1;\n",
+        file: "kept",
+        hazards: [],
+        hints: [],
+      }),
+      {
+        code: "unmodeled_blocker",
+        message: "blocked",
+        generated: {
+          file: { path: "db/current.sql", action: "kept", handEdited: false },
+          hazards: [],
+          hints: [],
+        },
+      },
+    ],
     [new UnmodeledBlockerError("blocked"), { code: "unmodeled_blocker", message: "blocked" }],
     [new ChainBrokenError("forked chain"), { code: "chain_broken", message: "forked chain" }],
     [new NotDevDatabaseError("not dev"), { code: "not_dev_database", message: "not dev" }],
