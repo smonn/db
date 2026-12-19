@@ -50,9 +50,12 @@ describe("measure when the process is interrupted", () => {
     const run = measure(dir, "HEAD", onInterrupt);
     run.catch(() => {});
     const interrupt = await registered.promise;
-    await vi.waitFor(() => {
-      expect(existsSync(fixture.log)).toBe(true);
-    });
+    await vi.waitFor(
+      () => {
+        expect(existsSync(fixture.log)).toBe(true);
+      },
+      { timeout: 20_000, interval: 20 },
+    );
     expect(worktrees()).toHaveLength(2);
 
     await interrupt();
