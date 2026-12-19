@@ -80,7 +80,13 @@ async function columns(): Promise<unknown[]> {
 describe("a Dev database catch-up that fails after generate wrote current.sql", () => {
   it("throws the files and their Hazards with the failure, since the next run keeps the file", async () => {
     const fileSystem = await committedWithEmail();
-    await db.driver.execute("create view public.emails as select email from public.users");
+    // A view would be an Unmodeled blocker, which the catch-up refuses before it runs the step.
+    await db.driver.execute(`
+      create function public.refuse_alter() returns event_trigger language plpgsql as $$
+      begin raise exception 'alter refused'; end $$;
+      create event trigger refuse_alter on ddl_command_start when tag in ('ALTER TABLE')
+        execute function public.refuse_alter();
+    `);
 
     const failure = await failureOf(generateWith(fileSystem, users));
 

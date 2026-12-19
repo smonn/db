@@ -16,7 +16,7 @@ import type {
   Queryable,
 } from "../../runtime/ports/index.ts";
 import type { Hazard } from "../diff/index.ts";
-import { applyDevDiff, type DevDiffTarget } from "./dev-diff.ts";
+import { applyDevDiff, refuseDevBlockers, type DevDiffTarget } from "./dev-diff.ts";
 import { hazardsIn, type HazardLine } from "./hazards.ts";
 import { compareRecorded, type RecordedChain } from "./recorded-chain.ts";
 import { replay, requireDevDatabase, resetDevDatabase } from "./reset.ts";
@@ -100,7 +100,7 @@ export async function catchUp(
       await resetDevDatabase(driver, source, tracking, { current });
       return path;
     case "replay":
-      return replayNew(driver, tracking, { migrations: path.pending, current });
+      return replayNew(target, { migrations: path.pending, current });
     case "diff":
       return diffDev(target, { migrations: chain, current, replace: true }, path.skipped);
     // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since the type forbids any other kind.
@@ -186,10 +186,10 @@ function skippedFiles(
 }
 
 async function replayNew(
-  driver: Driver,
-  tracking: TrackingSchema,
+  target: CatchUpTarget,
   markers: CatchUpMarkers,
 ): Promise<DevDatabaseOutcome> {
+  const { driver, tracking } = target;
   const steps = markers.migrations.map(({ filename, body }) => ({ filename, body }));
   if (markers.current !== undefined) {
     steps.push({ filename: CURRENT_FILENAME, body: markers.current.body });
@@ -198,6 +198,8 @@ async function replayNew(
     driver,
     tracking,
     async (tx) => {
+      // The files' own drops and rebuilds show as the diff from the Dev database to the Shadow.
+      await refuseDevBlockers(tx, target);
       for (const { filename, body } of steps) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- each file builds on the one before it.
         await replay(filename, () => tx.execute(body));
