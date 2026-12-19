@@ -1,7 +1,7 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
-import type { Connect, Driver, MigrationSource } from "../../runtime/ports/index.ts";
-import { namesOf, type Catalog, type CatalogDefinition } from "../catalog/index.ts";
+import type { Connect, Driver, MigrationSource, Queryable } from "../../runtime/ports/index.ts";
+import { namesOf, type Catalog, type CatalogDefinition, type Rename } from "../catalog/index.ts";
 import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
@@ -63,7 +63,11 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         });
         return { ...result, ...after };
       }
-      refuseUnreadIndexes(definition.catalog, target);
+      await refuseUnreadIndexes(definition.catalog, target, {
+        shadow: databases.shadow,
+        catalog,
+        renames,
+      });
       refuseTypeChanges({ from: catalog, to: target });
       // The scan names objects as the diff does, so it reads the Shadow with the renames run.
       const blockers = await withRenames(databases.shadow, renames, (tx) =>
@@ -77,14 +81,31 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
   );
 }
 
+type ShadowState = {
+  readonly shadow: Driver;
+  /** The Shadow's catalog with the renames run. */
+  readonly catalog: Catalog;
+  readonly renames: readonly Rename[];
+};
+
 /**
  * Throws when a declared index is missing from what the Definition database reads back, so
- * introspect skipped it as Unmodeled (ADR-0005). The diff would never create it, and would drop a
- * Dev copy that the Dev database reads as modeled.
+ * introspect skipped it as Unmodeled (ADR-0005), and the diff would lose it: the Shadow holds no
+ * index by that name, so the diff never creates it, or the Shadow models it, so the diff drops it.
+ * A Shadow index of that name that introspect also skips came from a committed hand edit, and the
+ * diff leaves it alone.
  */
-function refuseUnreadIndexes(declared: Catalog, target: Catalog): void {
-  const skipped = [...declared]
-    .filter(([key, fact]) => fact.kind === "index" && !target.has(key))
+async function refuseUnreadIndexes(
+  declared: Catalog,
+  target: Catalog,
+  state: ShadowState,
+): Promise<void> {
+  const unread = [...declared].filter(([key, fact]) => fact.kind === "index" && !target.has(key));
+  if (unread.length === 0) return;
+  const names = unread.map(([, fact]) => namesOf(declared, fact));
+  const held = await withRenames(state.shadow, state.renames, (tx) => shadowIndexes(tx, names));
+  const skipped = unread
+    .filter(([key], i) => state.catalog.has(key) || !held.has(i))
     .map(([, fact]) => `  index ${namesOf(declared, fact).join(".")}`);
   if (skipped.length === 0) return;
   throw new UnmodeledBlockerError(
@@ -94,6 +115,23 @@ function refuseUnreadIndexes(declared: Catalog, target: Catalog): void {
       "Declare it without the explicit key collation or other option that generate does not model.",
     ].join("\n"),
   );
+}
+
+/** The positions in `names` (schema, table, index each) of the indexes the Shadow holds. */
+async function shadowIndexes(
+  tx: Queryable,
+  names: readonly (readonly string[])[],
+): Promise<Set<number>> {
+  const { rows } = await tx.query(
+    `select w.ord - 1 as position
+from jsonb_array_elements($1::text::jsonb) with ordinality as w(names, ord)
+  join pg_namespace n on n.nspname = w.names ->> 0
+  join pg_class c on c.relnamespace = n.oid and c.relname = w.names ->> 2
+  join pg_index i on i.indexrelid = c.oid
+  join pg_class t on t.oid = i.indrelid and t.relname = w.names ->> 1`,
+    [JSON.stringify(names)],
+  );
+  return new Set(rows.map((row) => Number(row["position"])));
 }
 
 /**

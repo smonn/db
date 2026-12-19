@@ -3,6 +3,7 @@ import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-h
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
 import { sql } from "../../runtime/query/index.ts";
+import { commit } from "./commit.ts";
 import { generate, type GenerateOptions } from "./generate.ts";
 import { generateOptions } from "./generate-options.test-helper.ts";
 import { memoryFileSystem } from "./memory-file-system.test-helper.ts";
@@ -55,6 +56,24 @@ describe("a declared index that the Definition database reads back as Unmodeled"
     );
     expect(rows).toHaveLength(1);
   });
+
+  it("fails when a Committed migration holds it as a modeled index", async () => {
+    const fileSystem = memoryFileSystem({
+      "db/migrations/current.sql": `create table public.slots (a integer, b text collate "C", c integer);
+create index by_lower on public.slots (lower(b));
+`,
+    });
+    await run(fileSystem);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: "db/migrations",
+      slug: "init",
+      accept: [],
+    });
+
+    await expect(run(fileSystem)).rejects.toThrow(/index public\.slots\.by_lower/u);
+  });
 });
 
 describe("generate with a hand-edited current.sql declaring the Unmodeled index", () => {
@@ -68,6 +87,32 @@ create index by_lower on slots ((lower(b) collate "C"));
     const result = await run(fileSystem);
 
     expect(result.file).toBe("kept");
+    expect(result.leftover).toBeUndefined();
+    const { rows } = await db.driver.query(
+      "select indexname from pg_indexes where indexname = 'by_lower'",
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("generates an empty diff once the edit is committed", async () => {
+    const fileSystem = memoryFileSystem({
+      "db/migrations/current.sql": `create table public.slots (a integer, b text, c integer);
+create index by_lower on slots ((lower(b) collate "C"));
+`,
+    });
+    await run(fileSystem);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: "db/migrations",
+      slug: "init",
+      accept: [],
+    });
+
+    const result = await run(fileSystem);
+
+    expect(result.file).toBe("absent");
+    expect(result.sql).toBeUndefined();
     const { rows } = await db.driver.query(
       "select indexname from pg_indexes where indexname = 'by_lower'",
     );
