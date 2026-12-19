@@ -1,9 +1,9 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Queryable } from "../../runtime/ports/index.ts";
 import { appliedRenames, type Catalog, type Rename } from "../catalog/index.ts";
-import { diff, refuseTypeChanges, renameSql, type Hazard } from "../diff/index.ts";
+import { diff, refuseTypeChanges, renameSql, type Hazard, type Scan } from "../diff/index.ts";
 import { introspectIn } from "../introspect/index.ts";
-import { unmodeledBlockers } from "./blockers.ts";
+import { blockerMessage, blockersOf, DEV_WORDING, type Blocker } from "./blockers.ts";
 
 export type DevDiffTarget = {
   /** What the files describe: the Shadow's catalog with the Current migration applied. */
@@ -13,8 +13,11 @@ export type DevDiffTarget = {
   readonly tracking: TrackingSchema;
 };
 
-/** The diff from the Dev database to the Shadow, with the renames it runs first. */
-async function devDiff(tx: Queryable, target: DevDiffTarget) {
+/** The diff from the database `tx` reads to the Shadow, with the declared renames run first. */
+export async function diffToShadow(
+  tx: Queryable,
+  target: DevDiffTarget,
+): Promise<{ readonly from: Catalog; readonly renames: readonly Rename[] }> {
   const { tracking } = target;
   const before = await introspectIn(tx, tracking);
   const renames = appliedRenames(target.declared, before);
@@ -23,21 +26,15 @@ async function devDiff(tx: Queryable, target: DevDiffTarget) {
   return { from, renames };
 }
 
-/**
- * Throws an `UnmodeledBlockerError` when the diff from the Dev database to the Shadow drops,
- * rebuilds or retypes a column that an Unmodeled object on the Dev database depends on (ADR-0025).
- * Reads only: the rename scans run in a savepoint that rolls back.
- */
-export async function refuseDevBlockers(tx: Queryable, target: DevDiffTarget): Promise<void> {
-  const { from, renames } = await devDiff(tx, target);
-  await scanBlockers(tx, diff(from, target.shadow, renames).scans);
-}
-
-async function scanBlockers(tx: Queryable, scans: Parameters<typeof unmodeledBlockers>[1]) {
+/** The objects in `tx`'s database that block `scans`. Reads only: the renames roll back. */
+export async function blockersIn(
+  tx: Queryable,
+  scans: readonly Scan[],
+): Promise<readonly Blocker[]> {
   await tx.execute("savepoint smonn_db_scan");
-  const blockers = await unmodeledBlockers(tx, scans);
+  const blockers = await blockersOf(tx, scans);
   await tx.execute("rollback to savepoint smonn_db_scan");
-  if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
+  return blockers;
 }
 
 /**
@@ -51,10 +48,11 @@ export async function applyDevDiff(
   target: DevDiffTarget,
 ): Promise<{ readonly sql: string; readonly hazards: readonly Hazard[] }> {
   const { shadow, tracking } = target;
-  const { from, renames } = await devDiff(tx, target);
+  const { from, renames } = await diffToShadow(tx, target);
   refuseTypeChanges({ from, to: shadow }, "dev");
   const { sql, hazards, scans } = diff(from, shadow, renames);
-  await scanBlockers(tx, scans);
+  const blocked = blockerMessage(await blockersIn(tx, scans), DEV_WORDING);
+  if (blocked !== undefined) throw new UnmodeledBlockerError(blocked);
   await tx.execute(sql);
   const left = diff(await introspectIn(tx, tracking), shadow).sql;
   if (left !== "") throw new Error(`the Dev database still differs from the files:\n${left}`);

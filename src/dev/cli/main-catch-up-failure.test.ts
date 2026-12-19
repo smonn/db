@@ -54,8 +54,9 @@ it("exits 1 when the Dev database can't catch up, after printing the file and it
   expect(project.stdout).toMatch(/^wrote .*current\.sql$/mu);
   expect(project.stdout).toContain(`hazard data_loss: ${DROP_EMAIL}`);
   expect(project.stdout.slice(project.stdout.indexOf("wrote "))).not.toContain("Dev database");
-  expect(project.stderr).toMatch(
-    /^the Dev database didn't catch up, so it was left as it was: .+; run smonndb reset to rebuild it from the files\n$/su,
+  // A reset would wipe the view, so the refusal points at the Dev database instead.
+  expect(project.stderr).toBe(
+    "the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:\n  table column public.users.email, which it drops:\n    view public.emails\nGenerate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate.\n",
   );
 
   const second = await main(["generate", "--config", config]);

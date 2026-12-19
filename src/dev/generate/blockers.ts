@@ -182,6 +182,67 @@ const VERBS: Readonly<Record<string, string>> = {
   retype: "retypes",
 };
 
+/** Who the blocker message blames, and the fix it gives. */
+export type BlockerWording = { readonly subject: string; readonly fix: string };
+
+const SHADOW_WORDING: BlockerWording = {
+  subject: "Unmodeled objects block what the Current migration drops or retypes",
+  fix: "Hand edit the Current migration to drop or change each one before the statement it blocks.",
+};
+
+/** The catch-up applies files the user can't edit, so the fix is on the Dev database (ADR-0005). */
+export const DEV_WORDING: BlockerWording = {
+  subject: "Unmodeled objects on the Dev database block what the catch-up drops or retypes",
+  fix: "Drop or change each one on the Dev database, then rerun generate.",
+};
+
+/** One object in the way of a drop or retype, named as the message names it. */
+export type Blocker = {
+  /** What the plan changes, such as `table column public.t.c, which it drops`. */
+  readonly target: string;
+  /** The object in the way, such as `view public.v`. */
+  readonly blocker: string;
+};
+
+/**
+ * Every object that blocks a drop or retype in `scans`, in the order the message lists them.
+ * It runs the `rename` scans first, so `queryable` is a transaction that rolls back.
+ */
+export async function blockersOf(
+  queryable: Queryable,
+  scans: readonly Scan[],
+): Promise<readonly Blocker[]> {
+  const objects = scans.flatMap((scan) =>
+    scan.walk === "rename" ? [] : [{ walk: scan.walk, ...scan.object }],
+  );
+  if (objects.length === 0) return [];
+  const renames = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
+  if (renames.length > 0) await queryable.execute(renames.join(""));
+  const { rows } = await queryable.query(SCAN, [JSON.stringify(objects)]);
+  return rows.map((row) => ({
+    target: `${String(row["target_type"])} ${String(row["target"])}, which it ${VERBS[String(row["walk"])]}`,
+    blocker: `${String(row["type"])} ${String(row["identity"])}`,
+  }));
+}
+
+/** `blockers` as a refusal message, or `undefined` when there are none. */
+export function blockerMessage(
+  blockers: readonly Blocker[],
+  wording: BlockerWording = SHADOW_WORDING,
+): string | undefined {
+  if (blockers.length === 0) return undefined;
+  const targets = new Map<string, string[]>();
+  for (const { target, blocker } of blockers) {
+    const named = targets.get(target) ?? [];
+    named.push(blocker);
+    targets.set(target, named);
+  }
+  const lines = [...targets].map(
+    ([target, named]) => `  ${target}:\n${named.map((blocker) => `    ${blocker}`).join("\n")}`,
+  );
+  return `${wording.subject}:\n${lines.join("\n")}\nGenerate never uses CASCADE or alters an Unmodeled object. ${wording.fix}`;
+}
+
 /**
  * Every object that blocks a drop or retype in `scans`, as a message, or `undefined` when none
  * does. Reads the Shadow, so it sees the Unmodeled objects verification would meet (ADR-0025).
@@ -191,24 +252,5 @@ export async function unmodeledBlockers(
   shadow: Queryable,
   scans: readonly Scan[],
 ): Promise<string | undefined> {
-  const objects = scans.flatMap((scan) =>
-    scan.walk === "rename" ? [] : [{ walk: scan.walk, ...scan.object }],
-  );
-  if (objects.length === 0) return undefined;
-  const renames = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
-  if (renames.length > 0) await shadow.execute(renames.join(""));
-  const { rows } = await shadow.query(SCAN, [JSON.stringify(objects)]);
-  if (rows.length === 0) return undefined;
-  const targets = new Map<string, string[]>();
-  for (const row of rows) {
-    const target = `${String(row["target_type"])} ${String(row["target"])}, which it ${VERBS[String(row["walk"])]}`;
-    const blockers = targets.get(target) ?? [];
-    blockers.push(`${String(row["type"])} ${String(row["identity"])}`);
-    targets.set(target, blockers);
-  }
-  const lines = [...targets].map(
-    ([target, blockers]) =>
-      `  ${target}:\n${blockers.map((blocker) => `    ${blocker}`).join("\n")}`,
-  );
-  return `Unmodeled objects block what the Current migration drops or retypes:\n${lines.join("\n")}\nGenerate never uses CASCADE or alters an Unmodeled object. Hand edit the Current migration to drop or change each one before the statement it blocks.`;
+  return blockerMessage(await blockersOf(shadow, scans));
 }

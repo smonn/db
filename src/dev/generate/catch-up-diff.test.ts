@@ -156,7 +156,13 @@ describe("diffing the Dev database against the Shadow when replay can't catch it
   it("rolls a failed step back, leaves the Dev database as it was, and names reset", async () => {
     const fileSystem = await withCurrent(withEmail, "('kept', 'a@b.c')");
     const before = await recordedCurrent();
-    await db.driver.execute("create view public.emails as select email from public.users");
+    // A view would be an Unmodeled blocker, whose refusal doesn't name reset.
+    await db.driver.execute(`
+      create function public.refuse_alter() returns event_trigger language plpgsql as $$
+      begin raise exception 'alter refused'; end $$;
+      create event trigger refuse_alter on ddl_command_start when tag in ('ALTER TABLE')
+        execute function public.refuse_alter();
+    `);
 
     const failure = generateWith(fileSystem, users);
 
