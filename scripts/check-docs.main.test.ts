@@ -65,6 +65,15 @@ describe("main file selection", () => {
     ]);
   });
 
+  test("skips glossary terms in research notes, which quote other tools, but checks the rest", () => {
+    write("docs/research/a.md", `A namespace.\n${String.fromCodePoint(0x2014)}\n[x](gone.md)\n`);
+    main(root, {});
+    expect(reported().toSorted()).toEqual([
+      "docs/research/a.md:2: em-dash",
+      "docs/research/a.md:3: link to missing file gone.md",
+    ]);
+  });
+
   test("holds only files named like ADRs to the sentence limit", () => {
     const long = "# T\n\nOne. Two. Three. Four.\n";
     write("docs/adr/0001-real.md", long);
