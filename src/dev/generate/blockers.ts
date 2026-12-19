@@ -137,6 +137,45 @@ from blockers b
   cross join lateral pg_identify_object(b.classid, b.objid, b.objsubid) i
 order by 1, 2, 3, 4, 5`;
 
+/**
+ * What a rebuilt column loses that no `pg_depend` edge records: its column-level grants
+ * (`pg_attribute.attacl`, one row per role) and its comment (`pg_description`). The owner's own
+ * entry is no grant. Rows shaped like `BLOCKERS`'s, so the message names them as it does a blocker.
+ */
+const RETAINED = `
+with planned as (
+  select a.classid, a.objid, a.objsubid
+  from jsonb_to_recordset($1::text::jsonb) as t(walk text, type text, names text[], args text[])
+    cross join lateral pg_get_object_address(t.type, t.names, t.args) a
+  where t.walk = 'rebuild' and t.type = 'table column'
+),
+retained as (
+  select p.classid, p.objid, p.objsubid, 'column grant' as type,
+    (select string_agg(upper(x.privilege_type), ', ' order by x.privilege_type)
+      from aclexplode(a.attacl) x where x.grantee = g.grantee) || ' to ' ||
+      case when g.grantee = 0 then 'PUBLIC' else g.grantee::regrole::text end as identity
+  from planned p
+    join pg_attribute a on a.attrelid = p.objid and a.attnum = p.objsubid
+    join pg_class c on c.oid = a.attrelid
+    cross join lateral (
+      select distinct x.grantee from aclexplode(a.attacl) x where x.grantee <> c.relowner) g
+  union all
+  select p.classid, p.objid, p.objsubid, 'column comment', quote_literal(d.description)
+  from planned p
+    join pg_description d on d.classoid = p.classid and d.objoid = p.objid
+      and d.objsubid = p.objsubid
+)
+select 'rebuild' as walk, t.type as target_type, t.identity as target, r.type, r.identity
+from retained r
+  cross join lateral pg_identify_object(r.classid, r.objid, r.objsubid) t
+order by 1, 2, 3, 4, 5`;
+
+const SCAN = `
+select * from (${BLOCKERS}) as blocked
+union all
+select * from (${RETAINED}) as retained
+order by 1, 2, 3, 4, 5`;
+
 const VERBS: Readonly<Record<string, string>> = {
   drop: "drops",
   rebuild: "rebuilds",
@@ -158,7 +197,7 @@ export async function unmodeledBlockers(
   if (objects.length === 0) return undefined;
   const renames = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
   if (renames.length > 0) await shadow.execute(renames.join(""));
-  const { rows } = await shadow.query(BLOCKERS, [JSON.stringify(objects)]);
+  const { rows } = await shadow.query(SCAN, [JSON.stringify(objects)]);
   if (rows.length === 0) return undefined;
   const targets = new Map<string, string[]>();
   for (const row of rows) {
