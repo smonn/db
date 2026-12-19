@@ -22,7 +22,7 @@ Every command takes `--config`, and `util.parseArgs` parses the arguments. There
 
 Plain text: results to stdout, errors to stderr, no colors off a TTY. Exit codes: 0 on success, 1 on any refusal or failure, 2 on a usage error.
 
-`generate --watch` prints an append-only log on stdout; a failed run's error and `kept the Dev database` line go to stderr. Colors need both streams on a TTY; non-empty `NO_COLOR` turns them off, non-empty `FORCE_COLOR` overrides (`0` is off).
+`generate --watch` prints an append-only log on stdout; a failed run's error and `kept the Dev database` line go to stderr. Colors need both streams on a TTY; non-empty `NO_COLOR` disables them, non-empty `FORCE_COLOR` overrides (`0` and `false` are off).
 
 `--json` prints one document on stdout, success or failure, holding `command`, `ok`, and a failure's `error` (`code`, `message`, per-code fields). Exit codes and stderr's progress lines stay; a usage error prints a document. Codes: `usage`, `locked`, `hazard_not_accepted`, `catch_up_failed`, `leftover`, `unmodeled_blocker`, `chain_broken`, `not_dev_database`, else `failed`. `@smonn/db/dev` exports the types and the dev errors.
 
