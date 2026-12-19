@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Columns } from "./column.ts";
 import { defineDatabase } from "./database.ts";
 import { defineTable } from "./definition.ts";
 
@@ -39,5 +40,15 @@ describe("renamedFrom", () => {
 
   it("refuses a table marker that isn't a string", () => {
     expect(refuse).toThrow("renamedFrom takes the old SQL name as a string");
+  });
+
+  it("refuses a table marker that isn't a string when the columns are typed as a wide map", () => {
+    expect(() =>
+      defineTable(
+        (c): Columns => ({ id: c.text() }),
+        // @ts-expect-error -- the old name is a string.
+        () => ({ renamedFrom: 1 }),
+      ),
+    ).toThrow("renamedFrom takes the old SQL name as a string");
   });
 });

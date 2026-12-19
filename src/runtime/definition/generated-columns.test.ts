@@ -110,6 +110,31 @@ describe("a generated column", () => {
     ).toThrow(`The table's generated gives an expression for "z", which is not a column`);
   });
 
+  it("takes a parameterless second callback, as it takes one with a parameter", () => {
+    const table = defineTable(
+      (c) => ({ a: c.integer(), b: c.text().generatedAs() }),
+      () => ({ generated: { b: sql`'a'` } }),
+    );
+
+    expect(table.generations).toStrictEqual({ b: { expression: `'a'`, reads: [] } });
+    expect(() =>
+      defineTable(
+        (c) => ({ a: c.integer(), b: c.integer() }),
+        // @ts-expect-error -- b is not marked
+        () => ({ generated: { b: sql`'a'` } }),
+      ),
+    ).toThrow(
+      `The table's generated gives an expression for "b", which doesn't call generatedAs()`,
+    );
+    expect(() =>
+      defineTable(
+        (c) => ({ a: c.integer().generatedAs() }),
+        // @ts-expect-error -- z is not a column
+        () => ({ generated: { a: sql`'a'`, z: sql`'a'` } }),
+      ),
+    ).toThrow(`The table's generated gives an expression for "z", which is not a column`);
+  });
+
   it("refuses a generated entry that isn't an object keyed by column", () => {
     expect(() =>
       defineTable(

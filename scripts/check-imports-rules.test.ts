@@ -31,6 +31,18 @@ describe("checkImports rules", () => {
     ]);
   });
 
+  test("tests in runtime/ and dev/ reach the fast-check replay helper", async () => {
+    const replay = "../../adapters/postgres-js/fast-check-replay.test-helper.ts";
+    expect(
+      await rulesBroken({
+        "src/runtime/sql/sql.test.ts": `import { fastCheckReplay } from "${replay}";\nexport { fastCheckReplay };`,
+        "src/dev/generate/generate.test.ts": `import { fastCheckRuns } from "${replay}";\nexport { fastCheckRuns };`,
+        "src/adapters/postgres-js/fast-check-replay.test-helper.ts":
+          "export function fastCheckReplay(): void {}\nexport function fastCheckRuns(): void {}",
+      }),
+    ).toEqual([]);
+  });
+
   test("runtime/ imports nothing outside runtime/", async () => {
     expect(
       await rulesBroken({
