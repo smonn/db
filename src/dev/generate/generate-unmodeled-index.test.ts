@@ -118,4 +118,36 @@ create index by_lower on slots ((lower(b) collate "C"));
     );
     expect(rows).toHaveLength(1);
   });
+
+  it("accepts the index on a table renamed in the same generate", async () => {
+    const fileSystem = memoryFileSystem({
+      "db/migrations/current.sql": `create table public.slots_old (a integer, b text, c integer);
+create index by_lower on slots_old ((lower(b) collate "C"));
+`,
+    });
+    await run(fileSystem);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: "db/migrations",
+      slug: "init",
+      accept: [],
+    });
+    const renamed = defineDatabase({
+      public: {
+        slots: defineTable(
+          (c) => ({ a: c.integer(), b: c.text(), c: c.integer() }),
+          (t) => ({
+            renamedFrom: "slots_old",
+            indexes: [{ columns: [sql`(lower(${t.b}) collate "C")`], name: "by_lower" }],
+          }),
+        ),
+      },
+    });
+
+    const result = await run(fileSystem, renamed);
+
+    expect(result.sql).toMatch(/rename to "?slots"?/u);
+    expect(result.sql).not.toMatch(/drop index/iu);
+  });
 });
