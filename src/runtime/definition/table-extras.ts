@@ -74,9 +74,14 @@ type TableExtras<C extends Columns> = GeneratedEntry<C> & {
     ? { readonly primaryKey?: KeyEntry<C> }
     : { readonly primaryKey?: never });
 
-/** The arguments after the columns; a misuse of the primary key leaves no argument list that fits. */
-export type ExtrasArgs<C extends Columns, Args = never> =
-  IsUnion<KeyedColumns<C>> extends true
+/**
+ * The arguments after the columns; a misuse of the primary key leaves no argument list that fits.
+ * TypeScript checks a callback with no parameter before it infers `C` from the first callback, with
+ * `C` still the wide `Columns`, so that case accepts any object and the full check runs once `C` is known.
+ */
+export type ExtrasArgs<C extends Columns, Args = never> = string extends keyof C
+  ? [extras?: (t: ColumnRefs<C>) => object]
+  : IsUnion<KeyedColumns<C>> extends true
     ? [
         extras: (t: ColumnRefs<C>) => {
           readonly primaryKey?: never;
