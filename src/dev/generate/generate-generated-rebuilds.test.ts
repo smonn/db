@@ -33,6 +33,15 @@ function run(
   });
 }
 
+const widenedLines = defineDatabase({
+  public: {
+    lines: defineTable(
+      (c) => ({ price: c.bigint().notNull(), total: c.bigint().generatedAs() }),
+      (t) => ({ generated: { total: sql`${t.price} * 2` } }),
+    ),
+  },
+});
+
 describe("rebuilding a generated column around what it reads", () => {
   it("keeps an index over a rebuilt generated column and a column before it", async () => {
     const fileSystem = await committed(`create table public.lines (
@@ -101,16 +110,7 @@ describe("an Unmodeled check on a rebuilt column", () => {
   constraint positive check (total > 0)
 );
 `);
-    const widened = defineDatabase({
-      public: {
-        lines: defineTable(
-          (c) => ({ price: c.bigint().notNull(), total: c.bigint().generatedAs() }),
-          (t) => ({ generated: { total: sql`${t.price} * 2` } }),
-        ),
-      },
-    });
-
-    await expect(run(fileSystem, widened)).rejects.toThrow(
+    await expect(run(fileSystem, widenedLines)).rejects.toThrow(
       `Unmodeled objects block what the Current migration drops or retypes:
   table column public.lines.total, which it rebuilds:
     table constraint positive on public.lines
@@ -139,5 +139,50 @@ describe("an Unmodeled check on a rebuilt column", () => {
     table constraint lines_total_check on public.lines
 Generate`,
     );
+  });
+});
+
+describe("an Unmodeled grant or comment on a rebuilt column", () => {
+  const table = `create table public.lines (
+  price integer not null,
+  total integer generated always as (price * 2) stored
+);
+`;
+
+  it("names a column grant and its role", async () => {
+    await db.driver.execute(
+      "do $$ begin if not exists (select from pg_roles where rolname = 'rebuild_reader') then create role rebuild_reader; end if; end $$",
+    );
+    const fileSystem = await committed(
+      `${table}grant select (total) on public.lines to rebuild_reader;\n`,
+    );
+
+    await expect(run(fileSystem, widenedLines)).rejects.toThrow(
+      `Unmodeled objects block what the Current migration drops or retypes:
+  table column public.lines.total, which it rebuilds:
+    column grant SELECT to rebuild_reader
+Generate`,
+    );
+  });
+
+  it("names a column comment", async () => {
+    const fileSystem = await committed(
+      `${table}comment on column public.lines.total is 'the total';\n`,
+    );
+
+    await expect(run(fileSystem, widenedLines)).rejects.toThrow(
+      `Unmodeled objects block what the Current migration drops or retypes:
+  table column public.lines.total, which it rebuilds:
+    column comment 'the total'
+Generate`,
+    );
+  });
+
+  it("leaves a column that carries neither to the rebuild", async () => {
+    const fileSystem = await committed(table);
+
+    const result = await run(fileSystem, widenedLines);
+
+    expect(result.sql).toContain(`alter table "public"."lines" drop column "total";`);
   });
 });
