@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { main, parsePort, projectName } from "./test-db.ts";
-import { docker, fail, ok } from "./test-db.test-helper.ts";
+import { docker, fail, listing, ok, timedOut } from "./test-db.test-helper.ts";
 
 vi.mock("node:child_process", async (importOriginal) =>
   (await import("./test-db.test-helper.ts")).routeSpawn(
@@ -196,6 +196,73 @@ describe("main", () => {
     expect(() => {
       main(["stop"], root);
     }).toThrow(/down failed:\nno daemon/u);
+  });
+
+  describe("timeouts", () => {
+    test("gives `up` ten minutes, for a first image pull, and every other call two", () => {
+      docker
+        .mockReturnValueOnce(noProjects)
+        .mockReturnValueOnce(fail("not running"))
+        .mockReturnValueOnce(ok())
+        .mockReturnValueOnce(ok("0.0.0.0:32768\n"));
+
+      main([], root);
+
+      expect(docker.mock.calls.map(([, , options]) => options.timeout)).toEqual([
+        120_000, 120_000, 600_000, 120_000,
+      ]);
+      expect(docker.mock.calls[2]?.[2].killSignal).toBe("SIGKILL");
+    });
+
+    test("names the `up` command and its output so far, and writes no .env.test", () => {
+      docker
+        .mockReturnValueOnce(noProjects)
+        .mockReturnValueOnce(fail("not running"))
+        .mockReturnValueOnce(timedOut("Container x  Starting\n", "pulling layer\n"));
+
+      expect(() => {
+        main([], root);
+      }).toThrow(
+        new Error(
+          `docker compose -p ${name} up -d --wait timed out after 600s:\nContainer x  Starting\npulling layer`,
+        ),
+      );
+      expect(existsSync(envFile())).toBe(false);
+    });
+
+    test("says when a timed-out command printed nothing", () => {
+      docker.mockReturnValueOnce(timedOut());
+
+      expect(() => {
+        main([], root);
+      }).toThrow(
+        new Error("docker compose ls --all --format json timed out after 120s:\n(no output)"),
+      );
+    });
+
+    test("fails the port lookup and stop the same way", () => {
+      docker.mockReturnValueOnce(noProjects).mockReturnValueOnce(timedOut("hung"));
+      expect(() => {
+        main([], root);
+      }).toThrow(`docker compose -p ${name} port postgres 5432 timed out after 120s:\nhung`);
+
+      docker.mockReset().mockReturnValueOnce(timedOut("hung"));
+      expect(() => {
+        main(["stop"], root);
+      }).toThrow(`docker compose -p ${name} down --volumes timed out after 120s:\nhung`);
+    });
+
+    test("fails when removing an orphaned project times out", () => {
+      docker
+        .mockReturnValueOnce(
+          listing({ name: "smonndb-gone", files: [join(root, "gone", "compose.yaml")] }),
+        )
+        .mockReturnValueOnce(timedOut());
+
+      expect(() => {
+        main([], root);
+      }).toThrow("docker compose -p smonndb-gone down --volumes timed out after 120s");
+    });
   });
 
   test("rejects an unknown command by name", () => {
