@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p . --extendedDiagnostics",
+    "demo": "node demo.ts planners",
+    "demo:compare": "node demo.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}
