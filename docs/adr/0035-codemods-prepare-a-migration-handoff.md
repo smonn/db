@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Codemods prepare a migration handoff
