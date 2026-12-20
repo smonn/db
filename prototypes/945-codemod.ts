@@ -3,8 +3,6 @@ import { parseArgs } from "node:util";
 const prefix = "";
 const usage = `smonndb ${prefix}<import|eject> dbmate [--config <path>] [--dbmate-dir <path>] [--dry-run] [--json]`;
 const args = process.argv.slice(2);
-const [direction] = args;
-const command = direction === "import" || direction === "eject" ? direction : null;
 const endOfFlags = args.indexOf("--");
 const flags = endOfFlags === -1 ? args : args.slice(0, endOfFlags);
 const json = flags.some((arg) => arg === "--json" || arg.startsWith("--json="));
@@ -22,7 +20,12 @@ function emit(document: Record<string, unknown>, exitCode: number) {
   process.exitCode = exitCode;
 }
 
+function commandFrom([direction]: readonly string[]) {
+  return direction === "import" || direction === "eject" ? direction : null;
+}
+
 function run() {
+  let command = commandFrom(args);
   if (args.includes("--help")) {
     if (json) emit({ command, ok: true, usage }, 0);
     else console.log(usage);
@@ -46,6 +49,7 @@ function run() {
     return;
   }
 
+  command = commandFrom(parsed.positionals);
   const [, tool, ...extra] = parsed.positionals;
   if (!command || tool !== "dbmate" || extra.length) {
     const message =
