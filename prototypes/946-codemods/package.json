@@ -3,7 +3,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc -p . --extendedDiagnostics",
-    "demo": "node demo.ts planners",
+    "demo": "node demo.ts format",
     "demo:compare": "node demo.ts"
   },
   "devDependencies": {
