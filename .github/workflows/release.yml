@@ -66,7 +66,7 @@ jobs:
       # No package.json here, so pin the pnpm version pnpm-lock.yaml resolves, and install no runtime.
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          version: 12.29.0
+          version: 12.30.1
           install: false
       # Publish a regular file from an empty dir. Stays staged until a maintainer runs `pnpm stage approve` with 2FA. No repo is checked out, so skip the git checks.
       - run: |
