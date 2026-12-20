@@ -2,9 +2,12 @@ import { parseArgs } from "node:util";
 
 const prefix = "";
 const usage = `smonndb ${prefix}<import|eject> dbmate [--config <path>] [--dbmate-dir <path>] [--dry-run] [--json]`;
-let command: string | null = null;
 const args = process.argv.slice(2);
-const json = args.includes("--json");
+const [direction] = args;
+const command = direction === "import" || direction === "eject" ? direction : null;
+const endOfFlags = args.indexOf("--");
+const flags = endOfFlags === -1 ? args : args.slice(0, endOfFlags);
+const json = flags.some((arg) => arg === "--json" || arg.startsWith("--json="));
 const fixture = process.env.CODEMOD_FIXTURE;
 
 function emit(document: Record<string, unknown>, exitCode: number) {
@@ -21,7 +24,8 @@ function emit(document: Record<string, unknown>, exitCode: number) {
 
 function run() {
   if (args.includes("--help")) {
-    console.log(usage);
+    if (json) emit({ command, ok: true, usage }, 0);
+    else console.log(usage);
     return;
   }
 
@@ -42,20 +46,33 @@ function run() {
     return;
   }
 
-  const [direction, tool, ...extra] = parsed.positionals;
-  if (direction === "import" || direction === "eject") command = direction;
+  const [, tool, ...extra] = parsed.positionals;
   if (!command || tool !== "dbmate" || extra.length) {
-    emit({ command, ok: false, error: { code: "usage", message: usage } }, 2);
+    const message =
+      !command || tool === undefined
+        ? usage
+        : tool !== "dbmate"
+          ? `Unsupported tool: ${tool}`
+          : `Unexpected argument: ${extra[0]}`;
+    emit({ command, ok: false, error: { code: "usage", message } }, 2);
     return;
   }
 
-  const refusal = {
-    current: ["failed", "Current migration exists on disk or is recorded in the database"],
-    chain: ["chain_broken", "Committed migration chain is broken"],
-    mismatch: ["failed", "Applied rows do not match the ordered source files"],
-    collision: ["failed", "Destination already contains a different migration"],
-  }[fixture ?? ""];
-  if (refusal) {
+  const refusals = new Map([
+    ["current", ["failed", "Current migration exists on disk or is recorded in the database"]],
+    ["chain", ["chain_broken", "Committed migration chain is broken"]],
+    ["mismatch", ["failed", "Applied rows do not match the ordered source files"]],
+    ["collision", ["failed", "Destination already contains a different migration"]],
+  ]);
+  if (fixture) {
+    const refusal = refusals.get(fixture);
+    if (refusal === undefined) {
+      emit(
+        { command, ok: false, error: { code: "usage", message: `Unknown fixture: ${fixture}` } },
+        2,
+      );
+      return;
+    }
     const [code, message] = refusal;
     emit({ command, ok: false, error: { code, message } }, 1);
     return;
@@ -75,6 +92,7 @@ function run() {
       prototype: true,
       dryRun,
       config: parsed.values.config,
+      source: importing ? parsed.values["dbmate-dir"] : "migrations (from config)",
       destination,
       files: (importing ? smonnFiles : dbmateFiles).map((file, index) => ({
         source: (importing ? dbmateFiles : smonnFiles)[index],
