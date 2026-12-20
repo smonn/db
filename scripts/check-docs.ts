@@ -181,7 +181,11 @@ function checkMarkdownFile(cwd: string, file: string, glossary: GlossaryEntry[])
     ...checkEmDashes(file, text),
     ...checkLinks(file, text, (path) => readRepoPath(cwd, path)),
   ];
-  if (file === "README.md" || file === "GLOSSARY.md" || file.startsWith("docs/")) {
+  const quotesOtherTools = file.startsWith("docs/research/");
+  if (
+    (file === "README.md" || file === "GLOSSARY.md" || file.startsWith("docs/")) &&
+    !quotesOtherTools
+  ) {
     problems.push(
       ...checkAvoidTerms(file, text, glossary),
       ...checkHeadwordCase(file, text, glossary),
