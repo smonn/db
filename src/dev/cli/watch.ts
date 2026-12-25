@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { watch as fsWatch } from "node:fs";
 import { dirname, join } from "node:path";
 import { CURRENT_FILENAME, writeCurrent } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, FileSystem } from "../../runtime/ports/index.ts";
@@ -15,7 +16,7 @@ import {
   type LoadedDefinition,
   type LoadOptions,
 } from "./definition-loader.ts";
-import { directoryWatchers } from "./directory-watchers.ts";
+import { directoryWatchers, type WatchDirectory } from "./directory-watchers.ts";
 import { runLoop } from "./run-loop.ts";
 
 /** One run of `generate --watch`, as `report` receives it. */
@@ -56,7 +57,14 @@ export type WatchOptions = {
   readonly report: (run: WatchRun) => void;
   /** Loads the Definition, by default in a fresh Worker. */
   readonly load?: (file: string, options: LoadOptions) => Promise<LoadedDefinition>;
+  /** Writes and replays the Current migration, by default with `generateFromCatalog`. */
+  readonly generate?: typeof generateFromCatalog;
+  /** Watches one directory, by default with `fs.watch`. */
+  readonly watchDirectory?: WatchDirectory;
 };
+
+/** The options once `watch` has filled in the real functions. */
+type WiredOptions = WatchOptions & Required<Pick<WatchOptions, "generate" | "watchDirectory">>;
 
 // How long the files stay unchanged before a run starts (ADR-0032).
 const QUIET_MS = 100;
@@ -73,10 +81,11 @@ const UNKNOWN: unique symbol = Symbol("unknown");
  * lost-lock error.
  */
 export function watch(options: WatchOptions): Promise<void> {
+  const wired = { generate: generateFromCatalog, watchDirectory: fsWatch, ...options };
   return withWatchLock(
     options.driver,
     // A lost lock stops everything an abort stops.
-    (lost) => watchLocked({ ...options, signal: AbortSignal.any([options.signal, lost]) }),
+    (lost) => watchLocked({ ...wired, signal: AbortSignal.any([options.signal, lost]) }),
     { pingMs: options.lockPingMs },
   );
 }
@@ -89,13 +98,13 @@ type WatchState = {
   written: string | undefined | typeof UNKNOWN;
 };
 
-async function watchLocked(options: WatchOptions): Promise<void> {
+async function watchLocked(options: WiredOptions): Promise<void> {
   const { migrations, signal } = options;
   const state: WatchState = {
     files: new Set([options.definition]),
     written: UNKNOWN,
   };
-  const watchers = directoryWatchers((directory, filename) => {
+  const watchers = directoryWatchers(options.watchDirectory, (directory, filename) => {
     const path = filename === null ? directory : join(directory, filename);
     // Linux can give a folder made again its old inode number, so the inode alone can't tell.
     if (path === migrations) watchers.forget(migrations);
@@ -132,7 +141,7 @@ function counts(state: WatchState, migrations: string, directory: string, path: 
 
 /** One run: loads the Definition, generates, and reports, unless `changes` are watch's own write. */
 async function runOnce(
-  options: WatchOptions,
+  options: WiredOptions,
   state: WatchState,
   changes: readonly string[],
 ): Promise<void> {
@@ -144,7 +153,7 @@ async function runOnce(
   const before = await options.fileSystem.readFile(currentPath);
   try {
     const loaded = await loadGraph(options, state);
-    const result = await generateFromCatalog({ ...generateOptions(options), definition: loaded });
+    const result = await options.generate({ ...generateOptions(options), definition: loaded });
     state.written = await contentAfter(result, before);
     options.report({ ...timing(), ok: true, result });
   } catch (error) {
