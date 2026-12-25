@@ -1,4 +1,15 @@
-import { statSync, watch as watchDirectory, type FSWatcher } from "node:fs";
+import { statSync } from "node:fs";
+
+type DirectoryWatcher = {
+  on(event: "error", listener: (error: Error) => void): unknown;
+  close(): void;
+};
+
+/** Watches one directory, as `fs.watch` does. */
+export type WatchDirectory = (
+  directory: string,
+  listener: (event: string, filename: string | null) => void,
+) => DirectoryWatcher;
 
 type DirectoryWatchers = {
   /**
@@ -11,13 +22,14 @@ type DirectoryWatchers = {
   close(): void;
 };
 
-type Watched = { readonly watcher: FSWatcher; readonly inode: number };
+type Watched = { readonly watcher: DirectoryWatcher; readonly inode: number };
 
 /**
  * Non-recursive watchers, one per directory: a recursive watch on Linux goes deaf after a save
  * that renames over the file on Node before 24.22 (#767's research).
  */
 export function directoryWatchers(
+  watchDirectory: WatchDirectory,
   onEvent: (directory: string, filename: string | null) => void,
 ): DirectoryWatchers {
   const watched = new Map<string, Watched>();
@@ -31,7 +43,7 @@ export function directoryWatchers(
     if (watched.get(directory)?.inode === inode) return;
     unwatch(directory);
     if (inode === undefined) return;
-    const watcher = watchIfPresent(directory, onEvent, () => {
+    const watcher = watchIfPresent(watchDirectory, directory, onEvent, () => {
       // A deleted directory can error its watcher; the next run watches it again if it's back.
       if (watched.get(directory)?.watcher === watcher) unwatch(directory);
     });
@@ -51,10 +63,11 @@ export function directoryWatchers(
 }
 
 function watchIfPresent(
+  watchDirectory: WatchDirectory,
   directory: string,
   onEvent: (directory: string, filename: string | null) => void,
   onError: () => void,
-): FSWatcher | undefined {
+): DirectoryWatcher | undefined {
   try {
     const watcher = watchDirectory(directory, (_event, filename) => {
       onEvent(directory, filename);
