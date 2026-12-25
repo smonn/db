@@ -1,5 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { defineConfig, type ViteUserConfig } from "vitest/config";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
+import { fastestFirst } from "./scripts/stryker-test-order.ts";
 import { testEnv } from "./scripts/test-database-url.ts";
 
 // A test file that imports useTestDatabase runs against Postgres, which slows down when several
@@ -19,10 +21,22 @@ const databaseTests = testFiles.filter((file) => usesDatabase.test(read(file)));
 // test process with a SIGSEGV (nodejs/node#66366). Drop the flag once Node 24 has V8's 9b8ca54d5a.
 const execArgv = process.versions.node.startsWith("24.") ? ["--no-wasm-code-gc"] : [];
 
+class FastestFirst extends BaseSequencer {
+  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const entries = files.map((file) => {
+      const timing = this.ctx.cache.getTestSpecificationResult(file);
+      const group = file.project.config.sequence.groupOrder;
+      return timing === undefined ? { file, group } : { file, group, timing };
+    });
+    return Promise.resolve(fastestFirst(entries));
+  }
+}
+
 const config: ViteUserConfig = defineConfig({
   test: {
     env: testEnv(),
     execArgv,
+    ...(underStryker ? { sequence: { sequencer: FastestFirst } } : {}),
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts", "scripts/**/*.ts"],
