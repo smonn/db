@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { mapOutput, parseBlocks, sourcesFor, specifierPaths } from "./check-readme-examples.ts";
+import {
+  entryMap,
+  mapOutput,
+  parseBlocks,
+  sourcesFor,
+  specifierPaths,
+} from "./check-readme-examples.ts";
 
 const fence = "```";
 const NEEDS_TAG = "a ts block needs exactly one of file=<path> or wrap=table|type|module";
@@ -212,6 +218,16 @@ describe("mapOutput", () => {
   test("leaves a position outside the README blocks alone", () => {
     const output = "src/runtime/index.ts(1,2): error TS1: bad\n  continuation";
     expect(mapOutput(output, sources, project)).toBe(output);
+  });
+});
+
+describe("entryMap", () => {
+  test("returns the entry names and sources of a map", () => {
+    expect(entryMap({ index: "src/index.ts" })).toEqual({ index: "src/index.ts" });
+  });
+
+  test.each([undefined, "src/index.ts", ["src/index.ts"]])("finds no names in %j", (entry) => {
+    expect(entryMap(entry)).toEqual({});
   });
 });
 
