@@ -24,6 +24,8 @@ export type TableIndex = {
   readonly expressionReads: readonly string[];
 };
 
+const ENTRY = "indexes";
+
 const SHAPE =
   "The table's indexes takes a list of { columns, where?, include?, method?, unique?, nullsNotDistinct?, name? }";
 const ENTRY_KEYS = new Set([
@@ -70,7 +72,7 @@ function indexOf(own: RuntimeRefs, entry: unknown): TableIndex {
     expressionReads,
   };
   requireMethodSupport(index);
-  rememberExpression(index, own, where, "indexes");
+  rememberExpression(index, own, where, ENTRY);
   return index;
 }
 
@@ -109,7 +111,7 @@ function requireNameForExpressions(name: string | undefined, keys: readonly Inde
 
 function whereOf(own: RuntimeRefs, given: unknown, reads: string[]): string | undefined {
   if (given === undefined) return undefined;
-  const text = expressionOf(own, given, "indexes", readingInto(reads));
+  const text = expressionOf(own, given, ENTRY, readingInto(reads));
   if (text !== undefined) return text;
   throw new TypeError("The table's indexes takes where as an sql expression");
 }
@@ -121,17 +123,15 @@ function keysOf(
   given: readonly unknown[],
   reads: string[],
 ): { keys: IndexKey[]; include: string[] } {
-  const expressions = listed.map(({ ref }) =>
-    expressionOf(own, ref, "indexes", readingInto(reads)),
-  );
+  const expressions = listed.map(({ ref }) => expressionOf(own, ref, ENTRY, readingInto(reads)));
   const plain = listed.flatMap(({ ref }, at) => (expressions[at] === undefined ? [ref] : []));
-  const columns = keyColumns(own, [...plain, ...given], "indexes");
+  const columns = keyColumns(own, [...plain, ...given], ENTRY);
   const keys = listed.map(({ ref, descending, nullsFirst }, at): IndexKey => {
     const expression = expressions[at];
     // Stryker disable next-line StringLiteral: 1 survivor: columns holds a name for every plain key, so shift() finds one.
     if (expression === undefined) return { column: columns.shift() ?? "", descending, nullsFirst };
     const key = { expression, descending, nullsFirst };
-    rememberExpression(key, own, ref, "indexes");
+    rememberExpression(key, own, ref, ENTRY);
     return key;
   });
   return { keys, include: columns };

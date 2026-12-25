@@ -43,13 +43,15 @@ export function generationsOf(
 }
 
 function refuseUnexpected(columns: Columns, given: Readonly<Record<string, unknown>>): void {
+  const byKey = new Map(Object.entries(columns));
   for (const key of Object.keys(given)) {
-    if (!Object.hasOwn(columns, key)) {
+    const column = byKey.get(key);
+    if (column === undefined) {
       throw new Error(
         `The table's generated gives an expression for "${key}", which is not a column`,
       );
     }
-    if (columns[key]?.state.generation === undefined) {
+    if (column.state.generation === undefined) {
       throw new Error(
         `The table's generated gives an expression for "${key}", which doesn't call generatedAs()`,
       );

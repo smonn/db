@@ -88,10 +88,10 @@ function readEscape(text: string, index: number): readonly [byte: number, width:
   return [high * 64 + middle * 8 + low, 4];
 }
 
-// -1 for anything but 0-7, including the end of the text.
+// Negative for anything but 0-7, including the end of the text.
 function octalDigit(text: string, index: number): number {
   const digit = (text.codePointAt(index) ?? 0) - 0x30;
-  return digit >= 0 && digit <= 7 ? digit : -1;
+  return digit <= 7 ? digit : -1;
 }
 
 function badBytea(text: string, offset: number): Error {

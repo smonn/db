@@ -14,7 +14,7 @@ const queryCanceled = "57014";
 
 // A connection lost any other way than by a FATAL from the server. postgres.js sets a socket error as
 // the cause of one of these (#364).
-const connectionGone = new Set(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"]);
+const connectionGone = new Set<string | undefined>(["CONNECTION_CLOSED", "CONNECTION_DESTROYED"]);
 
 function errorCode(error: unknown): string | undefined {
   return error instanceof Error && "code" in error ? String(error.code) : undefined;
@@ -30,7 +30,7 @@ function timeoutCause(error: unknown): string | undefined {
 
 function connectionError(error: unknown): boolean {
   if (error instanceof PostgresError) return error.severity === "FATAL";
-  return connectionGone.has(errorCode(error) ?? "") || timeoutCause(error) === "CANCEL_UNANSWERED";
+  return connectionGone.has(errorCode(error)) || timeoutCause(error) === "CANCEL_UNANSWERED";
 }
 
 type ReservedConnection = {

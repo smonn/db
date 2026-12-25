@@ -8,15 +8,15 @@ export type SqlExpression = { toSql(): RenderedSql };
 type Rename = (key: string) => string;
 
 /**
- * The expression as DDL text, each reference as its quoted column, named by `rename` (its key by
- * default), or `undefined` when `given` is no `sql` expression. DDL binds nothing, so any other
- * interpolated value throws.
+ * The expression as DDL text, each reference as its quoted column, named by `rename`, or
+ * `undefined` when `given` is no `sql` expression. DDL binds nothing, so any other interpolated value
+ * throws.
  */
 export function expressionOf(
   own: RuntimeRefs,
   given: unknown,
   entry: string,
-  rename: Rename = (key) => key,
+  rename: Rename,
 ): string | undefined {
   const text = inlineSql(given, (value) => {
     if (typeof value !== "object" || value === null || !("~ref" in value)) {
