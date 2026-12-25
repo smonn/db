@@ -81,6 +81,10 @@ beforeEach(() => {
   answer({});
   vi.stubEnv("PATH", `${bin}:${process.env["PATH"]}`);
   vi.stubEnv("TMPDIR", temp);
+  // If the fake cannot start, the lookup falls through to the real gh, which then has no login.
+  vi.stubEnv("GH_CONFIG_DIR", temp);
+  vi.stubEnv("GH_TOKEN", undefined);
+  vi.stubEnv("GITHUB_TOKEN", undefined);
   git("init", "--quiet", "--initial-branch=main");
   process.chdir(join(root, "elsewhere"));
 });
