@@ -35,7 +35,7 @@ function runStryker(root: string, files: string[], signal: AbortSignal): Promise
     execFile(
       join(root, "node_modules", ".bin", "stryker"),
       ["run", "--mutate", files.join(",")],
-      { cwd: root, encoding: "utf8", signal },
+      { cwd: root, signal },
       (error, stdout, stderr) => {
         process.stdout.write(stdout);
         process.stderr.write(stderr);
@@ -100,11 +100,13 @@ function sourcesWithDisables(files: string[], cwd: string): Map<string, string> 
 }
 
 function readIfPresent(path: string): string | undefined {
+  let source: string | undefined;
   try {
-    return readFileSync(path, "utf8");
+    source = readFileSync(path, "utf8");
   } catch {
-    return undefined;
+    // A file deleted during the run stays undefined, which matches no marked source.
   }
+  return source;
 }
 
 /**
@@ -146,7 +148,7 @@ export async function checkDisables(
     rmSync(reportPath, { force: true });
     for (const [file, source] of sources) writeFileSync(resolve(cwd, file), markDisables(source));
     await run([...sources.keys()], stop.signal);
-    const report = parseJson(readFileSync(reportPath, "utf8"), reportPath);
+    const report = parseJson(readFileSync(reportPath).toString(), reportPath);
     for (const line of describeDisables(report)) console.log(line);
   } finally {
     unregister();

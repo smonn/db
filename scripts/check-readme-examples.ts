@@ -212,16 +212,17 @@ function typecheck(root: string, sources: ReadonlyMap<string, Source>): string |
   const project = mkdtempSync(join(tmpdir(), "check-readme-examples-"));
   try {
     writeProject(root, project, sources);
-    const tsc = spawnSync(
-      join(root, "node_modules/.bin/tsc"),
-      ["-p", project, "--pretty", "false"],
-      { encoding: "utf8" },
-    );
+    const tsc = spawnSync(join(root, "node_modules/.bin/tsc"), [
+      "-p",
+      project,
+      "--pretty",
+      "false",
+    ]);
     if (tsc.error !== undefined) return `could not run tsc: ${tsc.error.message}`;
-    const output = `${tsc.stdout}${tsc.stderr}`.trim();
+    const output = `${tsc.stdout.toString()}${tsc.stderr.toString()}`.trim();
     return tsc.status === 0 ? undefined : mapOutput(output, sources, project);
   } finally {
-    rmSync(project, { recursive: true, force: true });
+    rmSync(project, { recursive: true });
   }
 }
 

@@ -65,8 +65,8 @@ export function formatTable(base: Sample, head: Sample): string {
     row("instantiations", base.instantiations, head.instantiations, String),
     row("check time", base.checkTime, head.checkTime, seconds),
   ];
-  const widths = header.map((_, column) =>
-    Math.max(...rows.map((cells) => cells[column]?.length ?? 0)),
+  const widths = ([0, 1, 2, 3] as const).map((column) =>
+    Math.max(...rows.map((cells) => cells[column].length)),
   );
   return rows
     .map((cells) =>

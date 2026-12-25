@@ -181,7 +181,7 @@ export async function checkImports(baseDir: string): Promise<Problem[]> {
     // With it, the conditions must be Node's, or vitest's `import` entry is missed.
     enhancedResolveOptions: {
       exportsFields: ["exports"],
-      conditionNames: ["import", "node", "default"],
+      conditionNames: ["import", "node"],
     },
     validate: true,
     ruleSet: { forbidden: importRules },
