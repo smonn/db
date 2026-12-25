@@ -36,7 +36,7 @@ per line.`;
 
 const DEFAULT_CONFIG = "smonndb.config.ts";
 
-type Command = DatabaseCommand | WatchCommand | OfflineCommand;
+type Command = WatchCommand | ((DatabaseCommand | OfflineCommand) & { readonly watch?: false });
 
 /**
  * Runs one `smonndb` command and resolves to its exit code: 0, 1 on failure, 2 on misuse. With
@@ -64,7 +64,7 @@ function endOfFlags(argv: readonly string[]): number {
 }
 
 async function perform(command: Command, json: boolean): Promise<void> {
-  if (command.name === "generate" && command.watch) {
+  if (command.watch === true) {
     await watchGenerate(await loadProject(command.config), json);
     return;
   }

@@ -46,7 +46,7 @@ async function runWatch(
     definition: project.definitionFile,
     migrations: project.migrationsFolder,
     trackingSchema: project.trackingSchema,
-    strict: project.strict === true ? { config: project.configPath } : undefined,
+    ...(project.strict === true ? { strict: { config: project.configPath } } : {}),
     log: logToStderr,
     onInterrupt,
     signal: controller.signal,
