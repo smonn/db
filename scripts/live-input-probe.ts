@@ -39,7 +39,7 @@ function describeWrite(args: string[]): string {
  */
 export function readOnlyGh(read: Gh, writes: string[]): Gh {
   return (args) => {
-    if (args[0] === "api" && args.slice(1).every((a) => READ_FLAGS.has(a) || !a.startsWith("-"))) {
+    if (args[0] === "api" && args.every((a) => READ_FLAGS.has(a) || !a.startsWith("-"))) {
       return read(args);
     }
     writes.push(describeWrite(args));

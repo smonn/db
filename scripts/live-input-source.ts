@@ -129,8 +129,10 @@ export function realSource(env: NodeJS.ProcessEnv, cwd: string = process.cwd()):
   if (repo === undefined || repo === "") throw new Error("Set GITHUB_REPOSITORY");
   const gh: Gh = (args) =>
     execFileSync("gh", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  const git = (args: string[], at: string = cwd): string =>
-    execFileSync("git", args, { cwd: at, encoding: "utf8" });
+  const git = (args: string[], at: string = cwd): void => {
+    execFileSync("git", args, { cwd: at });
+  };
+  // Stryker disable next-line ArrayDeclaration: 1 survivors: rmSync with force ignores a path that doesn't exist, so a stray starting entry removes nothing.
   const made: string[] = [];
   const tempDir = (prefix: string): string => {
     const dir = mkdtempSync(join(tmpdir(), prefix));
