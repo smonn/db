@@ -19,6 +19,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -54,6 +55,16 @@ async function ticksNowAndLater(ticks: string): Promise<[number, number]> {
   const now = (await stat(ticks)).size;
   await delay(50);
   return [now, (await stat(ticks)).size];
+}
+
+const LOADED = { catalog: new Map(), schemas: ["public"], renames: [], files: [] };
+
+/** Plays a Worker's events in an order or at a moment a real one hits too rarely to test. */
+function standInWorker() {
+  // oxlint-disable-next-line unicorn/prefer-event-target -- it stands in for a Worker, a Node EventEmitter.
+  return Object.assign(new EventEmitter(), {
+    terminate: vi.fn<() => Promise<number>>(() => Promise.resolve(0)),
+  });
 }
 
 describe("loadDefinitionInWorker", () => {
@@ -154,18 +165,30 @@ describe("loadDefinitionInWorker", () => {
   });
 
   it("returns the Catalog when the Worker errors after posting it", async () => {
-    // A timer the Definition left can throw before terminate() lands; a real Worker hits that
-    // window too rarely to test, so a stand-in plays the events in that order.
-    // oxlint-disable-next-line unicorn/prefer-event-target -- it stands in for a Worker, a Node EventEmitter.
-    const worker = Object.assign(new EventEmitter(), { terminate: () => Promise.resolve(0) });
-    const loaded = { catalog: new Map(), schemas: ["public"], renames: [], files: [] };
+    // A timer the Definition left can throw before terminate() lands.
+    const worker = standInWorker();
 
     const loading = settledLoad(worker, "definition.ts", {});
-    worker.emit("message", loaded);
+    worker.emit("message", LOADED);
     worker.emit("error", new Error("late"));
     worker.emit("exit", 1);
 
-    await expect(loading).resolves.toBe(loaded);
+    await expect(loading).resolves.toBe(LOADED);
+  });
+
+  it("stops its timeout and its signal listener once the Worker has ended", async () => {
+    vi.useFakeTimers();
+    const worker = standInWorker();
+    const controller = new AbortController();
+
+    const loading = settledLoad(worker, "definition.ts", { signal: controller.signal });
+    worker.emit("message", LOADED);
+    worker.emit("exit", 0);
+    await loading;
+
+    expect(vi.getTimerCount()).toBe(0);
+    controller.abort();
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
 
   it("rejects and ends the Worker when the Definition doesn't settle in time", async () => {
@@ -247,8 +270,9 @@ describe("loadDefinitionInWorker", () => {
   it("rejects when the Worker exits without a result", async () => {
     const file = await write("definition.ts", "process.exit(3);\n");
 
-    await expect(loadDefinitionInWorker(file)).rejects.toThrow(
-      `The Worker loading ${relative(process.cwd(), file)} exited with code 3 before returning its Catalog`,
-    );
+    // toThrow would pass on a rejection with undefined.
+    await expect(loadDefinitionInWorker(file)).rejects.toMatchObject({
+      message: `The Worker loading ${relative(process.cwd(), file)} exited with code 3 before returning its Catalog`,
+    });
   });
 });

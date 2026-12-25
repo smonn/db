@@ -17,11 +17,13 @@ export type LoadOptions = {
 
 const LOAD_TIMEOUT_MS = 10_000;
 
+// Stryker disable next-line StringLiteral: 1 survivor: only the built package reads it, and Stryker skips the tests that pack it.
+const BUILT_WORKER = "./definition-worker.mjs";
+
 // The built package can't run the TypeScript source, since Node won't strip types under
 // node_modules, so tsdown builds the Worker as its own entry beside the code that starts it.
-const WORKER = import.meta.url.endsWith(".ts")
-  ? "./definition-worker.ts"
-  : "./definition-worker.mjs";
+// Stryker disable next-line StringLiteral: 1 survivor: only the built package has another ending, and Stryker skips the tests that pack it.
+const WORKER = import.meta.url.endsWith(".ts") ? "./definition-worker.ts" : BUILT_WORKER;
 
 /**
  * Loads the Definition file at `file` in a fresh Worker, since the ESM cache keeps the first import
@@ -71,10 +73,15 @@ export function settledLoad(
     const timer = setTimeout(() => {
       end(new Error(`${name} didn't load within ${timeoutMs} ms`));
     }, timeoutMs);
-    const abort = (): void => {
-      end(stopped(name, signal));
-    };
-    signal?.addEventListener("abort", abort, { once: true });
+    if (signal !== undefined) {
+      const abort = (): void => {
+        end(stopped(name, signal));
+      };
+      signal.addEventListener("abort", abort);
+      worker.once("exit", () => {
+        signal.removeEventListener("abort", abort);
+      });
+    }
     worker.once("message", (loaded) => {
       decide(() => {
         resolve(loaded);
@@ -88,15 +95,14 @@ export function settledLoad(
     });
     worker.once("exit", (code) => {
       clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
       if (settle === undefined) reject(exited(name, code));
       else settle();
     });
   });
 }
 
-function stopped(name: string, signal: AbortSignal | undefined): Error {
-  return new Error(`stopped loading ${name}`, { cause: signal?.reason });
+function stopped(name: string, signal: AbortSignal): Error {
+  return new Error(`stopped loading ${name}`, { cause: signal.reason });
 }
 
 function exited(name: string, code: number): Error {
