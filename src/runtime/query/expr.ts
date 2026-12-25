@@ -85,6 +85,7 @@ export function writtenExpr<V>(render: () => Fragment): Expr<V> {
 }
 
 export function isExpr(value: unknown): value is Expr {
+  // Stryker disable next-line ConditionalExpression, LogicalOperator: 4 survivors: WeakSet.has is false for a non-object, so the checks only narrow the type.
   return typeof value === "object" && value !== null && exprs.has(value);
 }
 

@@ -147,6 +147,7 @@ export function columnSql(source: ColumnSource): Fragment {
 }
 
 function entryOf(value: unknown): RefEntry | undefined {
+  // Stryker disable next-line ConditionalExpression, LogicalOperator: 4 survivors: WeakMap.get is undefined for a non-object, so the checks only narrow the type.
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
 }
 
