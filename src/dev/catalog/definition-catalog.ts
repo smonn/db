@@ -170,6 +170,7 @@ function addGenerations(
 ): void {
   for (const [column, { state }] of Object.entries(columns)) {
     const generation = generations[column];
+    // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since `defineTable` refuses a marked column with no expression.
     if (state.generation === undefined || generation === undefined) continue;
     builder.columnGenerated(schema, table, column, {
       expression: generation.expression,

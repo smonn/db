@@ -49,6 +49,7 @@ export async function applyDevDiff(
 ): Promise<{ readonly sql: string; readonly hazards: readonly Hazard[] }> {
   const { shadow, tracking } = target;
   const { from, renames } = await diffToShadow(tx, target);
+  // Stryker disable next-line StringLiteral: 1 survivor: equivalent, since `refuseTypeChanges` only tells "shadow" from anything else.
   refuseTypeChanges({ from, to: shadow }, "dev");
   const { sql, hazards, scans } = diff(from, shadow, renames);
   const blocked = blockerMessage(await blockersIn(tx, scans), DEV_WORDING);
