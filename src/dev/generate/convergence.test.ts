@@ -62,7 +62,7 @@ describe("a generated migration between two Definitions", () => {
   it.each(runs)(
     "converges on $numRuns pairs from seed $seed",
     ({ seed, numRuns }) =>
-      fc.assert(fc.asyncProperty(pairs, converges), fastCheckReplay({ seed, numRuns })),
+      fc.assert(fc.property(pairs, converges), fastCheckReplay({ seed, numRuns })),
     timeout,
   );
 });

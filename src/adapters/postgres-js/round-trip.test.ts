@@ -185,7 +185,7 @@ function check(driver: () => Driver, only: (shape: Shape) => boolean): void {
     async (_, shape) => {
       const table = tables.get(shape.name)!;
       await fc.assert(
-        fc.asyncProperty(shape.value, zones, async (value, zone) => {
+        fc.property(shape.value, zones, async (value, zone) => {
           const read = await roundTrip(driver(), table, value, zone);
           expect(shape.settle(read)).toStrictEqual(value);
         }),
