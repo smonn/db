@@ -125,6 +125,13 @@ describe("definitionCatalog", () => {
     });
   });
 
+  it("reads a plain column named like an Object member as not generated", () => {
+    const t = defineTable((c) => ({ constructor: c.text() }));
+    const catalog = definitionCatalog(defineDatabase({ public: { t } }));
+
+    expect([...catalog.keys()]).toStrictEqual(["public", "public\0t", "public\0t\0constructor"]);
+  });
+
   it("keeps a schema with no tables", () => {
     expect([...definitionCatalog(defineDatabase({ empty: {} }))]).toStrictEqual([
       ["empty", { kind: "schema", name: "empty", parent: undefined, payload: {} }],

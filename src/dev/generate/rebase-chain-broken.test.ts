@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ChainBrokenError, writeMigration } from "../../runtime/internal/index.ts";
-import { A, B, C, folder, rebaseFolder, X } from "./rebase.test-helper.ts";
+import { A, B, C, folder, ONTO, rebaseFolder, X } from "./rebase.test-helper.ts";
 
 it("throws a ChainBrokenError for each way the moving files or the base ref's chain break", async () => {
   const edited = { ...X, content: X.content.replace("(n int)", "(m int)") };
@@ -17,4 +17,16 @@ it("throws a ChainBrokenError for each way the moving files or the base ref's ch
     // oxlint-disable-next-line eslint/no-await-in-loop -- each case is independent and cheap.
     await expect(rebaseFolder(folder(...files), base)).rejects.toBeInstanceOf(ChainBrokenError);
   }
+});
+
+it("refuses a base ref holding a file it can't parse, naming the ref and keeping the cause", async () => {
+  const bare = { filename: A.filename, content: "create table a (n int);" };
+
+  const refused = rebaseFolder(folder(A), [bare]);
+
+  await expect(refused).rejects.toThrow(`${ONTO}: 000001-a.sql: missing the --! Previous header`);
+  await expect(refused).rejects.toHaveProperty(
+    "cause.message",
+    "000001-a.sql: missing the --! Previous header",
+  );
 });

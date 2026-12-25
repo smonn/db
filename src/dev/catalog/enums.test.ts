@@ -55,6 +55,10 @@ describe("definitionCatalog enums", () => {
     );
   });
 
+  it("allows a label of exactly 63 bytes", () => {
+    expect(inPublic("a".repeat(63))).not.toThrow();
+  });
+
   it("counts a label's bytes, not its characters", () => {
     expect(inPublic("é".repeat(31))).not.toThrow();
     expect(inPublic("é".repeat(32))).toThrow("over 63 bytes");

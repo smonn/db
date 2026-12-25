@@ -195,10 +195,19 @@ describe("Dev database catch-up with nothing to write", () => {
   }
 
   it("writes no file and reports the file absent when there is no diff and no file", async () => {
-    const fileSystem = memoryFileSystem();
+    const removed: string[] = [];
+    const files = memoryFileSystem();
+    const fileSystem: MemoryFileSystem = {
+      ...files,
+      remove: (path) => {
+        removed.push(path);
+        return files.remove(path);
+      },
+    };
 
     const result = await generateEmpty(fileSystem);
 
+    expect(removed).toStrictEqual([]);
     expect(result).toStrictEqual({
       path: CURRENT,
       sql: undefined,

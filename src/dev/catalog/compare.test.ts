@@ -16,6 +16,13 @@ describe("arePayloadsEqual", () => {
     expect(arePayloadsEqual(null, {})).toBe(false);
     expect(arePayloadsEqual("a", "a")).toBe(true);
   });
+
+  it("tells an empty object from a primitive or null, on either side", () => {
+    for (const other of [1, true, null]) {
+      expect(arePayloadsEqual({}, other)).toBe(false);
+      expect(arePayloadsEqual(other, {})).toBe(false);
+    }
+  });
 });
 
 describe("qualified", () => {
