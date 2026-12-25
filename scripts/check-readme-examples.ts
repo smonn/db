@@ -21,6 +21,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import pkg from "../package.json" with { type: "json" };
+import type { UserConfig } from "tsdown";
 import tsdown from "../tsdown.config.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -181,8 +182,8 @@ export function specifierPaths(
   return Object.fromEntries(pairs);
 }
 
-function entries(): Record<string, unknown> {
-  const { entry } = tsdown;
+/** The built entry names and their sources, when tsdown's `entry` is a map. */
+export function entryMap(entry: UserConfig["entry"]): Record<string, unknown> {
   return typeof entry === "object" && !Array.isArray(entry) ? entry : {};
 }
 
@@ -192,7 +193,7 @@ function writeProject(root: string, project: string, sources: ReadonlyMap<string
     extends: join(root, "tsconfig.json"),
     // Examples run as a user would write them, so the repo's own strictness extras stay off.
     compilerOptions: {
-      paths: specifierPaths(pkg.name, pkg.exports, entries(), root),
+      paths: specifierPaths(pkg.name, pkg.exports, entryMap(tsdown.entry), root),
       noUnusedLocals: false,
       isolatedDeclarations: false,
       noPropertyAccessFromIndexSignature: false,
