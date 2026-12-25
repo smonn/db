@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 
 const titlePattern = /^([a-z]+)(?:\(([a-z0-9-]+)\))?!?: /u;
-const noteTypes: ReadonlySet<string> = new Set(["feat", "fix", "perf"]);
+const noteTypes: ReadonlySet<string | undefined> = new Set(["feat", "fix", "perf"]);
 const shippedConfig: ReadonlySet<string> = new Set(["package.json", "tsdown.config.ts"]);
 
 function isShippedCode(file: string): boolean {
@@ -15,8 +15,8 @@ function isShippedCode(file: string): boolean {
 }
 
 function parseTitle(title: string): { addsNote: boolean; tooling: boolean } {
-  const [, type = "", scope] = titlePattern.exec(title) ?? [];
-  return { addsNote: noteTypes.has(type), tooling: scope === "tooling" };
+  const match = titlePattern.exec(title);
+  return { addsNote: noteTypes.has(match?.[1]), tooling: match?.[2] === "tooling" };
 }
 
 export function wantsChangedFiles(title: string): boolean {

@@ -32,6 +32,20 @@ describe("checkImports", () => {
     ).toEqual([]);
   });
 
+  test("resolves a package that exports only for Node", async () => {
+    expect(
+      await rulesBroken({
+        "src/dev/diff/index.ts": "export type E = 1;",
+        "node_modules/node-only/package.json": JSON.stringify({
+          name: "node-only",
+          exports: { ".": { node: "./index.js" } },
+        }),
+        "node_modules/node-only/index.js": "export default 1;",
+        "scripts/tool.ts": 'import value from "node-only";\nexport { value };',
+      }),
+    ).toEqual([]);
+  });
+
   test("fails when only scripts hold modules", async () => {
     expect(
       await rulesBroken({ "src/.keep": "", "scripts/tool.ts": "export const t = 1;" }),

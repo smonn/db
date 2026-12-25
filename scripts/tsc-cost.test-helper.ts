@@ -19,8 +19,8 @@ export const diagnostics = (types: number, instantiations: number): string =>
  * A directory with a fake `node_modules/.bin/tsc`, for a test that runs `tsc-cost.ts` against a
  * temp git repository without paying for a real tsc. Each run appends its directory to the log
  * and prints `cost.txt` plus a check time of its run number in tenths of a second; it exits 3
- * when `node_modules` is not linked into the tree, 2 with an error when `fail.txt` exists, and
- * sleeps for 30 seconds when `slow.txt` exists.
+ * when `node_modules` is not linked into the tree, 4 when it is not asked for diagnostics alone,
+ * 2 with an error when `fail.txt` exists, and sleeps for 30 seconds when `slow.txt` exists.
  */
 export function createFixture(): Fixture {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tsc-cost-test-")));
@@ -37,6 +37,7 @@ export function createFixture(): Fixture {
       "#!/bin/sh",
       `pwd -P >> "${log}"`,
       "test -f node_modules/marker || exit 3",
+      'test "$*" = "--noEmit --extendedDiagnostics" || exit 4',
       "if [ -e slow.txt ]; then exec sleep 30; fi",
       'if [ -e fail.txt ]; then echo "error TS1: boom"; exit 2; fi',
       "cat cost.txt",

@@ -50,6 +50,7 @@ const publishJob = (pnpm: string): string[] => [
 /** The SHA `publishJob` pins for an action, so test fixtures follow Renovate's bumps. */
 export function pinnedSha(action: string): string {
   const prefix = `    - uses: ${action}@`;
+  // Stryker disable next-line StringLiteral: 1 survivor: the pnpm version fills only the version line, which no action prefix matches
   const line = publishJob("").find((text) => text.startsWith(prefix));
   if (line === undefined) throw new Error(`publishJob pins no ${action}.`);
   return line.slice(prefix.length);

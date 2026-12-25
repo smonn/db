@@ -35,12 +35,15 @@ describe("checkReleaseNote files", () => {
     },
   );
 
-  test.each([shippedCode, "package.json", "tsdown.config.ts", "src/dev/cli/bin.ts"])(
-    "accepts a feat that changes %s",
-    (file) => {
-      expect(checkReleaseNote("feat(queries): x", ["scripts/a.ts", file])).toEqual([]);
-    },
-  );
+  test.each([
+    shippedCode,
+    "package.json",
+    "tsdown.config.ts",
+    "src/dev/cli/bin.ts",
+    "src/a.test.tsx",
+  ])("accepts a feat that changes %s", (file) => {
+    expect(checkReleaseNote("feat(queries): x", ["scripts/a.ts", file])).toEqual([]);
+  });
 
   test.each(["src/a.test.ts", "src/a.test-helper.ts", "xsrc/a.ts"])(
     "does not count %s as shipped",
@@ -61,6 +64,12 @@ describe("checkReleaseNote files", () => {
       ]);
     },
   );
+
+  test("lists every shipped file a tooling title changes", () => {
+    expect(checkReleaseNote("chore(tooling): x", ["src/a.ts", "src/b.ts"])).toEqual([
+      'PR title "chore(tooling): x" says tooling, but the PR changes shipped code: src/a.ts, src/b.ts',
+    ]);
+  });
 
   test("lets chore(tooling) edit package.json, tests, and scripts", () => {
     const files = ["package.json", "tsdown.config.ts", "src/a.test.ts", "scripts/a.ts"];
@@ -89,10 +98,13 @@ describe("wantsChangedFiles", () => {
     },
   );
 
-  test.each(["chore(deps): x", "docs(adr): propose x", "chore: x", "not a title"])(
-    "skips the diff for %s",
-    (title) => {
-      expect(wantsChangedFiles(title)).toBe(false);
-    },
-  );
+  test.each([
+    "chore(deps): x",
+    "docs(adr): propose x",
+    "chore: x",
+    "not a title",
+    'Revert "feat: x"',
+  ])("skips the diff for %s", (title) => {
+    expect(wantsChangedFiles(title)).toBe(false);
+  });
 });

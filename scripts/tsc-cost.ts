@@ -29,7 +29,7 @@ function runTsc(root: string, cwd: string, signal: AbortSignal): Promise<string>
     execFile(
       join(root, "node_modules", ".bin", "tsc"),
       ["--noEmit", "--extendedDiagnostics"],
-      { cwd, encoding: "utf8", signal },
+      { cwd, signal },
       (error, stdout) => {
         if (error === null) resolve(stdout);
         else reject(new Error(`tsc failed in ${cwd}:\n${stdout}`, { cause: error }));

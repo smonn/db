@@ -21,6 +21,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import pkg from "../package.json" with { type: "json" };
+import type { UserConfig } from "tsdown";
 import tsdown from "../tsdown.config.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -181,8 +182,8 @@ export function specifierPaths(
   return Object.fromEntries(pairs);
 }
 
-function entries(): Record<string, unknown> {
-  const { entry } = tsdown;
+/** The built entry names and their sources, when tsdown's `entry` is a map. */
+export function entryMap(entry: UserConfig["entry"]): Record<string, unknown> {
   return typeof entry === "object" && !Array.isArray(entry) ? entry : {};
 }
 
@@ -192,11 +193,12 @@ function writeProject(root: string, project: string, sources: ReadonlyMap<string
     extends: join(root, "tsconfig.json"),
     // Examples run as a user would write them, so the repo's own strictness extras stay off.
     compilerOptions: {
-      paths: specifierPaths(pkg.name, pkg.exports, entries(), root),
+      paths: specifierPaths(pkg.name, pkg.exports, entryMap(tsdown.entry), root),
       noUnusedLocals: false,
       isolatedDeclarations: false,
       noPropertyAccessFromIndexSignature: false,
     },
+    // Stryker disable next-line StringLiteral: 1 survivor: an empty include takes the whole project, whose only inputs are the .ts blocks
     include: ["./**/*.ts"],
   };
   writeFileSync(join(project, "tsconfig.json"), JSON.stringify(config));
@@ -212,16 +214,17 @@ function typecheck(root: string, sources: ReadonlyMap<string, Source>): string |
   const project = mkdtempSync(join(tmpdir(), "check-readme-examples-"));
   try {
     writeProject(root, project, sources);
-    const tsc = spawnSync(
-      join(root, "node_modules/.bin/tsc"),
-      ["-p", project, "--pretty", "false"],
-      { encoding: "utf8" },
-    );
+    const tsc = spawnSync(join(root, "node_modules/.bin/tsc"), [
+      "-p",
+      project,
+      "--pretty",
+      "false",
+    ]);
     if (tsc.error !== undefined) return `could not run tsc: ${tsc.error.message}`;
-    const output = `${tsc.stdout}${tsc.stderr}`.trim();
+    const output = `${tsc.stdout.toString()}${tsc.stderr.toString()}`.trim();
     return tsc.status === 0 ? undefined : mapOutput(output, sources, project);
   } finally {
-    rmSync(project, { recursive: true, force: true });
+    rmSync(project, { recursive: true });
   }
 }
 
