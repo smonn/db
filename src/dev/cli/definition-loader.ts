@@ -17,11 +17,13 @@ export type LoadOptions = {
 
 const LOAD_TIMEOUT_MS = 10_000;
 
+// Stryker disable next-line StringLiteral: 1 survivor: only the built package reads it, and Stryker skips the tests that pack it.
+const BUILT_WORKER = "./definition-worker.mjs";
+
 // The built package can't run the TypeScript source, since Node won't strip types under
 // node_modules, so tsdown builds the Worker as its own entry beside the code that starts it.
-const WORKER = import.meta.url.endsWith(".ts")
-  ? "./definition-worker.ts"
-  : "./definition-worker.mjs";
+// Stryker disable next-line StringLiteral: 1 survivor: only the built package has another ending, and Stryker skips the tests that pack it.
+const WORKER = import.meta.url.endsWith(".ts") ? "./definition-worker.ts" : BUILT_WORKER;
 
 /**
  * Loads the Definition file at `file` in a fresh Worker, since the ESM cache keeps the first import

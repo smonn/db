@@ -38,7 +38,7 @@ type ResolveArgs = Parameters<NonNullable<RegisterHooksOptions["resolve"]>>;
  * Resolves `specifier`, and when a relative one fails, adds the file it names to `files`, so watch
  * watches where a new import will appear.
  */
-function resolveNoting(
+export function resolveNoting(
   specifier: ResolveArgs[0],
   context: ResolveArgs[1],
   nextResolve: ResolveArgs[2],
@@ -68,7 +68,7 @@ async function importNamingModule(file: string, graph: ReadonlySet<string>): Pro
  * The module of the graph that `error`'s stack names first: a throw's top frame, as a file URL, or
  * a syntax error's first line, as a path.
  */
-function failingModule(error: unknown, graph: ReadonlySet<string>): string | undefined {
+export function failingModule(error: unknown, graph: ReadonlySet<string>): string | undefined {
   if (!(error instanceof Error) || error.stack === undefined) return undefined;
   const { stack } = error;
   const named = [...graph]
