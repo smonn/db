@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineDatabase, defineEnum, defineTable, type Codec } from "../definition/index.ts";
-import { decoderFor, encodeValue } from "./codecs.ts";
+import { assignedParam, decoderFor, encodeValue } from "./codecs.ts";
 
 const times = (factor: number) => vi.fn<(n: number) => number>((n) => n * factor);
 
@@ -79,6 +79,20 @@ describe("encodeValue", () => {
       cause: { message: "An array element is undefined" },
     });
     expect(encodeScalar).toHaveBeenCalledExactlyOnceWith(1);
+  });
+});
+
+describe("assignedParam", () => {
+  it("binds the value of an unknown column as it is", () => {
+    expect(assignedParam(t, "missing", 5).toSql()).toStrictEqual({ text: "$1", params: [5] });
+  });
+
+  it("binds a jsonb value its codec encodes as undefined as a SQL NULL", () => {
+    encodeWhole.mockReturnValueOnce(undefined);
+    expect(assignedParam(t, "doc", { a: 1 }).toSql()).toStrictEqual({
+      text: "$1::text::jsonb",
+      params: [null],
+    });
   });
 });
 

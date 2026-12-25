@@ -150,6 +150,16 @@ describe("update renders", () => {
     ).toThrow("returning needs at least one column");
   });
 
+  it("refuses returning a value that is no column, naming its key", () => {
+    expect(() =>
+      update(users)
+        .set({ n: 4 })
+        .allRows()
+        // @ts-expect-error -- a string is no column or Expr
+        .returning(() => ({ id: "id" })),
+    ).toThrow('returning: "id" is no column or Expr');
+  });
+
   it("is refused inside sql at each unfinished step", () => {
     expect(() => sql`select ${update(users)}`).toThrow(
       "sql takes values, not statements: value 1 is an unfinished statement",

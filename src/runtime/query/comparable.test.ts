@@ -17,6 +17,8 @@ const { columns } = defineTable((c) => ({
   integer: c.integer(),
   numeric: c.numeric(10, 2),
   integers: c.integer().array(),
+  numerics: c.numeric().array(),
+  preciseNumerics: c.numeric(10, 2).array(),
   bigints: c.bigint().array(),
   text: c.text(),
   texts: c.text().array(),
@@ -42,6 +44,7 @@ describe("assertComparable", () => {
     expect(compare("integer", "numeric")).not.toThrow();
     expect(compare("text", "textDomain")).not.toThrow();
     expect(compare("varchars", "longVarchars")).not.toThrow();
+    expect(compare("numerics", "preciseNumerics")).not.toThrow();
     expect(compare("moodDomain", "moodDomain")).not.toThrow();
     expect(compare("moodDomain", "mood")).not.toThrow();
     expect(compare("mood", "moodDomain")).not.toThrow();
@@ -53,6 +56,9 @@ describe("assertComparable", () => {
     );
     expect(compare("moodDomain", "twin")).toThrow(
       'Can\'t compare "t"."moodDomain" with "u"."twin"',
+    );
+    expect(compare("moodDomain", "twinDomain")).toThrow(
+      'Can\'t compare "t"."moodDomain" with "u"."twinDomain"',
     );
     expect(compare("mood", "twinDomain")).toThrow(
       'Can\'t compare "t"."mood" with "u"."twinDomain"',

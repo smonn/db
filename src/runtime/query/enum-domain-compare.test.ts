@@ -141,7 +141,11 @@ describe("a comparison with an enum domain column", () => {
       from(partial.public.t)
         .where((r) => r.d.eq("ok"))
         .toSql(),
-    ).toThrow(`Can't compare column "d" of "public"."t": its domain is not in the Database`);
+    ).toThrow(
+      new Error(
+        `Can't compare column "d" of "public"."t": its domain is not in the Database; roll it up beside the tables in a schema`,
+      ),
+    );
   });
 
   it("names the column and table when the enum under the domain isn't in the Database", () => {
@@ -151,7 +155,11 @@ describe("a comparison with an enum domain column", () => {
       from(partial.public.t)
         .where((r) => r.d.eq("ok"))
         .toSql(),
-    ).toThrow(`Can't compare column "d" of "public"."t": its enum is not in the Database`);
+    ).toThrow(
+      new Error(
+        `Can't compare column "d" of "public"."t": its enum is not in the Database; roll it up beside the tables in a schema`,
+      ),
+    );
   });
 
   describe("against another column", () => {

@@ -109,8 +109,11 @@ describe("parseBytea", () => {
     ["é", 0],
     ["\u007F", 0],
   ])("refuses malformed escape text %j, naming the offset", (text, offset) => {
+    // Vitest passes `toThrow(<string>)` when the call throws undefined, but not `toThrow(<Error>)`.
     expect(() => parseBytea(text)).toThrow(
-      `Can't read bytea at offset ${offset}: ${JSON.stringify(text.slice(offset, offset + 20))}`,
+      new Error(
+        `Can't read bytea at offset ${offset}: ${JSON.stringify(text.slice(offset, offset + 20))}`,
+      ),
     );
   });
 

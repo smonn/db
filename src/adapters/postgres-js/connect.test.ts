@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { postgresJsConnect } from "./connect.ts";
 import {
+  backendRunning,
   terminateBackendRunning,
   testServerUrl,
   useTestDatabase,
@@ -44,6 +45,18 @@ describe("postgresJsConnect", () => {
     ]);
 
     await connection.close();
+  });
+
+  it("closes without waiting for a running statement", async () => {
+    const running = "select pg_sleep(30) as outlived";
+    const connection = await db.connect(db.name);
+    const failed = connection.driver.query(running);
+    await Promise.all([
+      expect(failed).rejects.toMatchObject({ code: "CONNECTION_DESTROYED" }),
+      backendRunning(db.driver, running).then(() => connection.close()),
+    ]);
+
+    await terminateBackendRunning(db.driver, running);
   });
 
   it("keeps a caller's DateStyle order", async () => {

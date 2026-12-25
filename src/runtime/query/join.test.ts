@@ -229,17 +229,20 @@ describe("column operands", () => {
   });
 
   it("names a self-joined column by its alias and SQL name", () => {
-    const dbs = defineDatabase({
-      public: {
-        notes: defineTable((c) => ({
-          mood: c.enum(mood),
-          plain: c.domain(defineDomain((d) => d.enum(defineEnum(["sad", "ok"])))),
-        })),
+    const dbs = defineDatabase(
+      {
+        public: {
+          notes: defineTable((c) => ({
+            mood: c.enum(mood).name("current_mood"),
+            plain: c.domain(defineDomain((d) => d.enum(defineEnum(["sad", "ok"])))),
+          })),
+        },
       },
-    });
+      { casing: "snake_case" },
+    );
     const notes = dbs.public.notes;
     expect(() => from(notes).innerJoin(notes, (a, b) => b.plain.eq(a.mood))).toThrow(
-      'Can\'t compare "notes_2"."plain" with "notes"."mood"',
+      'Can\'t compare "notes_2"."plain" with "notes"."current_mood"',
     );
   });
 });

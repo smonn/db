@@ -48,6 +48,10 @@ describe("select", () => {
   });
 
   it("refuses a selection with no columns", () => {
+    // @ts-expect-error -- a string is no column or Expr
+    expect(() => from(db.public.users).select(() => ({ id: "id" }))).toThrow(
+      'select: "id" is no column or Expr',
+    );
     expect(() => from(db.public.users).select(() => ({}))).toThrow(
       "select needs at least one column",
     );

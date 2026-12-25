@@ -4,9 +4,23 @@ import {
   useTestDatabase,
   whileMigrationLockHeld,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { acquireMigrationLock } from "./migration-lock.ts";
+import { acquireMigrationLock, sleep } from "./migration-lock.ts";
 
 const db = useTestDatabase();
+
+describe("sleep", () => {
+  it("takes its listener off the signal once its time is up", async () => {
+    const { signal } = new AbortController();
+    const added = vi.spyOn(signal, "addEventListener");
+    const removed = vi.spyOn(signal, "removeEventListener");
+
+    await sleep(1, signal);
+
+    const listener = added.mock.calls[0]?.[1];
+    expect(listener).toBeTypeOf("function");
+    expect(removed).toHaveBeenCalledExactlyOnceWith("abort", listener);
+  });
+});
 
 describe("acquireMigrationLock", () => {
   it("polls again when a poll returns no row", async () => {
