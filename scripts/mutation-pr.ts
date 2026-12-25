@@ -38,14 +38,19 @@ export const mutableChanges = (changed: string[], mutable: string[]): string[] =
 
 /** The lines a hunk adds or changes, plus the line below a disable it removes, which that excused. */
 function hunkLines(hunk: string): number[] {
-  const [, first, length = "1"] = HUNK.exec(hunk) ?? [];
+  const match = HUNK.exec(hunk);
+  if (match === null) return [];
+  const [, first, length = "1"] = match;
   const start = Number(first);
   const count = Number(length);
   const lines = Array.from({ length: count }, (_, offset) => start + offset);
-  const removed = hunk.split("\n").findLast((line) => line.startsWith("-")) ?? "";
-  const code = removed.slice(1);
+  const removed = hunk.split("\n").filter((line) => line.startsWith("-"));
+  const code = removed.map((line) => line.slice(1)).slice(-1);
   // A hunk that adds nothing names the line above it.
-  return markDisables(code) === code ? lines : [...lines, start + Math.max(count, 1)];
+  const below = code.some((line) => markDisables(line) !== line)
+    ? [start + Math.max(count, 1)]
+    : [];
+  return [...lines, ...below];
 }
 
 /** The lines to mutate that each file gains or changes, from a zero-context unified diff. */
@@ -54,7 +59,8 @@ export function changedLines(diff: string): Map<string, Set<number>> {
   for (const section of diff.split(/^diff /mu)) {
     const file = NEW_FILE.exec(section)?.[1];
     if (file === undefined) continue;
-    const [, ...hunks] = section.split(/^(?=@@ )/mu);
+    // The part before the first hunk matches no hunk header.
+    const hunks = section.split(/^(?=@@ )/mu);
     result.set(file, new Set(hunks.flatMap((hunk) => hunkLines(hunk))));
   }
   return result;

@@ -70,6 +70,11 @@ describe("changedLines", () => {
     expect(linesIn(diff, "src/a.ts")).toEqual([4]);
   });
 
+  test("keeps the hunks after a line that mentions a diff", () => {
+    const diff = ["+++ b/src/a.ts", "@@ -1 +1 @@", "+a diff of b", "@@ -4 +4 @@"].join("\n");
+    expect(linesIn(diff, "src/a.ts")).toEqual([1, 4]);
+  });
+
   test("adds the line below a removed disable, which the disable excused", () => {
     const disable = "-  // Stryker disable next-line StringLiteral: 1 survivor: reason";
     expect(linesOf("@@ -5 +4,0 @@", disable)).toEqual([5]);
