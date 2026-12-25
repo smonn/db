@@ -1,30 +1,28 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { type Deps, header, main } from "./mutation-pr.ts";
 
-const diff = ["+++ b/src/a.ts", "@@ -1 +1 @@", "-a", "+b"].join("\n");
+const diff = ["+++ b/src/a.ts", "@@ -1 +1,2 @@", "+++ b/README.md", "@@ -1 +1 @@"].join("\n");
 
-const report = {
-  files: {
-    "src/a.ts": {
-      source: "x",
-      mutants: [
-        { mutatorName: "StringLiteral", status: "Survived", location: { start: { line: 1 } } },
-        { mutatorName: "StringLiteral", status: "Survived", location: { start: { line: 5 } } },
-      ],
-    },
-  },
-};
+const mutant = (line: number, status: string, statusReason?: string) => ({
+  mutatorName: "StringLiteral",
+  status,
+  statusReason,
+  location: { start: { line } },
+});
+
+const reportOf = (...mutants: ReturnType<typeof mutant>[]) => ({
+  files: { "src/a.ts": { source: "x", mutants } },
+});
 
 function deps(overrides: Partial<Deps> = {}): Deps & { written: string[] } {
   const written: string[] = [];
   const clock = [1000, 4000];
   return {
-    git: vi.fn<Deps["git"]>((args) =>
-      args.includes("--name-only") ? "src/a.ts\nREADME.md\n" : diff,
-    ),
+    git: vi.fn<Deps["git"]>(() => diff),
     mutable: () => ["src/a.ts", "src/b.ts"],
+    source: () => "x",
     stryker: vi.fn<Deps["stryker"]>(),
-    report: () => report,
+    report: () => reportOf(mutant(1, "Survived"), mutant(2, "Ignored", "Static mutant (x)")),
     now: () => clock.shift() ?? 0,
     write: (text) => {
       written.push(text);
@@ -34,52 +32,76 @@ function deps(overrides: Partial<Deps> = {}): Deps & { written: string[] } {
   };
 }
 
-test("says no mutable file changed, and runs no Stryker", () => {
-  const d = deps({ git: () => "README.md\n" });
+afterEach(() => {
+  process.exitCode = undefined;
+});
+
+test("says no mutable line changed, and runs no Stryker", () => {
+  const d = deps({ git: () => "+++ b/README.md\n@@ -1 +1 @@" });
   main({}, d);
-  expect(d.written).toEqual(["No mutable files changed.\n"]);
+  expect(d.written).toEqual(["No mutable lines changed.\n"]);
+  expect(d.stryker).not.toHaveBeenCalled();
+  expect(process.exitCode).toBeUndefined();
+});
+
+test("runs no Stryker for a file that only lost lines", () => {
+  const d = deps({ git: () => "+++ b/src/a.ts\n@@ -5,3 +4,0 @@" });
+  main({}, d);
+  expect(d.written).toEqual(["No mutable lines changed.\n"]);
   expect(d.stryker).not.toHaveBeenCalled();
 });
 
-test("runs Stryker on the changed mutable files and summarizes by changed line", () => {
+test("mutates the changed lines, and fails on a survivor", () => {
   const d = deps();
   main({}, d);
-  expect(d.stryker).toHaveBeenCalledExactlyOnceWith(["src/a.ts"]);
+  expect(d.stryker).toHaveBeenCalledExactlyOnceWith(["src/a.ts:1-2"]);
   const text = d.written.join("");
   expect(text).toContain("### Survivors on lines this PR changed (1)");
   expect(text).toContain("| `src/a.ts` | 1 |");
-  expect(text).toContain("### Other survivors in the changed files (1)");
-  expect(text).toContain("| `src/a.ts` | 5 |");
+  expect(text).toContain("every related test: 1");
   expect(text).toContain("Run time: 3s");
+  expect(process.exitCode).toBe(1);
 });
 
-test("skips and says so when the changed files hold no mutants, so Stryker wrote no report", () => {
-  const d = deps({ git: vi.fn<Deps["git"]>(() => "src/b.ts\n"), report: () => {} });
+test("passes when no mutant survives", () => {
+  const d = deps({ report: () => reportOf(mutant(1, "Killed")) });
   main({}, d);
-  expect(d.stryker).toHaveBeenCalledExactlyOnceWith(["src/b.ts"]);
+  expect(d.written.join("")).toContain("No mutant survives.");
+  expect(process.exitCode).toBeUndefined();
+});
+
+test("also mutates the line below a disable the PR changed", () => {
+  const source = "// Stryker expect next-line StringLiteral: 1 survivor: reason\nx";
+  const d = deps({ git: () => "+++ b/src/a.ts\n@@ -1 +1 @@", source: () => source });
+  main({}, d);
+  expect(d.stryker).toHaveBeenCalledExactlyOnceWith(["src/a.ts:1-2"]);
+});
+
+test("passes and says so when the changed lines hold no mutants, so Stryker wrote no report", () => {
+  const d = deps({ report: () => {} });
+  main({}, d);
   const text = d.written.join("");
-  expect(text).toContain("Skipped: the changed files hold no mutants. Run time: 3s");
+  expect(text).toContain("Skipped: the changed lines hold no mutants. Run time: 3s");
   expect(text).not.toContain("No mutant survives.");
-  expect(d.git).toHaveBeenCalledTimes(1);
+  expect(process.exitCode).toBeUndefined();
 });
 
 test("diffs HEAD^1 against HEAD unless PR_DIFF_BASE says otherwise", () => {
   const d = deps();
   main({}, d);
-  expect(d.git).toHaveBeenNthCalledWith(1, [
+  expect(d.git).toHaveBeenCalledExactlyOnceWith([
     "diff",
-    "--name-only",
-    "--diff-filter=d",
+    "--unified=0",
+    "--no-color",
     "HEAD^1",
     "HEAD",
   ]);
-  expect(d.git).toHaveBeenNthCalledWith(2, ["diff", "--unified=0", "--no-color", "HEAD^1", "HEAD"]);
   const other = deps();
   main({ PR_DIFF_BASE: "abc123" }, other);
-  expect(other.git).toHaveBeenNthCalledWith(1, [
+  expect(other.git).toHaveBeenCalledExactlyOnceWith([
     "diff",
-    "--name-only",
-    "--diff-filter=d",
+    "--unified=0",
+    "--no-color",
     "abc123",
     "HEAD",
   ]);

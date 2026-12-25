@@ -27,11 +27,11 @@ test("git runs git and returns its output as text", () => {
   expect(execFileSync).toHaveBeenCalledExactlyOnceWith("git", ["diff"], { encoding: "utf8" });
 });
 
-test("stryker runs the local binary on the files, allowing an empty run, with its output passed through", () => {
-  realDeps({}).stryker(["a.ts", "b.ts"]);
+test("stryker runs the local binary on the ranges without static mutants, allowing an empty run, with its output passed through", () => {
+  realDeps({}).stryker(["a.ts:1-2", "b.ts:3-3"]);
   expect(execFileSync).toHaveBeenCalledExactlyOnceWith(
     "node_modules/.bin/stryker",
-    ["run", "--allowEmpty", "--mutate", "a.ts,b.ts"],
+    ["run", "--allowEmpty", "--ignoreStatic", "--mutate", "a.ts:1-2,b.ts:3-3"],
     { stdio: "inherit" },
   );
 });
@@ -56,6 +56,12 @@ test("mutable expands every mutate glob from the working directory", () => {
   expect(mutatedFiles.mock.calls[0]?.[1]).toBe(process.cwd());
   expect(mutatedFiles.mock.calls[0]?.[0]).toContain("scripts/**/*.ts");
   expect(mutatedFiles.mock.calls[0]?.[0]).toContain("src/runtime/**/*.ts");
+});
+
+test("source reads a file as text", () => {
+  readFileSync.mockReturnValue("text");
+  expect(realDeps({}).source("src/a.ts")).toBe("text");
+  expect(readFileSync).toHaveBeenCalledExactlyOnceWith("src/a.ts", "utf8");
 });
 
 test("report is undefined when Stryker wrote none", () => {
