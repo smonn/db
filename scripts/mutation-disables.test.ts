@@ -151,10 +151,11 @@ describe("checkDisables", () => {
 
   test("runs nothing when no file holds a disable", async () => {
     write("clean.ts", "f();\n");
+    write("other.ts", "f();\n");
     const run = vi.fn<RunStryker>();
-    await checkDisables(["clean.ts"], dir, run, noInterrupt);
+    await checkDisables(["clean.ts", "other.ts"], dir, run, noInterrupt);
     expect(run).not.toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith("No Stryker disable comments in clean.ts");
+    expect(console.log).toHaveBeenCalledWith("No Stryker disable comments in clean.ts, other.ts");
   });
 
   test("names a missing file and rewrites nothing", async () => {
@@ -268,6 +269,18 @@ describe("main", () => {
     await main(["--mutate", "gone.ts"], dir);
     expect(vi.mocked(console.error).mock.calls[0]?.[0]).toContain("gone.ts");
     expect(process.exitCode).toBe(1);
+  });
+
+  test("reads its arguments from the process by default", async () => {
+    write("clean.ts", "f();\n");
+    vi.spyOn(process, "argv", "get").mockReturnValue([
+      "node",
+      "mutation-disables.ts",
+      "--mutate",
+      "clean.ts",
+    ]);
+    await main(undefined, dir);
+    expect(console.log).toHaveBeenCalledWith("No Stryker disable comments in clean.ts");
   });
 
   test("checks the files it is given", async () => {
