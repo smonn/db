@@ -39,9 +39,9 @@ export type WatchOptions = {
   /** The migrations folder, as an absolute path. */
   readonly migrations: string;
   readonly trackingSchema: string;
-  readonly strict?: { readonly config: string } | undefined;
-  readonly log?: ((line: string) => void) | undefined;
-  readonly onInterrupt?: OnInterrupt | undefined;
+  readonly strict?: { readonly config: string };
+  readonly log?: (line: string) => void;
+  readonly onInterrupt?: OnInterrupt;
   /** Stops watching. It ends a Definition load or a lock wait in progress; the rest of a run goes on. */
   readonly signal: AbortSignal;
   /** How often to check the session holding the watcher lock, in milliseconds. */
@@ -144,7 +144,7 @@ async function runOnce(
   const before = await options.fileSystem.readFile(currentPath);
   try {
     const loaded = await loadGraph(options, state);
-    const result = await generateFromCatalog({ ...generateOptions(options), definition: loaded });
+    const result = await generateFromCatalog({ ...options, definition: loaded });
     state.written = await contentAfter(result, before);
     options.report({ ...timing(), ok: true, result });
   } catch (error) {
@@ -188,21 +188,6 @@ async function loadGraph(options: WatchOptions, state: WatchState): Promise<Load
   }
 }
 
-function generateOptions(options: WatchOptions) {
-  const { driver, connect, fileSystem, migrations, trackingSchema, signal } = options;
-  return {
-    driver,
-    connect,
-    fileSystem,
-    migrations,
-    trackingSchema,
-    signal,
-    ...(options.strict === undefined ? {} : { strict: options.strict }),
-    ...(options.log === undefined ? {} : { log: options.log }),
-    ...(options.onInterrupt === undefined ? {} : { onInterrupt: options.onInterrupt }),
-  };
-}
-
 /** The module graph a failed load resolved before it failed, which its error carries. */
 function filesOf(error: unknown): string[] {
   const files: unknown = error instanceof Error ? Reflect.get(error, "files") : undefined;
@@ -214,6 +199,6 @@ async function contentAfter(
   result: GeneratedFiles,
   before: string | undefined,
 ): Promise<string | undefined> {
-  if (result.file === "written") return (await writeCurrent(result.sql ?? "")).content;
+  if (result.file === "written") return (await writeCurrent(result.sql!)).content;
   return result.file === "removed" ? undefined : before;
 }

@@ -62,6 +62,7 @@ function watchIfPresent(
     watcher.on("error", onError);
     return watcher;
   } catch {
-    return undefined;
+    // Deleted since it was found; the next run watches it again if it's back.
   }
+  return undefined;
 }
