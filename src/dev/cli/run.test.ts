@@ -10,7 +10,7 @@ import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { withShadowDatabases } from "../shadow/index.ts";
 import type { Project } from "./project.ts";
-import { run } from "./run.ts";
+import { run, withDriver } from "./run.ts";
 
 // Every other test here runs the real function; the sweep test swaps it once.
 vi.mock("../shadow/index.ts", async (importOriginal) => {
@@ -104,6 +104,17 @@ it("closes its connections once the command settles", async () => {
     );
     expect(rows).toStrictEqual([{ open: 0 }]);
   });
+});
+
+it("cuts off a statement still running instead of waiting for it", async () => {
+  let sleeping: Promise<unknown> | undefined;
+
+  await withDriver(projectWith(), (driver) => {
+    sleeping = driver.query("select pg_sleep(3)").catch((error: unknown) => error);
+    return Promise.resolve();
+  });
+
+  expect(await sleeping).toBeInstanceOf(Error);
 });
 
 it("writes a commit's file and prints its path relative to the working directory", async () => {
