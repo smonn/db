@@ -1,4 +1,4 @@
-import type { Enum, Table } from "../definition/index.ts";
+import type { Domain, Table } from "../definition/index.ts";
 import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
@@ -39,8 +39,12 @@ function mapElements(value: unknown, step: (element: unknown) => unknown): unkno
 }
 
 /** Runs the column's codec on one value, or on one element of an array column. */
-function elementEncoder(table: Table, column: string): (base: unknown) => unknown {
-  const codec = table.columns[column]?.["~codec"];
+function elementEncoder(
+  table: Table,
+  column: string,
+  definition: Column,
+): (base: unknown) => unknown {
+  const codec = definition["~codec"];
   if (codec === undefined) return (base) => base;
   return (base) => {
     try {
@@ -54,7 +58,7 @@ function elementEncoder(table: Table, column: string): (base: unknown) => unknow
 function encode(table: Table, column: string, value: unknown): unknown {
   const definition = table.columns[column];
   if (definition === undefined) return value;
-  const run = elementEncoder(table, column);
+  const run = elementEncoder(table, column, definition);
   return definition.state.array ? mapElements(value, run) : run(value);
 }
 
@@ -112,13 +116,15 @@ function isJsonDomain(definition: Column): boolean {
 // domain, and as plain text before that. These bases' serializers rewrite text this layer has
 // already written (boolean's only under `infer: true`), so such a param goes out as `text` and
 // Postgres casts it.
-function domainArrayCast(definition: Column): Fragment | undefined {
+function domainArrayCast(
+  definition: Column,
+): { readonly domainType: Domain; readonly cast: Fragment } | undefined {
   const { array, domainType } = definition.state;
   if (!array || domainType === undefined) return undefined;
   const base = elementSqlType(definition);
-  if (jsonTypes.has(base)) return fragment`jsonb[]`;
-  if (base === "bytea") return fragment`bytea[]`;
-  return base === "boolean" ? fragment`boolean[]` : undefined;
+  if (jsonTypes.has(base)) return { domainType, cast: fragment`jsonb[]` };
+  if (base === "bytea") return { domainType, cast: fragment`bytea[]` };
+  return base === "boolean" ? { domainType, cast: fragment`boolean[]` } : undefined;
 }
 
 /**
@@ -136,12 +142,8 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
     return fragment`${encoded === null ? null : jsonText(table, column, encoded)}::text::jsonb`;
   }
   if (isPlainJsonb(definition)) return jsonbParam(table, column, encoded);
-  const cast = domainArrayCast(definition);
-  return cast === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${cast}`;
-}
-
-function enumOfDomain({ state }: Column): Enum | undefined {
-  return state.array ? undefined : state.domainType?.base.enumType;
+  const asText = domainArrayCast(definition);
+  return asText === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${asText.cast}`;
 }
 
 function missingFromDatabase(table: Table, column: string, what: string): Error {
@@ -165,9 +167,9 @@ export function comparedParam(
   if (isPlainJsonb(definition))
     return jsonbParam(table, column, encodeValue(table, column, operand));
   const param = fragment`${encodeValue(table, column, operand)}`;
-  const { domainType } = definition.state;
-  if (domainType === undefined || domainArrayCast(definition) === undefined) return param;
-  const named = table.domainNames.get(domainType);
+  const asText = domainArrayCast(definition);
+  if (asText === undefined) return param;
+  const named = table.domainNames.get(asText.domainType);
   if (named === undefined) throw missingFromDatabase(table, column, "domain");
   return fragment`${param}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
 }
@@ -183,9 +185,10 @@ export function comparedColumn(
   definition: Column,
   sql: Fragment,
 ): Fragment {
-  const { domainType } = definition.state;
-  const enumType = enumOfDomain(definition);
-  if (domainType === undefined || enumType === undefined) return sql;
+  const { array, domainType } = definition.state;
+  if (array || domainType === undefined) return sql;
+  const { enumType } = domainType.base;
+  if (enumType === undefined) return sql;
   const domain = table.domainNames.get(domainType);
   if (domain === undefined) throw missingFromDatabase(table, column, "domain");
   const named = table.enumNames.get(enumType);
@@ -257,19 +260,17 @@ export function decoderFor(
   };
 }
 
-/** The value of `includes`: one element of an array column, through the codec that runs on each. */
-function encodeElement(table: Table, column: string, value: unknown): unknown {
-  return elementEncoder(table, column)(value);
-}
-
-/** The param `includes` binds: a jsonb array's element goes out as JSON, like any jsonb param. */
+/**
+ * The param `includes` binds, through the codec that runs on each element. A jsonb array's element
+ * goes out as JSON, like any jsonb param.
+ */
 export function elementParam(
   table: Table,
   column: string,
   definition: Column,
   value: unknown,
 ): Fragment {
-  const element = encodeElement(table, column, value);
+  const element = elementEncoder(table, column, definition)(value);
   return isPlainJsonbArray(definition) ? jsonbParam(table, column, element) : fragment`${element}`;
 }
 
@@ -283,5 +284,10 @@ export function encodeList(
   definition: Column,
   values: readonly unknown[],
 ): string {
-  return arrayText(table, column, definition, values.map(elementEncoder(table, column)));
+  return arrayText(
+    table,
+    column,
+    definition,
+    values.map(elementEncoder(table, column, definition)),
+  );
 }

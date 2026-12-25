@@ -87,22 +87,33 @@ describe.each([true, false])("a bare %s in a jsonb list", (value) => {
   });
 });
 
+describe("a null in a jsonb column", () => {
+  it("is written as a SQL NULL, not a JSON null", async () => {
+    await client.run(insert(flags).values({ id: 1, j: null }));
+
+    const rows = await client.all(from(flags).where((r) => r.j.isNull()));
+
+    expect(rows).toStrictEqual([{ id: 1, j: null, js: null }]);
+  });
+});
+
 describe("a value with no JSON form in a jsonb column", () => {
   it.each([
     ["function", () => 1],
     ["symbol", Symbol("s")],
   ])("fails on a %s", async (_, value) => {
-    await expect(client.run(insert(flags).values({ id: 1, j: value }))).rejects.toThrow(
-      /column "j" of "public"\."flags" as JSON/u,
-    );
+    await expect(client.run(insert(flags).values({ id: 1, j: value }))).rejects.toMatchObject({
+      message: 'Can\'t write column "j" of "public"."flags" as JSON',
+    });
   });
 });
 
 describe("a bare bigint in a jsonb column", () => {
-  it("fails naming the column", async () => {
-    await expect(client.run(insert(flags).values({ id: 1, j: 5n }))).rejects.toThrow(
-      /column "j" of "public"\."flags" as JSON/u,
-    );
+  it("fails naming the column, with the serializer's error as the cause", async () => {
+    await expect(client.run(insert(flags).values({ id: 1, j: 5n }))).rejects.toMatchObject({
+      message: 'Can\'t write column "j" of "public"."flags" as JSON',
+      cause: expect.any(TypeError) as unknown,
+    });
   });
 });
 

@@ -22,16 +22,28 @@ describe("postgresJsDriver without postgresJsTypes", () => {
     expect(() => postgresJsDriver(sql)).toThrow("postgresJsTypes");
   });
 
-  it.each(["bigint", "date", "timestamp", "timestamptz", "bytea"] as const)(
-    "refuses a client whose %s parser isn't postgresJsTypes'",
-    (name) => {
-      const sql = postgres(url, {
-        types: { ...postgresJsTypes, [name]: { ...postgresJsTypes[name], parse: String } },
-        connection: postgresJsConnection,
-      });
-      expect(() => postgresJsDriver(sql)).toThrow("postgresJsTypes");
-    },
-  );
+  it.each([
+    "bigint",
+    "date",
+    "timestamp",
+    "timestamptz",
+    "bytea",
+    "numberArray",
+    "booleanArray",
+    "jsonArray",
+    "bigintArray",
+    "dateArray",
+    "timestampArray",
+    "timestamptzArray",
+    "byteaArray",
+    "boxArray",
+  ] as const)("refuses a client whose %s parser isn't postgresJsTypes'", (name) => {
+    const sql = postgres(url, {
+      types: { ...postgresJsTypes, [name]: { ...postgresJsTypes[name], parse: String } },
+      connection: postgresJsConnection,
+    });
+    expect(() => postgresJsDriver(sql)).toThrow("postgresJsTypes");
+  });
 
   it("refuses a client where one OID of an array type has another parser", () => {
     const sql = postgres(url, {

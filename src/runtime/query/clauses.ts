@@ -64,13 +64,14 @@ export function decodeOutputs(outputs: readonly Output[]): Decode | undefined {
   const byTable = new Map<Table, (readonly [alias: string, column: string])[]>();
   for (const [alias, source] of outputs) {
     if (isExpr(source)) continue;
-    const columns = byTable.get(source.table) ?? [];
-    columns.push([alias, source.key]);
-    byTable.set(source.table, columns);
+    const columns = byTable.get(source.table);
+    if (columns === undefined) byTable.set(source.table, [[alias, source.key]]);
+    else columns.push([alias, source.key]);
   }
   const steps = [...byTable].flatMap(([table, columns]) => decoderFor(table, columns) ?? []);
-  if (steps.length <= 1) return steps[0];
-  return (row) => steps.reduce((next, step) => step(next), row);
+  const [first, ...rest] = steps;
+  if (first === undefined) return undefined;
+  return (row) => rest.reduce((next, step) => step(next), first(row));
 }
 
 /**

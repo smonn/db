@@ -106,13 +106,13 @@ describe("an expression key in the second callback's indexes", () => {
 
   it("rejects a value in the expression, which DDL cannot bind", () => {
     expect(load((r) => ({ columns: [sql`${r.n} + ${1}`], name: "ix" }))).toThrow(
-      "takes column references in an sql expression, not values",
+      "The table's indexes takes column references in an sql expression, not values",
     );
     expect(load((r) => ({ columns: [r.a], where: sql`${r.n} > ${0}` }))).toThrow(
-      "takes column references in an sql expression, not values",
+      "The table's indexes takes column references in an sql expression, not values",
     );
     expect(load((r) => ({ columns: [r.a], where: sql`${r.n} is not ${null}` }))).toThrow(
-      "takes column references in an sql expression, not values",
+      "The table's indexes takes column references in an sql expression, not values",
     );
   });
 

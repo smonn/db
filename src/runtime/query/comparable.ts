@@ -25,7 +25,7 @@ function typeOf(state: ComparedColumn["state"]): unknown {
   if (!state.array && state.domainType?.base.enumType !== undefined) {
     return state.domainType.base.enumType;
   }
-  return state.domainType ?? state.enumType ?? state.sqlType.replace(/\(.*\)$/u, "");
+  return state.domainType ?? state.enumType ?? state.sqlType.replace(/\(.*/u, "");
 }
 
 /**

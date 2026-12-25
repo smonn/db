@@ -101,7 +101,12 @@ export type Orderable = Ordering | SelectableColumn<unknown> | Expr;
 
 const predicate: (render: () => Fragment) => Predicate = expr;
 
-type RefEntry = { readonly source: ColumnSource; readonly compared: ComparedColumn };
+type RefEntry = {
+  readonly source: ColumnSource;
+  readonly compared: ComparedColumn;
+  /** The column as a comparison reads it. */
+  readonly comparable: () => Fragment;
+};
 
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
 const refEntries = new WeakMap<object, RefEntry>();
@@ -142,13 +147,8 @@ export function columnSql(source: ColumnSource): Fragment {
 }
 
 function entryOf(value: unknown): RefEntry | undefined {
+  // Stryker disable next-line ConditionalExpression, LogicalOperator: 4 survivors: WeakMap.get is undefined for a non-object, so the checks only narrow the type.
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
-}
-
-function comparedSource(source: ColumnSource): Fragment {
-  const definition = source.table.columns[source.key];
-  const sql = columnSql(source);
-  return definition === undefined ? sql : comparedColumn(source.table, source.key, definition, sql);
 }
 
 function refOf(source: ColumnSource, definition: Column): AnyRef {
@@ -169,7 +169,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       );
     }
     assertComparable(compared, other.compared);
-    return predicate(() => fragment`${comparable()} ${operator} ${comparedSource(other.source)}`);
+    return predicate(() => fragment`${comparable()} ${operator} ${other.comparable()}`);
   };
   const ref: AnyRef = {
     name,
@@ -195,7 +195,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     isNull: () => predicate(() => fragment`${column()} is null`),
     isNotNull: () => predicate(() => fragment`${column()} is not null`),
   };
-  refEntries.set(ref, { source, compared });
+  refEntries.set(ref, { source, compared, comparable });
   return ref;
 }
 

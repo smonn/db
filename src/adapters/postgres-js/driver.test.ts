@@ -176,6 +176,18 @@ describe("postgresJsDriver releasing a session to a one-connection pool", () => 
     expect((await pool.driver.query("select n from left_aborted")).rows).toStrictEqual([]);
   });
 
+  it("resets and keeps the connection when fn leaves a transaction aborted", async () => {
+    let inside: DriverRow = {};
+    const failed = pool.driver.session(async (session) => {
+      await session.execute("set search_path = nowhere");
+      inside = await backend(session);
+      await session.execute("begin");
+      await session.query("select 1 / 0");
+    });
+    await expect(failed).rejects.toThrow("division by zero");
+    expect(await backend(pool.driver)).toStrictEqual({ ...inside, path: '"$user", public' });
+  });
+
   it("rolls back a transaction fn leaves open", async () => {
     await pool.driver.execute("create table left_open (n int)");
     await pool.driver.session((session) =>

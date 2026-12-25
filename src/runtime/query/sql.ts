@@ -28,14 +28,14 @@ type Sql = {
   expr<V = unknown>(strings: TemplateStringsArray, ...values: unknown[]): Expr<V>;
 };
 
-type Refusal = { plural: string; noun: string; contained: string; hint: string };
+type Refusal = { plural: string; noun: string; hint: string };
 
-function refusalOf(plural: string, noun: string, hint: string, contained = noun): Refusal {
-  return { plural, noun, contained, hint };
+function refusalOf(plural: string, noun: string, hint: string): Refusal {
+  return { plural, noun, hint };
 }
 
 function statementRefusal(noun: string): Refusal {
-  return refusalOf("statements", noun, "", "a statement");
+  return refusalOf("statements", noun, "");
 }
 
 /** What an Expr or a ref is, where `sql.expr` can't render it in place. */
@@ -54,7 +54,7 @@ function renderedRefusal(value: unknown, within: boolean): Refusal | undefined {
  */
 function refusal(value: unknown, inlines: boolean, within: boolean): Refusal | undefined {
   const kind = statementKind(value);
-  if (kind !== undefined) return statementRefusal(kind);
+  if (kind !== undefined) return statementRefusal(within ? "a statement" : kind);
   if (isOrdering(value)) return refusalOf("orderings", "an ordering", ", which goes in orderBy");
   return inlines && !within ? undefined : renderedRefusal(value, within);
 }
@@ -85,7 +85,7 @@ function refuseNonValues(tag: string, values: readonly unknown[], inlines: boole
     const held = heldRefusal(value, inlines);
     if (held !== undefined) {
       throw new TypeError(
-        `${tag} takes values, not ${held.plural}: value ${index + 1} contains ${held.contained}${held.hint}`,
+        `${tag} takes values, not ${held.plural}: value ${index + 1} contains ${held.noun}${held.hint}`,
       );
     }
   }

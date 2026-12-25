@@ -145,6 +145,20 @@ describe("a generated column", () => {
     ).toThrow("The table's generated takes an object of sql expressions, keyed by column");
   });
 
+  it.each([
+    ["null", null],
+    ["a string", "a"],
+    ["a number", 1],
+  ])("refuses %s as the generated entry", (_, generated) => {
+    expect(() =>
+      defineTable(
+        (c) => ({ a: c.integer() }),
+        // @ts-expect-error -- generated is keyed by column
+        () => ({ generated }),
+      ),
+    ).toThrow("The table's generated takes an object of sql expressions, keyed by column");
+  });
+
   it("refuses an expression that isn't sql, or binds a value", () => {
     expect(() =>
       defineTable(

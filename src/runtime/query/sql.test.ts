@@ -30,10 +30,10 @@ describe("sql", () => {
       public: { users: defineTable((c) => ({ id: c.text().notNull() })) },
     });
     expect(() => sql`select * from (${sql`select 1`}) as one`).toThrow(
-      "sql takes values, not statements: value 1 is a statement",
+      new TypeError("sql takes values, not statements: value 1 is a statement"),
     );
     expect(() => sql`select ${1}, (${from(users.public.users)})`).toThrow(
-      "sql takes values, not statements: value 2 is a statement",
+      new TypeError("sql takes values, not statements: value 2 is a statement"),
     );
   });
 
@@ -90,7 +90,7 @@ describe("sql", () => {
       "sql.expr takes values, not statements: value 2 is a statement this copy of the package did not make",
     );
     expect(() => sql`select ${[foreign]}`).toThrow(
-      "sql takes values, not statements: value 1 contains a statement",
+      new TypeError("sql takes values, not statements: value 1 contains a statement"),
     );
   });
 
@@ -116,7 +116,7 @@ describe("sql", () => {
       public: { users: defineTable((c) => ({ id: c.text().notNull() })) },
     }).public;
     expect(() => sql`select ${fragment`(${sql`select 1`})`}`).toThrow(
-      "sql takes values, not statements: value 1 contains a statement",
+      new TypeError("sql takes values, not statements: value 1 contains a statement"),
     );
     expect(() => sql.expr`${1} in ${fragment`(${sql`select 1`})`}`).toThrow(
       "sql.expr takes values, not statements: value 2 contains a statement",

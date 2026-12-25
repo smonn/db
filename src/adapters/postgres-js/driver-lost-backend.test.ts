@@ -1,11 +1,15 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import postgres, { type ReservedSql, type Sql } from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
+import { postgresJsDriver } from "./driver.ts";
+import { leasing } from "./leasing.test-helper.ts";
 import { startTcpProxy, type TcpProxy } from "./tcp-proxy.test-helper.ts";
 import {
   backendRunning,
   terminateBackendRunning,
   useTestDatabase,
 } from "./test-database.test-helper.ts";
+import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
 const db = useTestDatabase();
 
@@ -26,6 +30,58 @@ describe("postgresJsDriver when the backend ends mid-statement", () => {
       expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
       terminateBackendRunning(db.driver, doomed),
     ]);
+  });
+});
+
+describe("postgresJsDriver when a session loses its connection", () => {
+  const doomed = "select pg_sleep(30) as lost";
+
+  it("sends no reset on it", async () => {
+    const sql: Sql = postgres(db.url, {
+      max: 1,
+      onnotice: () => {},
+      types: postgresJsTypes,
+      connection: postgresJsConnection,
+    });
+    const reserve = sql.reserve.bind(sql);
+    const sent: string[] = [];
+    const recording = async (): Promise<ReservedSql> => {
+      const reserved = await reserve();
+      const unsafe = reserved.unsafe.bind(reserved);
+      vi.spyOn(reserved, "unsafe").mockImplementation((text, ...rest) => {
+        sent.push(text);
+        return unsafe(text, ...rest);
+      });
+      return reserved;
+    };
+    vi.spyOn(sql, "reserve").mockImplementation(() => leasing(recording()));
+    try {
+      const failed = postgresJsDriver(sql).session((session) => session.query(doomed));
+      await Promise.all([
+        expect(failed).rejects.toMatchObject({ code: "57P01", severity: "FATAL" }),
+        terminateBackendRunning(db.driver, doomed),
+      ]);
+      expect(sent).toStrictEqual([doomed]);
+    } finally {
+      await sql.end({ timeout: 0 });
+    }
+  });
+});
+
+describe("postgresJsDriver when a param throws an error that another connection's timeout caused", () => {
+  it("keeps its own connection in use", async () => {
+    const cause = Object.assign(new Error("canceling"), { code: "CANCEL_UNANSWERED" });
+    const error = new Error("unwritable", { cause });
+    const param = {
+      toJSON: () => {
+        throw error;
+      },
+    };
+    const served = db.ownPool({ max: 1 }).session(async (session) => {
+      await expect(session.query("select $1::jsonb", [param])).rejects.toBe(error);
+      return session.query("select 1 as one");
+    });
+    await expect(served).resolves.toMatchObject({ rows: [{ one: 1 }] });
   });
 });
 

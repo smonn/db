@@ -29,11 +29,12 @@ function quoted(cursor: Cursor): string {
 // The characters Postgres's `array_in` skips (`scanner_isspace`), not everything `\s` or `trim` match.
 const arraySpace = new Set([" ", "\t", "\n", "\r", "\v", "\f"]);
 
+// `charAt` past either end is "", which is no space, so both loops stop there.
 function trimArraySpace(text: string): string {
   let start = 0;
   let end = text.length;
-  while (start < end && arraySpace.has(text.charAt(start))) start += 1;
-  while (end > start && arraySpace.has(text.charAt(end - 1))) end -= 1;
+  while (arraySpace.has(text.charAt(start))) start += 1;
+  while (arraySpace.has(text.charAt(end - 1))) end -= 1;
   return text.slice(start, end);
 }
 

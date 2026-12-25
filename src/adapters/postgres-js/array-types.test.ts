@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "./test-database.test-helper.ts";
+import { postgresJsConnect } from "./connect.ts";
+import { testServerUrl, useTestDatabase } from "./test-database.test-helper.ts";
 
 const db = useTestDatabase();
 
@@ -83,6 +84,17 @@ describe("postgresJsDriver array params", () => {
     await db.driver.query("insert into docs (id, doc) values (1, $1)", [[at, null]]);
     const { rows } = await db.driver.query("select doc from docs");
     expect(rows).toStrictEqual([{ doc: ["2026-01-01T00:00:00.000Z", null] }]);
+  });
+
+  it("sends an array to a jsonb param as JSON on a client that infers types", async () => {
+    const connection = await postgresJsConnect(testServerUrl(), { infer: true })(db.name);
+    try {
+      await connection.driver.query("insert into docs (id, doc) values (1, $1)", [[true, false]]);
+      const { rows } = await connection.driver.query("select doc from docs");
+      expect(rows).toStrictEqual([{ doc: [true, false] }]);
+    } finally {
+      await connection.close();
+    }
   });
 
   it("sends an array that mixes Dates with timestamp text", async () => {
