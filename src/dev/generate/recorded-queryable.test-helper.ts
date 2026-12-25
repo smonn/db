@@ -1,7 +1,6 @@
 import type { DriverRow, Queryable } from "../../runtime/ports/index.ts";
 
 export type RecordedQueryable = Queryable & {
-  /** Every script `execute` ran, in order. */
   readonly executed: readonly string[];
 };
 

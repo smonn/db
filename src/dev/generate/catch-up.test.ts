@@ -40,14 +40,33 @@ async function hasJunk(): Promise<boolean> {
   return rows[0]?.["found"] === true;
 }
 
+/** A memory file system that lists each write and removal, which a file watcher would see. */
+function recordingFileSystem(): { fileSystem: MemoryFileSystem; calls: string[] } {
+  const files = memoryFileSystem();
+  const calls: string[] = [];
+  const fileSystem: MemoryFileSystem = {
+    ...files,
+    writeFile: (path, content) => {
+      calls.push(`write ${path}`);
+      return files.writeFile(path, content);
+    },
+    remove: (path) => {
+      calls.push(`remove ${path}`);
+      return files.remove(path);
+    },
+  };
+  return { fileSystem, calls };
+}
+
 describe("Dev database catch-up", () => {
-  it("keeps the Dev database when current.sql and the Committed tip already match it", async () => {
-    const fileSystem = memoryFileSystem();
+  it("keeps the Dev database and the file when current.sql and the Committed tip already match", async () => {
+    const { fileSystem, calls } = recordingFileSystem();
     expect(await generateInto(fileSystem)).toBe(true);
     await db.driver.execute("create table public.junk (id int)");
 
     expect(await generateInto(fileSystem)).toBe(false);
 
+    expect(calls).toStrictEqual([`write ${CURRENT}`]);
     expect(await hasJunk()).toBe(true);
   });
 
@@ -195,19 +214,11 @@ describe("Dev database catch-up with nothing to write", () => {
   }
 
   it("writes no file and reports the file absent when there is no diff and no file", async () => {
-    const removed: string[] = [];
-    const files = memoryFileSystem();
-    const fileSystem: MemoryFileSystem = {
-      ...files,
-      remove: (path) => {
-        removed.push(path);
-        return files.remove(path);
-      },
-    };
+    const { fileSystem, calls } = recordingFileSystem();
 
     const result = await generateEmpty(fileSystem);
 
-    expect(removed).toStrictEqual([]);
+    expect(calls).toStrictEqual([]);
     expect(result).toStrictEqual({
       path: CURRENT,
       sql: undefined,
