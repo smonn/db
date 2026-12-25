@@ -147,7 +147,7 @@ function addColumn(
 ): void {
   builder.column(schema, table, column, {
     type: columnType(state, types, `Column ${quoted([schema, table, column])}`),
-    notNull: state.notNull || inPrimaryKey || state.identity !== undefined,
+    notNull: state.notNull || inPrimaryKey,
   });
   if (state.default !== undefined) {
     // introspect reads the real volatility from the Definition database.
