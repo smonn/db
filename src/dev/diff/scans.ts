@@ -107,7 +107,6 @@ export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] 
 function rebuilds({ kind, fact }: Action, { to }: Catalogs): boolean {
   return (
     (kind === "drop column" || kind === "drop generated column") &&
-    fact.parent !== undefined &&
     to.get(keyAt(fact.parent, fact.name))?.kind === "column"
   );
 }
