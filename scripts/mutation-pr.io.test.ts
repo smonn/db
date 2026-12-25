@@ -24,19 +24,30 @@ beforeEach(() => {
 test("git runs git and returns its output as text", () => {
   execFileSync.mockReturnValue("out");
   expect(realDeps({}).git(["diff"])).toBe("out");
-  expect(execFileSync).toHaveBeenCalledExactlyOnceWith("git", ["diff"], { encoding: "utf8" });
+  expect(execFileSync).toHaveBeenCalledExactlyOnceWith("git", ["diff"], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
 });
 
 test("stryker runs the local binary on the ranges without static mutants, allowing an empty run, with its output passed through", () => {
   realDeps({}).stryker(["a.ts:1-2", "b.ts:3-3"]);
   expect(execFileSync).toHaveBeenCalledExactlyOnceWith(
     "node_modules/.bin/stryker",
-    ["run", "--allowEmpty", "--ignoreStatic", "--mutate", "a.ts:1-2,b.ts:3-3"],
+    [
+      "run",
+      "--allowEmpty",
+      "--ignoreStatic",
+      "--fileLogLevel",
+      "info",
+      "--mutate",
+      "a.ts:1-2,b.ts:3-3",
+    ],
     { stdio: "inherit" },
   );
 });
 
-test("stryker removes the report an earlier run left, before it runs", () => {
+test("stryker removes the report and log an earlier run left, before it runs", () => {
   const calls: string[] = [];
   rmSync.mockImplementation(() => {
     calls.push("rm");
@@ -46,8 +57,11 @@ test("stryker removes the report an earlier run left, before it runs", () => {
     return "";
   });
   realDeps({}).stryker(["a.ts"]);
-  expect(rmSync).toHaveBeenCalledExactlyOnceWith("reports/mutation/mutation.json", { force: true });
-  expect(calls).toEqual(["rm", "stryker"]);
+  expect(rmSync.mock.calls).toEqual([
+    ["reports/mutation/mutation.json", { force: true }],
+    ["stryker.log", { force: true }],
+  ]);
+  expect(calls).toEqual(["rm", "rm", "stryker"]);
 });
 
 test("mutable expands every mutate glob from the working directory", () => {
@@ -75,6 +89,12 @@ test("report parses Stryker's JSON report", () => {
   readFileSync.mockReturnValue('{"files":{}}');
   expect(realDeps({}).report()).toEqual({ files: {} });
   expect(readFileSync).toHaveBeenCalledExactlyOnceWith("reports/mutation/mutation.json", "utf8");
+});
+
+test("log reads Stryker's log as text", () => {
+  readFileSync.mockReturnValue("text");
+  expect(realDeps({}).log()).toBe("text");
+  expect(readFileSync).toHaveBeenCalledExactlyOnceWith("stryker.log", "utf8");
 });
 
 test("now reads the clock", () => {

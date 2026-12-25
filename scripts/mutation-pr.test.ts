@@ -6,7 +6,7 @@ import {
   linesToMutate,
   mutableChanges,
   mutateRanges,
-  staticCount,
+  setStaticAside,
   summary,
 } from "./mutation-pr.ts";
 import type { Survivor } from "./mutation-report.ts";
@@ -19,9 +19,10 @@ const survivor = (file: string, line: number, extra: Partial<Survivor> = {}): Su
   ...extra,
 });
 
-const linesIn = (diff: string, file: string): number[] => [...(changedLines(diff).get(file) ?? [])];
+const linesOf = (...hunk: string[]): number[] =>
+  linesIn(["+++ b/a.ts", ...hunk].join("\n"), "a.ts");
 
-const ignored = (statusReason: string) => ({ status: "Ignored", statusReason });
+const linesIn = (diff: string, file: string): number[] => [...(changedLines(diff).get(file) ?? [])];
 
 describe("mutableChanges", () => {
   test("keeps the changed files that Stryker mutates, sorted", () => {
@@ -69,8 +70,22 @@ describe("changedLines", () => {
     expect(linesIn(diff, "src/a.ts")).toEqual([4]);
   });
 
+  test("adds the line below a removed disable, which the disable excused", () => {
+    const disable = "-  // Stryker disable next-line StringLiteral: 1 survivor: reason";
+    expect(linesOf("@@ -5 +4,0 @@", disable)).toEqual([5]);
+    expect(linesOf("@@ -4,2 +4 @@", "-old", disable, "+new")).toEqual([4, 5]);
+    expect(linesOf("@@ -4,2 +4 @@", disable, "-old", "+new")).toEqual([4]);
+  });
+
   test("ignores a deleted file and text before the first file", () => {
-    const diff = ["--- a/src/a.ts", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-a", "-b"].join("\n");
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      "-a",
+      "-b",
+    ].join("\n");
     expect(changedLines(diff).size).toBe(0);
     expect(changedLines("").size).toBe(0);
   });
@@ -108,20 +123,39 @@ describe("mutateRanges", () => {
   });
 });
 
-describe("staticCount", () => {
-  test("counts the mutants skipped as static in every file, and no other ignored one", () => {
-    const reason = 'Static mutant (and "ignoreStatic" was enabled)';
+describe("setStaticAside", () => {
+  test("sets aside the static mutants it can't judge, in every file, and keeps the rest", () => {
+    const kept = [
+      { status: "Killed", static: true },
+      { status: "Timeout", static: true },
+      { status: "Survived", static: false },
+      { status: "NoCoverage" },
+    ];
+    const aside = [
+      { status: "Ignored", static: true },
+      { status: "Survived", static: true },
+    ];
     const files = {
-      "src/a.ts": { mutants: [ignored(reason), ignored("entry guard"), { status: "Killed" }] },
-      "src/b.ts": { mutants: [ignored(reason)] },
+      "src/a.ts": { source: "x", mutants: [...kept, ...aside] },
+      "src/b.ts": { source: "y", mutants: aside.slice(1) },
     };
-    expect(staticCount({ files })).toBe(2);
+    expect(setStaticAside({ files })).toEqual({
+      judged: {
+        files: {
+          "src/a.ts": { source: "x", mutants: kept },
+          "src/b.ts": { source: "y", mutants: [] },
+        },
+      },
+      skipped: 3,
+    });
   });
 
   test("names the path of a malformed report", () => {
-    expect(() => staticCount({ files: { "src/a.ts": {} } })).toThrow('$.files["src/a.ts"].mutants');
-    expect(() => staticCount({})).toThrow("$.files");
-    expect(() => staticCount(null)).toThrow("$");
+    const missing = { files: { "src/a.ts": {} } };
+    expect(() => setStaticAside(missing)).toThrow('$.files["src/a.ts"].mutants');
+    expect(() => setStaticAside({ files: { "src/a.ts": 1 } })).toThrow('$.files["src/a.ts"]');
+    expect(() => setStaticAside({})).toThrow("$.files");
+    expect(() => setStaticAside(null)).toThrow("$: ");
   });
 });
 
@@ -167,7 +201,7 @@ describe("summary", () => {
         "",
         "Add a test that fails on each mutant. See AGENTS.md for one that no test can tell apart.",
         "",
-        "Static mutants left to the weekly run, since each reruns every related test: 2",
+        "Static mutants left to the weekly run, which reruns every related test for each: 2",
         "",
         "Run time: 1m 1s",
         "",
