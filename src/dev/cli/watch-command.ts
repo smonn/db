@@ -14,8 +14,13 @@ export type WatchCommand = {
   readonly config: string;
 };
 
-export function watchGenerate(project: Project, json: boolean): Promise<void> {
-  return withDriver(project, (driver) => runWatch(driver, project, json));
+/** `startWatch` is `watch` itself, which only a test replaces. */
+export function watchGenerate(
+  project: Project,
+  json: boolean,
+  startWatch: typeof watch = watch,
+): Promise<void> {
+  return withDriver(project, (driver) => runWatch(driver, project, json, startWatch));
 }
 
 /**
@@ -23,28 +28,25 @@ export function watchGenerate(project: Project, json: boolean): Promise<void> {
  * the run in flight to end and report, then prints `stopped`; the process then dies of it. A second
  * signal kills the process at once, and Postgres rolls back the run's open transaction.
  */
-async function runWatch(driver: Driver, project: Project, json: boolean): Promise<void> {
+async function runWatch(
+  driver: Driver,
+  project: Project,
+  json: boolean,
+  startWatch: typeof watch,
+): Promise<void> {
   const controller = new AbortController();
-  const cwd = process.cwd();
-  const log = json
-    ? watchEvents({ out: print, cwd })
-    : watchLog({
-        out: print,
-        err: logToStderr,
-        color: useColor(process.env, process.stdout.isTTY && process.stderr.isTTY),
-        cwd,
-      });
+  const log = logFor(json);
   let started = false;
   // One handler for the watch and each run's Shadow cleanup, so the process dies only after all.
   const onInterrupt = onProcessInterrupt();
-  const watching = watch({
+  const watching = startWatch({
     driver,
     connect: postgresJsConnect(project.url, { onnotice: ignoreNotice }),
     fileSystem: nodeFileSystem(),
     definition: project.definitionFile,
     migrations: project.migrationsFolder,
     trackingSchema: project.trackingSchema,
-    strict: project.strict === true ? { config: project.configPath } : undefined,
+    ...(project.strict === true ? { strict: { config: project.configPath } } : {}),
     log: logToStderr,
     onInterrupt,
     signal: controller.signal,
@@ -68,4 +70,16 @@ async function runWatch(driver: Driver, project: Project, json: boolean): Promis
   } finally {
     unregister();
   }
+}
+
+function logFor(json: boolean) {
+  const cwd = process.cwd();
+  return json
+    ? watchEvents({ out: print, cwd })
+    : watchLog({
+        out: print,
+        err: logToStderr,
+        color: useColor(process.env, process.stdout.isTTY && process.stderr.isTTY),
+        cwd,
+      });
 }

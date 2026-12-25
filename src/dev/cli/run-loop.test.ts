@@ -161,6 +161,17 @@ describe("runLoop", () => {
     expect(runs.runs).toStrictEqual([[]]);
   });
 
+  it("leaves no timer behind once stopped, so the process can exit", async () => {
+    const runs = recorder();
+    const loop = runLoop({ run: runs.run, quietMs: 100 });
+    await runs.finish();
+    loop.changed("a.ts");
+
+    await loop.stop();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("starts nothing for a change once stopped", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });

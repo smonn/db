@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { statSync, watch as watchDirectory, type FSWatcher } from "node:fs";
+import { watch as fsWatch } from "node:fs";
 import { dirname, join } from "node:path";
 import { CURRENT_FILENAME, writeCurrent } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, FileSystem } from "../../runtime/ports/index.ts";
@@ -16,6 +16,7 @@ import {
   type LoadedDefinition,
   type LoadOptions,
 } from "./definition-loader.ts";
+import { directoryWatchers, type WatchDirectory } from "./directory-watchers.ts";
 import { runLoop } from "./run-loop.ts";
 
 /** One run of `generate --watch`, as `report` receives it. */
@@ -39,9 +40,9 @@ export type WatchOptions = {
   /** The migrations folder, as an absolute path. */
   readonly migrations: string;
   readonly trackingSchema: string;
-  readonly strict?: { readonly config: string } | undefined;
-  readonly log?: ((line: string) => void) | undefined;
-  readonly onInterrupt?: OnInterrupt | undefined;
+  readonly strict?: { readonly config: string };
+  readonly log?: (line: string) => void;
+  readonly onInterrupt?: OnInterrupt;
   /** Stops watching. It ends a Definition load or a lock wait in progress; the rest of a run goes on. */
   readonly signal: AbortSignal;
   /** How often to check the session holding the watcher lock, in milliseconds. */
@@ -56,7 +57,14 @@ export type WatchOptions = {
   readonly report: (run: WatchRun) => void;
   /** Loads the Definition, by default in a fresh Worker. */
   readonly load?: (file: string, options: LoadOptions) => Promise<LoadedDefinition>;
+  /** Writes and replays the Current migration, by default with `generateFromCatalog`. */
+  readonly generate?: typeof generateFromCatalog;
+  /** Watches one directory, by default with `fs.watch`. */
+  readonly watchDirectory?: WatchDirectory;
 };
+
+/** The options once `watch` has filled in the real functions. */
+type WiredOptions = WatchOptions & Required<Pick<WatchOptions, "generate" | "watchDirectory">>;
 
 // How long the files stay unchanged before a run starts (ADR-0032).
 const QUIET_MS = 100;
@@ -73,10 +81,11 @@ const UNKNOWN: unique symbol = Symbol("unknown");
  * lost-lock error.
  */
 export function watch(options: WatchOptions): Promise<void> {
+  const wired = { generate: generateFromCatalog, watchDirectory: fsWatch, ...options };
   return withWatchLock(
     options.driver,
     // A lost lock stops everything an abort stops.
-    (lost) => watchLocked({ ...options, signal: AbortSignal.any([options.signal, lost]) }),
+    (lost) => watchLocked({ ...wired, signal: AbortSignal.any([options.signal, lost]) }),
     { pingMs: options.lockPingMs },
   );
 }
@@ -89,13 +98,13 @@ type WatchState = {
   written: string | undefined | typeof UNKNOWN;
 };
 
-async function watchLocked(options: WatchOptions): Promise<void> {
+async function watchLocked(options: WiredOptions): Promise<void> {
   const { migrations, signal } = options;
   const state: WatchState = {
     files: new Set([options.definition]),
     written: UNKNOWN,
   };
-  const watchers = directoryWatchers((directory, filename) => {
+  const watchers = directoryWatchers(options.watchDirectory, (directory, filename) => {
     const path = filename === null ? directory : join(directory, filename);
     // Linux can give a folder made again its old inode number, so the inode alone can't tell.
     if (path === migrations) watchers.forget(migrations);
@@ -132,7 +141,7 @@ function counts(state: WatchState, migrations: string, directory: string, path: 
 
 /** One run: loads the Definition, generates, and reports, unless `changes` are watch's own write. */
 async function runOnce(
-  options: WatchOptions,
+  options: WiredOptions,
   state: WatchState,
   changes: readonly string[],
 ): Promise<void> {
@@ -144,7 +153,7 @@ async function runOnce(
   const before = await options.fileSystem.readFile(currentPath);
   try {
     const loaded = await loadGraph(options, state);
-    const result = await generateFromCatalog({ ...generateOptions(options), definition: loaded });
+    const result = await options.generate({ ...options, definition: loaded });
     state.written = await contentAfter(result, before);
     options.report({ ...timing(), ok: true, result });
   } catch (error) {
@@ -188,21 +197,6 @@ async function loadGraph(options: WatchOptions, state: WatchState): Promise<Load
   }
 }
 
-function generateOptions(options: WatchOptions) {
-  const { driver, connect, fileSystem, migrations, trackingSchema, signal } = options;
-  return {
-    driver,
-    connect,
-    fileSystem,
-    migrations,
-    trackingSchema,
-    signal,
-    ...(options.strict === undefined ? {} : { strict: options.strict }),
-    ...(options.log === undefined ? {} : { log: options.log }),
-    ...(options.onInterrupt === undefined ? {} : { onInterrupt: options.onInterrupt }),
-  };
-}
-
 /** The module graph a failed load resolved before it failed, which its error carries. */
 function filesOf(error: unknown): string[] {
   const files: unknown = error instanceof Error ? Reflect.get(error, "files") : undefined;
@@ -214,72 +208,6 @@ async function contentAfter(
   result: GeneratedFiles,
   before: string | undefined,
 ): Promise<string | undefined> {
-  if (result.file === "written") return (await writeCurrent(result.sql ?? "")).content;
+  if (result.file === "written") return (await writeCurrent(result.sql!)).content;
   return result.file === "removed" ? undefined : before;
-}
-
-type DirectoryWatchers = {
-  /**
-   * Watches each of `directories` that exists and no other. A directory it already watches keeps
-   * its watcher, so an event still in flight isn't lost, unless the directory was recreated.
-   */
-  rebuild(directories: readonly string[]): void;
-  /** Drops the watcher on `directory`, so the next rebuild watches it afresh. */
-  forget(directory: string): void;
-  close(): void;
-};
-
-type Watched = { readonly watcher: FSWatcher; readonly inode: number };
-
-/**
- * Non-recursive watchers, one per directory: a recursive watch on Linux goes deaf after a save
- * that renames over the file on Node before 24.22 (#767's research).
- */
-function directoryWatchers(
-  onEvent: (directory: string, filename: string | null) => void,
-): DirectoryWatchers {
-  const watched = new Map<string, Watched>();
-  const unwatch = (directory: string): void => {
-    watched.get(directory)?.watcher.close();
-    watched.delete(directory);
-  };
-  const rewatch = (directory: string): void => {
-    // A watcher follows the inode, so a directory deleted and made again needs a new one.
-    const inode = statSync(directory, { throwIfNoEntry: false })?.ino;
-    if (watched.get(directory)?.inode === inode) return;
-    unwatch(directory);
-    if (inode === undefined) return;
-    const watcher = watchIfPresent(directory, onEvent, () => {
-      // A deleted directory can error its watcher; the next run watches it again if it's back.
-      if (watched.get(directory)?.watcher === watcher) unwatch(directory);
-    });
-    if (watcher !== undefined) watched.set(directory, { watcher, inode });
-  };
-  return {
-    rebuild(directories) {
-      const wanted = new Set(directories);
-      for (const directory of watched.keys()) if (!wanted.has(directory)) unwatch(directory);
-      for (const directory of wanted) rewatch(directory);
-    },
-    forget: unwatch,
-    close() {
-      for (const directory of watched.keys()) unwatch(directory);
-    },
-  };
-}
-
-function watchIfPresent(
-  directory: string,
-  onEvent: (directory: string, filename: string | null) => void,
-  onError: () => void,
-): FSWatcher | undefined {
-  try {
-    const watcher = watchDirectory(directory, (_event, filename) => {
-      onEvent(directory, filename);
-    });
-    watcher.on("error", onError);
-    return watcher;
-  } catch {
-    return undefined;
-  }
 }

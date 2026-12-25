@@ -20,7 +20,7 @@ export function runLoop({ run, quietMs }: RunLoopOptions): RunLoop {
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
-  let queued = false;
+  let queued: boolean;
   let stopped = false;
 
   const start = (): void => {
