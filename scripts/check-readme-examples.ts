@@ -197,6 +197,7 @@ function writeProject(root: string, project: string, sources: ReadonlyMap<string
       isolatedDeclarations: false,
       noPropertyAccessFromIndexSignature: false,
     },
+    // Stryker disable next-line StringLiteral: 1 survivor: an empty include takes the whole project, whose only inputs are the .ts blocks
     include: ["./**/*.ts"],
   };
   writeFileSync(join(project, "tsconfig.json"), JSON.stringify(config));
