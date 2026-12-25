@@ -22,8 +22,8 @@ test("reads contents only and cancels an older run of the same PR", () => {
 test("keeps out of the Required job, and its job name matches no required check", () => {
   const needs = String(/^ {4}needs: (.+)$/mu.exec(ci)?.[1]);
   expect(needs).not.toContain("mutation-pr");
-  expect(pr).toContain("name: Mutation on changed files");
-  expect(ci).not.toContain("Mutation on changed files");
+  expect(pr).toContain("name: Mutation on changed lines");
+  expect(ci).not.toContain("Mutation on changed lines");
 });
 
 test("pins its actions and the Postgres image like the weekly run", () => {

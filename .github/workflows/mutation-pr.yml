@@ -1,8 +1,8 @@
 name: Mutation PR
 
-# Not a required check, and Required (ci.yml) doesn't wait on it. It never fails on a survivor: it
-# reports the survivors and the run time in the job summary, so a threshold can be chosen from real
-# numbers (#801). The weekly Mutation workflow (mutation.yml) still runs the full suite.
+# Fails when a mutant survives on a line the PR changed, and lists the survivors and the run time in
+# the job summary (#626). Not a required check yet, and Required (ci.yml) doesn't wait on it. The
+# weekly Mutation workflow (mutation.yml) still runs the full suite.
 on:
   pull_request:
     paths:
@@ -18,9 +18,9 @@ concurrency:
 
 jobs:
   mutation-pr:
-    name: Mutation on changed files
+    name: Mutation on changed lines
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6
@@ -44,10 +44,10 @@ jobs:
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: true
-      # Swaps each Stryker disable comment for a marker, so the summary can flag one gone stale (#611).
+      # Swaps each Stryker disable comment for a marker, so a survivor beyond its stated count fails the run (#611).
       - run: pnpm mutation:mark
       - run: pnpm mutation:pr
-      # The summary caps each table, so keep the full report, and whatever a failed run left.
+      # The summary caps its table, so keep the full report, and whatever a failed run left.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

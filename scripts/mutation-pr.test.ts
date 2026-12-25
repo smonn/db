@@ -3,8 +3,10 @@ import {
   changedLines,
   formatDuration,
   header,
+  linesToMutate,
   mutableChanges,
-  splitSurvivors,
+  mutateRanges,
+  setStaticAside,
   summary,
 } from "./mutation-pr.ts";
 import type { Survivor } from "./mutation-report.ts";
@@ -16,6 +18,9 @@ const survivor = (file: string, line: number, extra: Partial<Survivor> = {}): Su
   status: "Survived",
   ...extra,
 });
+
+const linesOf = (...hunk: string[]): number[] =>
+  linesIn(["+++ b/a.ts", ...hunk].join("\n"), "a.ts");
 
 const linesIn = (diff: string, file: string): number[] => [...(changedLines(diff).get(file) ?? [])];
 
@@ -65,21 +70,97 @@ describe("changedLines", () => {
     expect(linesIn(diff, "src/a.ts")).toEqual([4]);
   });
 
+  test("keeps the hunks after a line that mentions a diff", () => {
+    const diff = ["+++ b/src/a.ts", "@@ -1 +1 @@", "+a diff of b", "@@ -4 +4 @@"].join("\n");
+    expect(linesIn(diff, "src/a.ts")).toEqual([1, 4]);
+  });
+
+  test("adds the line below a removed disable, which the disable excused", () => {
+    const disable = "-  // Stryker disable next-line StringLiteral: 1 survivor: reason";
+    expect(linesOf("@@ -5 +4,0 @@", disable)).toEqual([5]);
+    expect(linesOf("@@ -4,2 +4 @@", "-old", disable, "+new")).toEqual([4, 5]);
+    expect(linesOf("@@ -4,2 +4 @@", disable, "-old", "+new")).toEqual([4]);
+  });
+
   test("ignores a deleted file and text before the first file", () => {
-    const diff = ["--- a/src/a.ts", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-a", "-b"].join("\n");
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      "-a",
+      "-b",
+    ].join("\n");
     expect(changedLines(diff).size).toBe(0);
     expect(changedLines("").size).toBe(0);
   });
 });
 
-describe("splitSurvivors", () => {
-  test("separates survivors on changed lines from the rest, keeping order", () => {
-    const lines = new Map([["src/a.ts", new Set([3, 4])]]);
-    const list = [survivor("src/a.ts", 1), survivor("src/a.ts", 3), survivor("src/b.ts", 3)];
-    expect(splitSurvivors(list, lines)).toEqual({
-      onChanged: [survivor("src/a.ts", 3)],
-      others: [survivor("src/a.ts", 1), survivor("src/b.ts", 3)],
+describe("linesToMutate", () => {
+  const marker = "// Stryker expect next-line StringLiteral: 1 survivor: reason";
+  const source = ["a", marker, "b", "c", marker, "d"].join("\n");
+
+  test("sorts the changed lines and adds the line below a changed disable", () => {
+    expect(linesToMutate(new Set([4, 2]), source)).toEqual([2, 3, 4]);
+  });
+
+  test("adds nothing for a disable the PR left alone, and repeats no line", () => {
+    expect(linesToMutate(new Set([1, 6]), source)).toEqual([1, 6]);
+    expect(linesToMutate(new Set([5, 6]), source)).toEqual([5, 6]);
+  });
+
+  test("sorts by number, not by text", () => {
+    expect(linesToMutate(new Set([10, 9, 100]), "")).toEqual([9, 10, 100]);
+  });
+});
+
+describe("mutateRanges", () => {
+  test("joins neighboring lines, so code that spans them is mutated", () => {
+    expect(mutateRanges("src/a.ts", [1, 2, 3, 7, 9, 10])).toEqual([
+      "src/a.ts:1-3",
+      "src/a.ts:7-7",
+      "src/a.ts:9-10",
+    ]);
+  });
+
+  test("gives no range without lines", () => {
+    expect(mutateRanges("src/a.ts", [])).toEqual([]);
+  });
+});
+
+describe("setStaticAside", () => {
+  test("sets aside the static mutants it can't judge, in every file, and keeps the rest", () => {
+    const kept = [
+      { status: "Killed", static: true },
+      { status: "Timeout", static: true },
+      { status: "Survived", static: false },
+      { status: "NoCoverage" },
+    ];
+    const aside = [
+      { status: "Ignored", static: true },
+      { status: "Survived", static: true },
+    ];
+    const files = {
+      "src/a.ts": { source: "x", mutants: [...kept, ...aside] },
+      "src/b.ts": { source: "y", mutants: aside.slice(1) },
+    };
+    expect(setStaticAside({ files })).toEqual({
+      judged: {
+        files: {
+          "src/a.ts": { source: "x", mutants: kept },
+          "src/b.ts": { source: "y", mutants: [] },
+        },
+      },
+      skipped: 3,
     });
+  });
+
+  test("names the path of a malformed report", () => {
+    const missing = { files: { "src/a.ts": {} } };
+    expect(() => setStaticAside(missing)).toThrow('$.files["src/a.ts"].mutants');
+    expect(() => setStaticAside({ files: { "src/a.ts": 1 } })).toThrow('$.files["src/a.ts"]');
+    expect(() => setStaticAside({})).toThrow("$.files");
+    expect(() => setStaticAside(null)).toThrow("$: ");
   });
 });
 
@@ -99,88 +180,55 @@ describe("formatDuration", () => {
 describe("header", () => {
   test("names the mutated files, so a run that never finishes still shows them", () => {
     expect(header(["src/a.ts", "src/b.ts"])).toBe(
-      "## Mutation on changed files\n\nMutated 2 files: `src/a.ts`, `src/b.ts`\n",
+      "## Mutation on changed lines\n\nMutated the changed lines of 2 files: `src/a.ts`, `src/b.ts`\n",
     );
   });
 
   test("names one file in the singular", () => {
-    expect(header(["src/a.ts"])).toContain("Mutated 1 file:");
+    expect(header(["src/a.ts"])).toContain("changed lines of 1 file:");
   });
 });
 
 describe("summary", () => {
-  const base = {
-    onChanged: [survivor("src/a.ts", 3)],
-    others: [survivor("src/b.ts", 9, { status: "NoCoverage", expected: 1 })],
-    stale: [{ file: "src/a.ts", line: 7, mutator: "StringLiteral", found: "No mutant" }],
-    ms: 61_000,
-  };
+  const base = { survivors: [survivor("src/a.ts", 3)], skipped: 2, ms: 61_000 };
 
-  test("lists changed-line survivors, then the others, then stale disables, then the run time", () => {
-    const text = summary(base);
-    const order = [
-      "### Survivors on lines this PR changed (1)",
-      "| `src/a.ts` | 3 | StringLiteral | Survived |",
-      "### Other survivors in the changed files (1)",
-      "| `src/b.ts` | 9 | StringLiteral | NoCoverage; the disable above expects 1 |",
-      "## Stale disables",
-      "| `src/a.ts` | 7 | StringLiteral | No mutant |",
-      "Run time: 1m 1s",
-    ].map((part) => text.indexOf(part));
-    expect(order.every((at) => at >= 0)).toBe(true);
-    expect(order).toEqual(order.toSorted((a, b) => a - b));
-  });
-
-  test("lays out the whole summary", () => {
-    expect(summary({ ...base, others: [], stale: [] })).toBe(
+  test("lays out the survivors, what to do, the static count and the run time", () => {
+    const kept = survivor("src/b.ts", 9, { status: "NoCoverage", expected: 1 });
+    expect(summary({ ...base, survivors: [...base.survivors, kept] })).toBe(
       [
         "",
-        "### Survivors on lines this PR changed (1)",
+        "### Survivors on lines this PR changed (2)",
         "",
         "| File | Line | Mutator | Status |",
         "| --- | --- | --- | --- |",
         "| `src/a.ts` | 3 | StringLiteral | Survived |",
+        "| `src/b.ts` | 9 | StringLiteral | NoCoverage; the disable above expects 1 |",
+        "",
+        "Add a test that fails on each mutant. See AGENTS.md for one that no test can tell apart.",
+        "",
+        "Static mutants left to the weekly run, which reruns every related test for each: 2",
         "",
         "Run time: 1m 1s",
         "",
       ].join("\n"),
     );
-    expect(summary({ ...base, onChanged: [], others: [], stale: [] })).toBe(
+  });
+
+  test("says nothing survives, and leaves out a static count of zero", () => {
+    expect(summary({ ...base, survivors: [], skipped: 0 })).toBe(
       ["", "No mutant survives.", "", "Run time: 1m 1s", ""].join("\n"),
     );
   });
 
-  test("separates the count of rows left out from the table", () => {
-    const many = Array.from({ length: 101 }, (_, i) => survivor("src/a.ts", i + 1));
-    const lines = summary({ ...base, onChanged: many, others: [], stale: [] }).split("\n");
-    const at = lines.indexOf("1 more not shown.");
-    expect(lines.slice(at - 2, at + 1)).toEqual([
+  test("caps the table and counts the rows left out", () => {
+    const many = Array.from({ length: 103 }, (_, i) => survivor("src/a.ts", i + 1));
+    const lines = summary({ ...base, survivors: many }).split("\n");
+    expect(lines.filter((line) => line.startsWith("| `src/a.ts`"))).toHaveLength(100);
+    const at = lines.indexOf("3 more not shown.");
+    expect(lines.slice(at - 2, at)).toEqual([
       "| `src/a.ts` | 100 | StringLiteral | Survived |",
       "",
-      "1 more not shown.",
     ]);
-  });
-
-  test("leaves out an empty section and says nothing survives", () => {
-    const text = summary({ ...base, onChanged: [], others: [], stale: [] });
-    expect(text).not.toContain("###");
-    expect(text).not.toContain("Stale");
-    expect(text).toContain("No mutant survives.");
-    expect(text).toContain("Run time: 1m 1s");
-  });
-
-  test("leaves out the no-survivor line when one survives", () => {
-    expect(summary({ ...base, others: [], stale: [] })).not.toContain("No mutant survives.");
-    expect(summary({ ...base, onChanged: [], stale: [] })).not.toContain("No mutant survives.");
-    expect(summary({ ...base, onChanged: [], others: [] })).not.toContain("No mutant survives.");
-  });
-
-  test("caps each table and counts the rows left out", () => {
-    const many = Array.from({ length: 103 }, (_, i) => survivor("src/a.ts", i + 1));
-    const text = summary({ ...base, onChanged: many, others: [], stale: [] });
-    expect(text.split("\n").filter((line) => line.startsWith("| `src/a.ts`"))).toHaveLength(100);
-    expect(text).toContain("3 more not shown.");
-    const exact = summary({ ...base, onChanged: many.slice(0, 100), others: [], stale: [] });
-    expect(exact).not.toContain("more not shown");
+    expect(summary({ ...base, survivors: many.slice(0, 100) })).not.toContain("more not shown");
   });
 });
