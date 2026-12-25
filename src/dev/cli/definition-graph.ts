@@ -69,7 +69,8 @@ async function importNamingModule(file: string, graph: ReadonlySet<string>): Pro
  * a syntax error's first line, as a path.
  */
 function failingModule(error: unknown, graph: ReadonlySet<string>): string | undefined {
-  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  if (!(error instanceof Error) || error.stack === undefined) return undefined;
+  const { stack } = error;
   const named = [...graph]
     .map((file) => ({ file, at: firstMention(stack, file) }))
     .filter(({ at }) => at !== -1)

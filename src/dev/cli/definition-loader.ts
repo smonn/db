@@ -71,10 +71,15 @@ export function settledLoad(
     const timer = setTimeout(() => {
       end(new Error(`${name} didn't load within ${timeoutMs} ms`));
     }, timeoutMs);
-    const abort = (): void => {
-      end(stopped(name, signal));
-    };
-    signal?.addEventListener("abort", abort, { once: true });
+    if (signal !== undefined) {
+      const abort = (): void => {
+        end(stopped(name, signal));
+      };
+      signal.addEventListener("abort", abort);
+      worker.once("exit", () => {
+        signal.removeEventListener("abort", abort);
+      });
+    }
     worker.once("message", (loaded) => {
       decide(() => {
         resolve(loaded);
@@ -88,15 +93,14 @@ export function settledLoad(
     });
     worker.once("exit", (code) => {
       clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
       if (settle === undefined) reject(exited(name, code));
       else settle();
     });
   });
 }
 
-function stopped(name: string, signal: AbortSignal | undefined): Error {
-  return new Error(`stopped loading ${name}`, { cause: signal?.reason });
+function stopped(name: string, signal: AbortSignal): Error {
+  return new Error(`stopped loading ${name}`, { cause: signal.reason });
 }
 
 function exited(name: string, code: number): Error {
