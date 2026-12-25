@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ChangedAdr } from "./check-pr.ts";
 import { fakeSource, mergedPr } from "./live-input-checks.test-helper.ts";
@@ -64,6 +66,26 @@ test("check:oidc passes over this repository's workflows", () => {
   expect(
     oidc.flatMap((check) => check.probes(fakeSource())).map((probe) => runProbe(probe)),
   ).toMatchObject([{ outcome: "passed" }]);
+});
+
+test("check:oidc refuses what the check finds in the working directory", () => {
+  const dir = mkdtempSync(join(tmpdir(), "live-input-oidc-"));
+  const start = process.cwd();
+  writeFileSync(join(dir, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+  process.chdir(dir);
+  try {
+    expect(
+      oidc.flatMap((check) => check.probes(fakeSource())).map((probe) => runProbe(probe)),
+    ).toMatchObject([
+      {
+        outcome: "refused",
+        lines: ["pnpm-lock.yaml has no packageManagerDependencies entry for pnpm"],
+      },
+    ]);
+  } finally {
+    process.chdir(start);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The checks run in-process, so none may write to GitHub except through the `gh` the runner hands

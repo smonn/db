@@ -80,6 +80,8 @@ test("readOnlyGh quotes a comment body on one line, cut to 200 characters", () =
   expect(writes).toEqual([
     `would run gh issue comment 1 --repo o/r "${`first second ${"x".repeat(300)}`.slice(0, 200)}"`,
   ]);
+  readOnlyGh(vi.fn<(args: string[]) => string>(), writes)(["issue", "close", "1", "--body"]);
+  expect(writes[1]).toBe('would run gh issue close 1 ""');
 });
 
 test("captureRefusals returns what the check wrote with console.error, then restores both", () => {
@@ -148,6 +150,11 @@ test.each([
   expect(selectChecks([file], checks)).toEqual(checks);
 });
 
+test("selectChecks runs every check when a runner file changed among others", () => {
+  const checks = [check("a", ["scripts/a.ts"]), check("b", ["scripts/b.ts"])];
+  expect(selectChecks(["README.md", "scripts/live-input-probe.ts"], checks)).toEqual(checks);
+});
+
 const results: Result[] = [
   { check: "check:x", sample: "#1 One", outcome: "passed", lines: [] },
   { check: "check:x", sample: "#2 Two", outcome: "refused", lines: ["no milestone"] },
@@ -172,23 +179,46 @@ test("summary lists the threw and refused samples under their own headings", () 
   expect(text).not.toContain("#1 One\n  -");
 });
 
-test("summary has no listing when every sample passed", () => {
-  const text = summary([check("check:x", [])], [results[0]!]);
-  expect(text).not.toContain("###");
+const table = (row: string): string[] => [
+  "## Live input checks",
+  "",
+  "| Check | Samples | Passed | Refused | Threw |",
+  "| --- | --- | --- | --- | --- |",
+  row,
+];
+
+test("summary is only the table when every sample passed", () => {
+  expect(summary([check("check:x", [])], [results[0]!])).toBe(
+    [...table("| `check:x` | 1 | 1 | 0 | 0 |"), ""].join("\n"),
+  );
 });
 
-test("summary caps a listing at 100 samples and says how many it hid", () => {
-  const many: Result[] = Array.from({ length: 103 }, (_, index) => ({
+const refusals = (count: number): Result[] =>
+  Array.from({ length: count }, (_, index) => ({
     check: "check:x",
     sample: `#${index}`,
     outcome: "refused",
     lines: ["no"],
   }));
-  const text = summary([check("check:x", [])], many);
-  expect(text).toContain("### Refused (for the reviewer to judge) (103)");
-  expect(text).toContain("- `check:x` on #99\n");
-  expect(text).not.toContain("- `check:x` on #100\n");
-  expect(text).toContain("3 more not shown.");
+
+const listed = (count: number): string[] =>
+  Array.from({ length: count }, (_, index) => [`- \`check:x\` on #${index}`, "  - no"]).flat();
+
+test.each([
+  [100, []],
+  [103, ["", "3 more not shown."]],
+])("summary lists at most 100 of %i samples, and says how many it hid", (count, more) => {
+  expect(summary([check("check:x", [])], refusals(count))).toBe(
+    [
+      ...table(`| \`check:x\` | ${count} | 0 | ${count} | 0 |`),
+      "",
+      `### Refused (for the reviewer to judge) (${count})`,
+      "",
+      ...listed(100),
+      ...more,
+      "",
+    ].join("\n"),
+  );
 });
 
 function deps(changed: string, source = fakeSource()): Deps & { written: string[] } {

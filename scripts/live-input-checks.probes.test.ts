@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { memoized, type Lookup } from "./check-closed-upstream.ts";
 import { upstreamProbes } from "./live-input-issues.ts";
-import { fakeSource, issue } from "./live-input-checks.test-helper.ts";
+import { fakeSource, issue, mergedPr } from "./live-input-checks.test-helper.ts";
 import { CHECKS } from "./live-input-checks.ts";
 import { runProbe, type Check } from "./live-input-probe.ts";
 
@@ -26,12 +26,32 @@ test("check:issue refuses an issue with no milestone, and sends nothing to GitHu
   expect(missing).toMatchObject({ outcome: "refused", sample: "#1 Issue 1" });
   expect(missing?.lines).toEqual([
     expect.stringMatching(
-      /^would run gh issue comment 1 --repo owner\/repo "This issue has no milestone/u,
+      /^would run gh issue comment 1 --repo owner\/repo "This issue has no milestone.* https:\/\/github\.com\/owner\/repo\/milestones\./u,
     ),
     "would run gh issue edit 1 --repo owner/repo --add-label needs-triage",
   ]);
   expect(fine?.outcome).toBe("passed");
   expect(source.calls).toEqual([]);
+});
+
+test("each check's probes carry its own name, which the summary counts by", () => {
+  const source = fakeSource({
+    issues: () => [issue(1)],
+    mergedPrs: () => [mergedPr(2)],
+    branches: () => ["feature/ok"],
+  });
+  const probes = CHECKS.flatMap((check) =>
+    check.probes(source).map((probe) => [check.name, probe.check, probe.sample]),
+  );
+  expect(probes).toEqual([
+    ["check:issue", "check:issue", "#1 Issue 1"],
+    ["check:labels", "check:labels", "#1 Issue 1"],
+    ["check:parent", "check:parent", "#1 Issue 1"],
+    ["check:upstream", "check:upstream", "#1 Issue 1"],
+    ["check:pr", "check:pr", "#2 chore(tooling): tidy"],
+    ["check:branch", "check:branch", "feature/ok"],
+    ["check:oidc", "check:oidc", ".github/workflows/*.yml"],
+  ]);
 });
 
 test("check:issue refuses a lowercase title the same way", () => {
