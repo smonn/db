@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -33,6 +33,7 @@ describe("main", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     process.exitCode = undefined;
     rmSync(dir, { recursive: true, force: true });
   });
@@ -71,6 +72,21 @@ describe("main", () => {
   test("names the README line of a type error in a file= block", () => {
     check(...block("file=a.ts", "const a: number = 1;", 'const b: number = "x";'));
     expect(errors.join("\n")).toMatch(/README\.md:3: error TS2322/u);
+    expect(errors.join("\n")).not.toMatch(/\n$/u);
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("removes the temp project it typechecked", () => {
+    vi.stubEnv("TMPDIR", dir);
+    check(...block("file=a.ts", 'const a: number = "x";'));
+    expect(errors.join("\n")).toContain("error TS2322");
+    expect(readdirSync(dir)).toEqual(["README.md"]);
+  });
+
+  test("checks README.md of the root when given no files", () => {
+    writeFileSync(join(dir, "README.md"), doc(...block("", "const a = 1;")));
+    main(undefined, dir);
+    expect(errors.join("\n")).toContain("README.md:1: a ts block needs exactly one of");
     expect(process.exitCode).toBe(1);
   });
 
@@ -80,8 +96,11 @@ describe("main", () => {
       ...block("file=a.ts", "export {};"),
       ...block("file=a.ts", "export {};"),
     );
-    expect(errors.join("\n")).toContain("README.md:1: a ts block needs exactly one of");
-    expect(errors.join("\n")).toContain("README.md:7: a.ts is already written by another block");
+    const file = join(dir, "README.md");
+    expect(errors).toEqual([
+      `${file}:1: a ts block needs exactly one of file=<path> or wrap=table|type|module\n` +
+        `${file}:7: a.ts is already written by another block`,
+    ]);
     expect(process.exitCode).toBe(1);
   });
 

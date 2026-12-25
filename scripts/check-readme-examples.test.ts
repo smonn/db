@@ -81,6 +81,19 @@ describe("parseBlocks", () => {
     expect(problems).toEqual([`R.md:4: ${NEEDS_TAG}`]);
   });
 
+  test("ignores extra spaces around and between the words of an info string", () => {
+    const text = doc("``` ts  wrap=table ", "a", fence);
+    expect(parseBlocks(text, "R.md")).toEqual({
+      blocks: [{ line: 1, body: "a\n", target: { wrap: "table" } }],
+      problems: [],
+    });
+  });
+
+  test("opens no block at backticks inside a line", () => {
+    const text = doc("Fence code with ```");
+    expect(parseBlocks(text, "R.md")).toEqual({ blocks: [], problems: [] });
+  });
+
   test("reports a fence left open, at its opening line", () => {
     const ts = parseBlocks(doc("intro", "```ts wrap=table", "a", "```sh", "b"), "R.md");
     expect(ts).toEqual({ blocks: [], problems: ["R.md:2: the ts block is never closed"] });
@@ -172,6 +185,30 @@ describe("mapOutput", () => {
     expect(mapOutput(after, sources, project)).toBe("R.md:2: error TS1: bad");
   });
 
+  test("rewrites a position past line and column nine", () => {
+    const long = sourcesFor([
+      {
+        label: "R.md",
+        blocks: [{ line: 20, body: "c;\n".repeat(12), target: { file: "q.ts" } }],
+      },
+    ]).sources;
+    expect(mapOutput("q.ts(12,40): error TS1: bad", long, "/tmp/p")).toBe(
+      "R.md:32: error TS1: bad",
+    );
+  });
+
+  test("names the fence for every line of a wrapper above the body", () => {
+    const table = sourcesFor(blocks(doc("x", ...block("wrap=table", "t: 1,")))).sources;
+    expect(mapOutput("block-0.ts(1,1): error TS1: bad", table, "/tmp/p")).toBe(
+      "R.md:2: error TS1: bad",
+    );
+  });
+
+  test("leaves a position that does not start its line alone", () => {
+    const output = "error TS1: declared at q.ts(1,1)";
+    expect(mapOutput(output, sources, project)).toBe(output);
+  });
+
   test("leaves a position outside the README blocks alone", () => {
     const output = "src/runtime/index.ts(1,2): error TS1: bad\n  continuation";
     expect(mapOutput(output, sources, project)).toBe(output);
@@ -186,8 +223,13 @@ describe("specifierPaths", () => {
       "./cli": "./dist/cli.mjs",
       "./package.json": "./package.json",
       "./nested": { import: "./dist/index.mjs" },
+      "./fallbacks": ["./dist/index.mjs"],
+      "./vendored": "./vendor/./dist/index.mjs",
+      "./source-map": "./dist/index.mjs.map",
     };
-    expect(specifierPaths("@x/y", exports, { index: "src/i.ts", dev: "src/d.ts" }, "/r")).toEqual({
+    // An export that names no built file maps to nothing, even beside an entry called "undefined".
+    const entry = { index: "src/i.ts", dev: "src/d.ts", undefined: "src/u.ts" };
+    expect(specifierPaths("@x/y", exports, entry, "/r")).toEqual({
       "@x/y": ["/r/src/i.ts"],
       "@x/y/dev": ["/r/src/d.ts"],
     });

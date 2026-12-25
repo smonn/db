@@ -99,6 +99,14 @@ describe("describeDisables", () => {
     ]);
   });
 
+  test.each([
+    [null, "$: expected object, got null"],
+    [{}, "$.files: expected object, got undefined"],
+    [{ files: { "a.ts": null } }, '$.files["a.ts"]: expected object, got null'],
+  ])("names where the report %j goes wrong", (report, message) => {
+    expect(() => describeDisables(report)).toThrow(message);
+  });
+
   test("orders files by name and disables by line", () => {
     const twice = `${marked}${marked}`;
     const lines = describeDisables(
@@ -212,6 +220,7 @@ describe("checkDisables", () => {
       });
     };
 
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const check = checkDisables(["a.ts"], dir, run, onInterrupt);
     check.catch(() => {});
     const interrupt = await registered.promise;
@@ -225,6 +234,7 @@ describe("checkDisables", () => {
     await expect(check).rejects.toThrow("aborted");
     expect(read("a.ts")).toBe(disabled);
     expect(unregister).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -237,6 +247,7 @@ describe("parseArgs", () => {
     [[]],
     [["--mutate"]],
     [["a.ts"]],
+    [["--force", "a.ts"]],
     [["--mutate", ""]],
     [["--mutate", "a.ts,"]],
     [["--mutate", "--force"]],

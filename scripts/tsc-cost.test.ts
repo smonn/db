@@ -131,6 +131,17 @@ describe("measure against a real git repository and a fake tsc", () => {
     expect(worktrees()).toEqual([`worktree ${dir}`]);
   });
 
+  test("reports the checkout's own failure when the base cannot be checked out", async () => {
+    writeFileSync(join(dir, ".gitattributes"), "cost.txt filter=broken\n");
+    commit("base");
+    git("config", "filter.broken.smudge", "false");
+    git("config", "filter.broken.required", "true");
+
+    await expect(measure(dir, "HEAD")).rejects.toThrow("git worktree add");
+
+    expect(worktrees()).toEqual([`worktree ${dir}`]);
+  });
+
   test("names a base ref that is not a commit, and keeps the cause", async () => {
     commit("base");
 
