@@ -40,11 +40,10 @@ export type FakeFsWatch = {
   /** Every watcher opened on `directory`, closed ones included, in order. */
   on(directory: string): FakeWatcher[];
   openDirectories(): string[];
-  reset(): void;
 };
 
-function fakeFsWatch(): FakeFsWatch {
-  let opened: FakeWatcher[] = [];
+export function fakeFsWatch(): FakeFsWatch {
+  const opened: FakeWatcher[] = [];
   let failing = false;
   return {
     watch(directory, listener) {
@@ -65,12 +64,5 @@ function fakeFsWatch(): FakeFsWatch {
         .filter(({ open }) => open)
         .map(({ directory }) => directory)
         .toSorted(),
-    reset() {
-      opened = [];
-      failing = false;
-    },
   };
 }
-
-/** The one stand-in of a test file, which its `node:fs` mock and its tests share. */
-export const fsWatch: FakeFsWatch = fakeFsWatch();

@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { Driver, FileSystem, QueryResult, Session } from "../../runtime/ports/index.ts";
+import type { GenerateFromCatalogOptions, GenerateResult } from "../generate/index.ts";
 import type { LoadedDefinition } from "./definition-loader.ts";
-import { fsWatch } from "./fs-watch.test-helper.ts";
+import { fakeFsWatch, type FakeFsWatch } from "./fs-watch.test-helper.ts";
 import { watch, type WatchOptions, type WatchRun } from "./watch.ts";
 
 const QUIET_MS = 100;
@@ -18,6 +19,8 @@ type Started = {
 };
 
 type WatchFolders = {
+  /** Stands in for `fs.watch`, afresh in each test. */
+  readonly fsWatch: FakeFsWatch;
   /** Holds `definition.ts`. */
   readonly app: string;
   /** Holds nothing the Definition imports, unless a test's load says so. */
@@ -27,13 +30,19 @@ type WatchFolders = {
   readonly parent: string;
   /** Starts watch and lets its first run end, unless something holds that up. */
   start(overrides?: Partial<WatchOptions>): Promise<Started>;
+  /** Reports a change in `directory`, whose newest watcher must be open, and lets its run end. */
+  change(directory: string, filename: string | null): Promise<void>;
 };
 
 /** Real empty folders under a fake `fs.watch` and fake timers, so each test decides every event. */
 export function useWatchFolders(): WatchFolders {
   let root = "";
+  let fsWatch = fakeFsWatch();
   const stops: (() => Promise<void>)[] = [];
   const folders: WatchFolders = {
+    get fsWatch() {
+      return fsWatch;
+    },
     get app() {
       return join(root, "app");
     },
@@ -52,10 +61,12 @@ export function useWatchFolders(): WatchFolders {
       await vi.advanceTimersByTimeAsync(0);
       return started;
     },
+    change: (directory, filename) => change(fsWatch, directory, filename),
   };
 
   beforeEach(() => {
     vi.useFakeTimers();
+    fsWatch = fakeFsWatch();
     root = mkdtempSync(join(tmpdir(), "smonn-db-watch-folders-"));
     for (const folder of [folders.app, folders.tables, folders.migrations]) {
       mkdirSync(folder, { recursive: true });
@@ -63,10 +74,12 @@ export function useWatchFolders(): WatchFolders {
   });
 
   afterEach(async () => {
-    await Promise.all(stops.splice(0).map((stop) => stop()));
-    vi.useRealTimers();
-    fsWatch.reset();
-    rmSync(root, { recursive: true, force: true });
+    try {
+      await Promise.all(stops.splice(0).map((stop) => stop()));
+    } finally {
+      vi.useRealTimers();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   return folders;
@@ -88,6 +101,8 @@ function startWatch(folders: WatchFolders, overrides: Partial<WatchOptions>): St
     trackingSchema: "smonn_db",
     signal: controller.signal,
     load: () => Promise.resolve(loaded(definition)),
+    generate: keepCurrent,
+    watchDirectory: folders.fsWatch.watch,
     report: (run) => {
       runs.push(run);
     },
@@ -102,6 +117,18 @@ function startWatch(folders: WatchFolders, overrides: Partial<WatchOptions>): St
       await watching;
     },
   };
+}
+
+/** Stands in for generate, which needs a database: `current.sql` already holds the right SQL. */
+export function keepCurrent({ migrations }: GenerateFromCatalogOptions): Promise<GenerateResult> {
+  return Promise.resolve({
+    path: join(migrations, "current.sql"),
+    sql: "select 1;\n",
+    file: "kept",
+    devDatabase: { kind: "none" },
+    hazards: [],
+    hints: [],
+  });
 }
 
 function refuse(): Promise<never> {
@@ -140,8 +167,11 @@ export function loaded(...files: string[]): LoadedDefinition {
   return { catalog: new Map(), schemas: [], renames: [], files };
 }
 
-/** Reports a change in `directory`, whose newest watcher must be open, and lets its run end. */
-export async function change(directory: string, filename: string | null): Promise<void> {
+async function change(
+  fsWatch: FakeFsWatch,
+  directory: string,
+  filename: string | null,
+): Promise<void> {
   const watcher = fsWatch.on(directory).at(-1);
   if (watcher?.open !== true) throw new Error(`nothing watches ${directory}`);
   watcher.change(filename);

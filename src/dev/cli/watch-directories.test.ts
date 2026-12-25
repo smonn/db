@@ -1,35 +1,15 @@
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { QueryResult } from "../../runtime/ports/index.ts";
-import { generateFromCatalog } from "../generate/index.ts";
+import type { generateFromCatalog } from "../generate/index.ts";
 import type { LoadedDefinition } from "./definition-loader.ts";
-import { fsWatch } from "./fs-watch.test-helper.ts";
 import {
-  change,
+  keepCurrent,
   loaded,
   lockDriver,
   readOnlyFiles,
   useWatchFolders,
 } from "./watch-directories.test-helper.ts";
-
-vi.mock("node:fs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:fs")>()),
-  watch: (await import("./fs-watch.test-helper.ts")).fsWatch.watch,
-}));
-// Generate needs a database; what it returns is all watch reads of it.
-vi.mock("../generate/index.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../generate/index.ts")>()),
-  generateFromCatalog: vi.fn<typeof generateFromCatalog>((options) =>
-    Promise.resolve({
-      path: join(options.migrations, "current.sql"),
-      sql: "select 1;\n",
-      file: "kept",
-      devDatabase: { kind: "none" },
-      hazards: [],
-      hints: [],
-    }),
-  ),
-}));
 
 const folders = useWatchFolders();
 
@@ -39,7 +19,7 @@ describe("watch's directories", () => {
 
     await folders.start({
       onWatching: () => {
-        open.push(fsWatch.openDirectories());
+        open.push(folders.fsWatch.openDirectories());
       },
     });
 
@@ -49,7 +29,7 @@ describe("watch's directories", () => {
   it("runs on an event that names no file, with the folder as the change", async () => {
     const { runs } = await folders.start();
 
-    await change(folders.migrations, null);
+    await folders.change(folders.migrations, null);
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [folders.migrations]]);
   });
@@ -57,19 +37,22 @@ describe("watch's directories", () => {
   it("runs when the parent names the migrations folder, and watches the folder afresh", async () => {
     const { runs } = await folders.start();
 
-    await change(folders.parent, "migrations");
+    await folders.change(folders.parent, "migrations");
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [folders.migrations]]);
-    expect(fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([false, true]);
+    expect(folders.fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([
+      false,
+      true,
+    ]);
   });
 
   it("keeps the migrations folder's watcher on a change to anything else", async () => {
     const { runs } = await folders.start();
 
-    await change(folders.app, "definition.ts");
+    await folders.change(folders.app, "definition.ts");
 
     expect(runs).toHaveLength(2);
-    expect(fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([true]);
+    expect(folders.fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([true]);
   });
 
   it("watches the folders of the files a failed load reached, and skips what isn't a path", async () => {
@@ -78,20 +61,20 @@ describe("watch's directories", () => {
       load: () => Promise.reject(Object.assign(new Error("boom"), { files: [42, users] })),
     });
 
-    expect(fsWatch.openDirectories()).toStrictEqual([
+    expect(folders.fsWatch.openDirectories()).toStrictEqual([
       folders.app,
       folders.parent,
       folders.migrations,
       folders.tables,
     ]);
-    await change(folders.tables, "users.ts");
+    await folders.change(folders.tables, "users.ts");
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [users]]);
   });
 
   it("keeps watching only the Definition's folder when a failed load names no files", async () => {
     await folders.start({ load: () => Promise.reject(new Error("boom")) });
 
-    expect(fsWatch.openDirectories()).toStrictEqual([
+    expect(folders.fsWatch.openDirectories()).toStrictEqual([
       folders.app,
       folders.parent,
       folders.migrations,
@@ -103,9 +86,9 @@ describe("watch's directories", () => {
     const { runs } = await folders.start({ fileSystem: readOnlyFiles(readFile) });
     readFile.mockClear();
 
-    await change(folders.migrations, "current.sql");
+    await folders.change(folders.migrations, "current.sql");
     expect(readFile).toHaveBeenCalledTimes(1);
-    await change(folders.app, "definition.ts");
+    await folders.change(folders.app, "definition.ts");
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([
       [],
@@ -120,7 +103,7 @@ describe("watch's stop", () => {
 
     await stop();
 
-    expect(fsWatch.openDirectories()).toStrictEqual([]);
+    expect(folders.fsWatch.openDirectories()).toStrictEqual([]);
   });
 
   it("opens no watcher after a run that was in flight", async () => {
@@ -131,7 +114,7 @@ describe("watch's stop", () => {
     load.resolve(loaded(join(folders.tables, "users.ts")));
     await watching;
 
-    expect(fsWatch.openDirectories()).toStrictEqual([]);
+    expect(folders.fsWatch.openDirectories()).toStrictEqual([]);
   });
 
   it("settles when the signal aborted before it started", async () => {
@@ -167,16 +150,15 @@ describe("what watch passes on", () => {
   });
 
   it("hands generate the strict, log, and onInterrupt options", async () => {
+    const generate = vi.fn<typeof generateFromCatalog>(keepCurrent);
     const options = {
       strict: { config: "smonndb.config.ts" },
       log: () => {},
       onInterrupt: () => () => {},
     };
 
-    await folders.start(options);
+    await folders.start({ ...options, generate });
 
-    expect(vi.mocked(generateFromCatalog)).toHaveBeenLastCalledWith(
-      expect.objectContaining(options),
-    );
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining(options));
   });
 });

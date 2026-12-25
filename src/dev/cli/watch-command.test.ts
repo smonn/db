@@ -6,10 +6,7 @@ import { useCliProject } from "./cli-project.test-helper.ts";
 import type { Project } from "./project.ts";
 import { watchGenerate } from "./watch-command.ts";
 import { good } from "./watch-events.test-helper.ts";
-import { watch, type WatchOptions } from "./watch.ts";
-
-// The command's own part is what it hands watch and what it prints; watch.test.ts runs the real one.
-vi.mock("./watch.ts", () => ({ watch: vi.fn<typeof watch>() }));
+import type { WatchOptions } from "./watch.ts";
 
 const db = useTestDatabase();
 const cli = useCliProject();
@@ -28,15 +25,14 @@ function projectWith(overrides: Partial<Project> = {}): Project {
   };
 }
 
-/** Runs the command with `during` in place of watching. */
+/** Runs the command with `during` in place of `watch`, which watch.test.ts runs for real. */
 async function watchWith(
   during: (options: WatchOptions) => void | Promise<void>,
   project: Project = projectWith(),
 ): Promise<void> {
-  vi.mocked(watch).mockImplementationOnce(async (options) => {
+  await watchGenerate(project, false, async (options) => {
     await during(options);
   });
-  await watchGenerate(project, false);
 }
 
 describe("watchGenerate's color", () => {
