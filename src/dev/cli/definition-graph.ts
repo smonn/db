@@ -1,18 +1,27 @@
-import { registerHooks, type RegisterHooksOptions } from "node:module";
+import type { registerHooks, RegisterHooksOptions } from "node:module";
 import { relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readDefinition } from "../catalog/index.ts";
 import type { LoadedDefinition } from "./definition-loader.ts";
-import { definitionOf, importDefault } from "./definition-file.ts";
+import { definitionOf } from "./definition-file.ts";
+
+/** What a load needs from the thread it runs in: Node's resolve hooks, and an `import()` they see. */
+export type ModuleLoader = {
+  readonly registerHooks: typeof registerHooks;
+  readonly importDefault: (file: string) => Promise<unknown>;
+};
 
 /**
  * Loads the Definition file at `file` in this thread, noting every file its module graph resolves.
  * A failed load rejects with an error whose `files` holds the graph resolved so far.
  */
-export async function loadDefinition(file: string): Promise<LoadedDefinition> {
+export async function loadDefinition(
+  file: string,
+  loader: ModuleLoader,
+): Promise<LoadedDefinition> {
   const files = new Set<string>();
   // Registered after the caller's own imports, so it sees only the Definition's module graph.
-  const hooks = registerHooks({
+  const hooks = loader.registerHooks({
     resolve(specifier, context, nextResolve) {
       const resolved = resolveNoting(specifier, context, nextResolve, files);
       if (resolved.url.startsWith("file:") && !resolved.url.includes("/node_modules/")) {
@@ -22,7 +31,7 @@ export async function loadDefinition(file: string): Promise<LoadedDefinition> {
     },
   });
   try {
-    const definition = definitionOf(file, await importNamingModule(file, files));
+    const definition = definitionOf(file, await importNamingModule(file, files, loader));
     return { ...readDefinition(definition), files: [...files] };
   } catch (error) {
     // Watch keeps watching a new import that broke, so a fix to it starts the next run.
@@ -54,9 +63,13 @@ export function resolveNoting(
   }
 }
 
-async function importNamingModule(file: string, graph: ReadonlySet<string>): Promise<unknown> {
+async function importNamingModule(
+  file: string,
+  graph: ReadonlySet<string>,
+  loader: ModuleLoader,
+): Promise<unknown> {
   try {
-    return await importDefault(file);
+    return await loader.importDefault(file);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const failing = failingModule(error, graph) ?? file;

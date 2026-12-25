@@ -1,44 +1,43 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import type { ModuleHooks, RegisterHooksOptions } from "node:module";
+import { registerHooks, type ModuleHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { constants, runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { failingModule, loadDefinition, resolveNoting } from "./definition-graph.ts";
+import {
+  failingModule,
+  loadDefinition,
+  resolveNoting,
+  type ModuleLoader,
+} from "./definition-graph.ts";
+import type { LoadedDefinition } from "./definition-loader.ts";
 
-// Vitest rewrites the source's `import()` to its own module runner, which skips Node's hooks and
-// reports other errors. This one is Node's own, as in the Worker.
-vi.mock("./definition-file.ts", async (importOriginal) => {
-  const { constants, runInThisContext } = await import("node:vm");
-  return {
-    ...(await importOriginal<typeof import("./definition-file.ts")>()),
-    importDefault: async (file: string): Promise<unknown> => {
-      const url = JSON.stringify(pathToFileURL(file).href);
-      const value: unknown = await runInThisContext(`import(${url}).then((m) => m.default)`, {
-        importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-      });
-      return value;
-    },
-  };
-});
+const registered = new Set<ModuleHooks>();
 
-const registered = vi.hoisted(() => new Set<ModuleHooks>());
+// Vitest rewrites `import()` to its own module runner, which skips Node's hooks and reports other
+// errors. This one is Node's own, as in the Worker.
+const loader: ModuleLoader = {
+  async importDefault(file) {
+    const url = JSON.stringify(pathToFileURL(file).href);
+    const value: unknown = await runInThisContext(`import(${url}).then((m) => m.default)`, {
+      importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+    });
+    return value;
+  },
+  registerHooks(options) {
+    const hooks = registerHooks(options);
+    registered.add(hooks);
+    return {
+      deregister() {
+        hooks.deregister();
+        registered.delete(hooks);
+      },
+    };
+  },
+};
 
-vi.mock("node:module", async (importOriginal) => {
-  const module = await importOriginal<typeof import("node:module")>();
-  return {
-    registerHooks: (options: RegisterHooksOptions): ModuleHooks => {
-      const hooks = module.registerHooks(options);
-      registered.add(hooks);
-      return {
-        deregister: () => {
-          hooks.deregister();
-          registered.delete(hooks);
-        },
-      };
-    },
-  };
-});
+const load = (file: string): Promise<LoadedDefinition> => loadDefinition(file, loader);
 
 describe("loadDefinition", () => {
   let dir: string;
@@ -71,7 +70,7 @@ export default { [schema]: {} };
 `,
     );
 
-    const loaded = await loadDefinition(file);
+    const loaded = await load(file);
 
     expect(loaded.schemas).toStrictEqual(["app"]);
     expect(loaded.renames).toStrictEqual([]);
@@ -82,7 +81,7 @@ export default { [schema]: {} };
     const table = await write("users.ts", `throw new Error("bad table");\n`);
     const file = await write("definition.ts", `import "./users.ts";\nexport default {};\n`);
 
-    await expect(loadDefinition(file)).rejects.toMatchObject({
+    await expect(load(file)).rejects.toMatchObject({
       message: `${relative(process.cwd(), table)}: bad table`,
       cause: { message: "bad table" },
       files: [file, table],
@@ -92,7 +91,7 @@ export default { [schema]: {} };
   it("names the Definition file when what it throws has no stack", async () => {
     const file = await write("definition.ts", `throw "boom";\n`);
 
-    await expect(loadDefinition(file)).rejects.toMatchObject({
+    await expect(load(file)).rejects.toMatchObject({
       message: `${relative(process.cwd(), file)}: boom`,
       cause: "boom",
       files: [file],
@@ -105,7 +104,7 @@ export default { [schema]: {} };
       `throw Object.assign(new Error("bad table"), { stack: null });\n`,
     );
 
-    await expect(loadDefinition(file)).rejects.toMatchObject({
+    await expect(load(file)).rejects.toMatchObject({
       message: `${relative(process.cwd(), file)}: bad table`,
       files: [file],
     });
@@ -114,17 +113,17 @@ export default { [schema]: {} };
   it("keeps a relative import that doesn't exist yet among the files", async () => {
     const file = await write("definition.ts", `import "./users.ts";\nexport default {};\n`);
 
-    await expect(loadDefinition(file)).rejects.toMatchObject({
+    await expect(load(file)).rejects.toMatchObject({
       files: [file, join(dir, "users.ts")],
     });
   });
 
   it("removes its resolve hook after a load and after a failed one", async () => {
-    await loadDefinition(await write("definition.ts", "export default {};\n"));
+    await load(await write("definition.ts", "export default {};\n"));
     expect(registered.size).toBe(0);
 
     const broken = await write("broken.ts", "export default null;\n");
-    await expect(loadDefinition(broken)).rejects.toBeInstanceOf(Error);
+    await expect(load(broken)).rejects.toBeInstanceOf(Error);
     expect(registered.size).toBe(0);
   });
 });
