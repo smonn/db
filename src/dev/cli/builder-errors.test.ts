@@ -170,8 +170,12 @@ const NEW_ROW =
 
 describe("Builder type errors", () => {
   it("print rows, and name the call an unfinished insert needs", async () => {
-    expect(await typeErrors(FIXTURE)).toEqual([
-      `error TS2741: Property 'toSql' is missing in type 'InsertNeedsValues<${ROW}, ${NEW_ROW}, { ...; }, readonly [...], never>' but required in type 'Statement'.`,
+    // TypeScript 7.0 and 7.1 shorten these two type arguments differently.
+    const errors = (await typeErrors(FIXTURE)).map((line) =>
+      line.replace("{ ...; }, readonly [...]", "..., ..."),
+    );
+    expect(errors).toEqual([
+      `error TS2741: Property 'toSql' is missing in type 'InsertNeedsValues<${ROW}, ${NEW_ROW}, ..., ..., never>' but required in type 'Statement'.`,
       `error TS2322: Type 'FromQuery<${ROW}, ${CLASSES}>' is not assignable to type 'SelectQuery<{ id: string; }>'.`,
       `error TS2339: Property 'nope' does not exist on type 'Refs<${ROW}, ${CLASSES}>'.`,
     ]);
