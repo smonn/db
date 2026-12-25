@@ -99,6 +99,18 @@ export default { [schema]: {} };
     });
   });
 
+  it("keeps the message of an error whose stack the Definition set to null", async () => {
+    const file = await write(
+      "definition.ts",
+      `throw Object.assign(new Error("bad table"), { stack: null });\n`,
+    );
+
+    await expect(loadDefinition(file)).rejects.toMatchObject({
+      message: `${relative(process.cwd(), file)}: bad table`,
+      files: [file],
+    });
+  });
+
   it("keeps a relative import that doesn't exist yet among the files", async () => {
     const file = await write("definition.ts", `import "./users.ts";\nexport default {};\n`);
 
