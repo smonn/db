@@ -39,7 +39,12 @@ describe("a declared index that the Definition database reads back as Unmodeled"
     const failure = run(fileSystem);
 
     await expect(failure).rejects.toBeInstanceOf(UnmodeledBlockerError);
-    await expect(failure).rejects.toThrow(/index public\.slots\.by_lower/u);
+    await expect(failure).rejects.toHaveProperty(
+      "message",
+      `The Definition declares an index that generate reads back as Unmodeled, so it can't create or keep it:
+  index public.slots.by_lower
+Declare it without the explicit key collation or other option that generate does not model.`,
+    );
     expect(fileSystem.files.has("db/migrations/current.sql")).toBe(false);
   });
 
@@ -73,6 +78,19 @@ create index by_lower on public.slots (lower(b));
     });
 
     await expect(run(fileSystem)).rejects.toThrow(/index public\.slots\.by_lower/u);
+  });
+});
+
+describe("a declared default that Postgres doesn't store", () => {
+  it("generates, since only an index refuses when it isn't read back", async () => {
+    const result = await run(
+      memoryFileSystem(),
+      defineDatabase({
+        public: { slots: defineTable((c) => ({ b: c.text().default("null") })) },
+      }),
+    );
+
+    expect(result.sql).toBe('create table "public"."slots" (\n  "b" text\n);\n');
   });
 });
 

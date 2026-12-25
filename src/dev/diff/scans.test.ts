@@ -160,6 +160,30 @@ describe("the scan of each action kind", () => {
     ]);
   });
 
+  it("walks a dropped column as a drop, and one the plan adds back as a rebuild", () => {
+    const from = catalog((b) => {
+      b.table("app", "t");
+      b.column("app", "t", "a", text);
+      b.column("app", "t", "b", text);
+      b.column("app", "t", "c", text);
+    });
+    const to = catalog((b) => {
+      b.table("app", "t");
+      b.column("app", "t", "a", text);
+      b.column("app", "t", "b", text);
+      b.columnGenerated("app", "t", "b", {
+        expression: "upper(a)",
+        storage: "stored",
+        reads: ["a"],
+      });
+    });
+
+    expect(diff(from, to).scans).toStrictEqual([
+      { walk: "rebuild", object: { type: "table column", names: ["app", "t", "b"], args: [] } },
+      { walk: "drop", object: { type: "table column", names: ["app", "t", "c"], args: [] } },
+    ]);
+  });
+
   it("addresses a dropped schema, enum, and domain", () => {
     const from = catalog((b) => {
       b.schema("gone");

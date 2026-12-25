@@ -47,8 +47,7 @@ export type DomainType = {
 type Type =
   | { readonly name: "character varying"; readonly length: number | undefined }
   | { readonly name: "numeric"; readonly precision: number | undefined; readonly scale: number }
-  | { readonly name: SimpleName }
-  | { readonly name: "enum" };
+  | { readonly name: SimpleName };
 
 type Varchar = Extract<Type, { readonly name: "character varying" }>;
 type Numeric = Extract<Type, { readonly name: "numeric" }>;
@@ -72,8 +71,7 @@ const SIMPLE_NAMES = [
 type SimpleName = (typeof SIMPLE_NAMES)[number];
 
 /** Reads a scalar type as `format_type` spells it, or `undefined` for one the diff doesn't classify. */
-function parse(type: string, enums: ReadonlySet<string>): Type | undefined {
-  if (enums.has(type)) return { name: "enum" };
+function parse(type: string): Type | undefined {
   const varchar = /^character varying(?:\((\d+)\))?$/u.exec(type);
   if (varchar !== null) {
     return { name: "character varying", length: toNumber(varchar[1]) };
@@ -127,8 +125,8 @@ function scalarHazards(
   enums: ReadonlySet<string>,
 ): readonly HazardKind[] {
   if (enums.has(before) || enums.has(after)) return enumRetypeHazards(before, after, enums);
-  const from = parse(before, enums);
-  const to = parse(after, enums);
+  const from = parse(before);
+  const to = parse(after);
   if (from === undefined || to === undefined) return HAZARD_KINDS;
   return pairHazards(from, to);
 }

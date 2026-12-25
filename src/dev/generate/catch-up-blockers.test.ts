@@ -158,6 +158,37 @@ describe("a catch-up that replays a pulled file dropping a Committed CHECK befor
   });
 });
 
+describe("a catch-up that replays a rebuild past a Committed CHECK and a Dev-only view", () => {
+  it("refuses, naming only the view", async () => {
+    const fileSystem = memoryFileSystem();
+    await generateWith(fileSystem, lines);
+    await commit({
+      driver: db.driver,
+      fileSystem,
+      migrations: MIGRATIONS,
+      slug: "create",
+      accept: [],
+    });
+    await pull(
+      fileSystem,
+      "000002-check.sql",
+      "alter table public.lines add constraint positive check (total > 0);\n",
+    );
+    await generateWith(fileSystem, lines);
+    await db.driver.execute("create view public.totals as select total from public.lines");
+    await pull(
+      fileSystem,
+      "000003-derive.sql",
+      `alter table public.lines drop constraint positive;\n${REBUILD}`,
+    );
+
+    await expect(generateWith(fileSystem, derived)).rejects.toHaveProperty(
+      "message",
+      refusal("drops", "view public.totals"),
+    );
+  });
+});
+
 describe("a catch-up that replays past Modeled drift with an Unmodeled dependent", () => {
   it("replays, since the files leave the drifted column alone", async () => {
     const fileSystem = memoryFileSystem();

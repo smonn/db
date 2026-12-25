@@ -147,7 +147,7 @@ function addColumn(
 ): void {
   builder.column(schema, table, column, {
     type: columnType(state, types, `Column ${quoted([schema, table, column])}`),
-    notNull: state.notNull || inPrimaryKey || state.identity !== undefined,
+    notNull: state.notNull || inPrimaryKey,
   });
   if (state.default !== undefined) {
     // introspect reads the real volatility from the Definition database.
@@ -170,6 +170,7 @@ function addGenerations(
 ): void {
   for (const [column, { state }] of Object.entries(columns)) {
     const generation = generations[column];
+    // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since `defineTable` refuses a marked column with no expression.
     if (state.generation === undefined || generation === undefined) continue;
     builder.columnGenerated(schema, table, column, {
       expression: generation.expression,

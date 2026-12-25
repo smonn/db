@@ -215,6 +215,7 @@ export function keyAt(...names: string[]): Key {
 }
 
 export function parentOf(catalog: Catalog, fact: Fact): Fact {
+  // Stryker disable next-line ConditionalExpression: 1 survivor: equivalent, since no fact has an undefined key; the check only satisfies the type.
   const parent = fact.parent === undefined ? undefined : catalog.get(fact.parent);
   if (parent === undefined)
     throw new Error(`${fact.kind} ${quoted([fact.name])} has no parent in the catalog`);

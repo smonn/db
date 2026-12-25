@@ -101,6 +101,7 @@ async function refuseUnreadIndexes(
   state: ShadowState,
 ): Promise<void> {
   const unread = [...declared].filter(([key, fact]) => fact.kind === "index" && !target.has(key));
+  // Stryker disable next-line ConditionalExpression: 1 survivor: equivalent, since no unread index refuses nothing; the check only saves a query.
   if (unread.length === 0) return;
   const names = unread.map(([, fact]) => namesOf(declared, fact));
   const held = await withRenames(state.shadow, state.renames, (tx) => shadowIndexes(tx, names));
