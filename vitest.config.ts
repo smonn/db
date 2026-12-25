@@ -46,9 +46,8 @@ const config: ViteUserConfig = defineConfig({
     projects: [
       {
         extends: true,
-        // Under Stryker's bail a static mutant reruns its related tests until one fails, and Vitest
-        // would run the database project first, by name. Unit tests kill most of those mutants in
-        // seconds, so they go first (#605).
+        // Under Stryker's bail a static mutant reruns its related tests until one fails. Unit tests
+        // kill most of those mutants in seconds, so they go before the database tests (#605).
         test: {
           name: "unit",
           include: testFiles,

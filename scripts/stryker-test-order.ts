@@ -1,7 +1,7 @@
 /**
  * Orders the test files of a Stryker run fastest first, for `vitest.config.ts`. Stryker stops a
  * mutant's run at its first failing test, and Vitest's own order starts with the slowest file, so a
- * mutant that any test would kill sat through the slow ones first (#626).
+ * mutant that any test would kill sat through the slow ones first.
  */
 
 type Timing = { readonly failed: boolean; readonly duration: number };
