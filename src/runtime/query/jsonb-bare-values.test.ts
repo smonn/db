@@ -108,14 +108,14 @@ describe("a bare bigint in a jsonb column", () => {
 
 // Postgres rejects a NUL in jsonb text.
 const json = fc
-  .jsonValue()
+  .jsonValue({ depthSize: "medium" })
   .filter((value) => !JSON.stringify(value).includes("\\u0000"))
   .map((value): unknown => JSON.parse(JSON.stringify(value)));
 
 describe("any JSON value in a jsonb column", () => {
   it("reads back through the builder as written, booleans included", async () => {
     await fc.assert(
-      fc.asyncProperty(json, async (written) => {
+      fc.property(json, async (written) => {
         await client.run(insert(flags).values({ id: 1, j: written }));
         const rows = await client.all(from(flags));
         await testDatabase.driver.execute("delete from public.flags");

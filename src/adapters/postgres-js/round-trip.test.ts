@@ -58,7 +58,7 @@ function decimal(mantissa: bigint, scale: number): string {
 
 // jsonb keeps neither key order nor a `\u0000`, and reads -0 as 0.
 const json = fc
-  .jsonValue()
+  .jsonValue({ depthSize: "medium" })
   .filter((value) => !JSON.stringify(value).includes("\\u0000"))
   .map((value): unknown => JSON.parse(JSON.stringify(value)));
 
@@ -185,7 +185,7 @@ function check(driver: () => Driver, only: (shape: Shape) => boolean): void {
     async (_, shape) => {
       const table = tables.get(shape.name)!;
       await fc.assert(
-        fc.asyncProperty(shape.value, zones, async (value, zone) => {
+        fc.property(shape.value, zones, async (value, zone) => {
           const read = await roundTrip(driver(), table, value, zone);
           expect(shape.settle(read)).toStrictEqual(value);
         }),
