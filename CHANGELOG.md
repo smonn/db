@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/smonn/db/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** preview a dbmate handoff ([#985](https://github.com/smonn/db/issues/985)) ([637ccb2](https://github.com/smonn/db/commit/637ccb2d723d2ad93c54b7e6989d219177ce0046))
+* **cli:** preview an import from dbmate ([#993](https://github.com/smonn/db/issues/993)) ([b070fae](https://github.com/smonn/db/commit/b070fae9707e3543730d5de5008ece07e663183c))
+* **cli:** publish a dbmate handoff ([#991](https://github.com/smonn/db/issues/991)) ([637ccb2](https://github.com/smonn/db/commit/637ccb2d723d2ad93c54b7e6989d219177ce0046))
+* **cli:** publish a migration handoff from dbmate ([#996](https://github.com/smonn/db/issues/996)) ([1582656](https://github.com/smonn/db/commit/15826562eb0bfde6b8ef55cbad9af34513b39fff))
+
+
+### Bug Fixes
+
+* **query:** compare jsonb domain values as JSON ([#983](https://github.com/smonn/db/issues/983)) ([bdb536d](https://github.com/smonn/db/commit/bdb536d2c9186149ce542ca4f956545365818cf2))
+
 ## [0.5.0](https://github.com/smonn/db/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
