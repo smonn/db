@@ -1,8 +1,8 @@
 /**
  * Prints the frontier: open, unassigned tickets whose blockers are all closed, one per line. With a
  * wayfinder map number it lists the map's children in map order; without one, every open issue
- * oldest first. With a map it also warns on stderr for each closed child whose URL the map body
- * lacks. See "Wayfinding operations" in docs/agents/issue-tracker.md.
+ * oldest first. With a map it reports claims and closed children missing from the map body on
+ * stderr. See "Wayfinding operations" in docs/agents/issue-tracker.md.
  *
  * Run it with `node scripts/frontier.ts [map issue number]` from a clone with `gh` signed in.
  */
@@ -104,10 +104,48 @@ export function parseIssuePages(text: string, source: string): ApiIssue[] {
   return array(array(readIssue))(parseJson(text, source), "$").flat();
 }
 
-function ghApi(path: string): ApiIssue[] {
+function ghApi<T>(path: string, parse: (text: string, source: string) => T): T {
   const result = spawnSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(`gh api ${path} failed:\n${result.stderr.trim()}`);
-  return parseIssuePages(result.stdout, `gh api ${path}`);
+  return parse(result.stdout, `gh api ${path}`);
+}
+
+type Assignment = { login: string; date: string };
+
+const readAssignment: Reader<Assignment | null> = (value, path) => {
+  const event = record(value, path);
+  if (field(event, "event", string, path) !== "assigned") return null;
+  return {
+    login: field(event, "assignee", readLogin, path).login,
+    date: field(event, "created_at", string, path),
+  };
+};
+
+function latestAssignmentDate(child: Child): string {
+  const path = `repos/{owner}/{repo}/issues/${child.number}/timeline`;
+  const unavailable = "assignment date unavailable";
+  try {
+    const pages = ghApi(path, (text, source) =>
+      array(array(readAssignment))(parseJson(text, source), "$"),
+    );
+    const dates = pages
+      .flat()
+      .flatMap((event) =>
+        event !== null && child.assignees.includes(event.login) ? [event.date] : [],
+      );
+    return dates.toSorted().at(-1) ?? unavailable;
+  } catch {
+    return unavailable;
+  }
+}
+
+function reportClaims(tickets: Child[]): void {
+  for (const child of tickets) {
+    if (child.state !== "open" || child.assignees.length === 0) continue;
+    const assignees = child.assignees.map((login) => `@${login}`).join(", ");
+    const date = latestAssignmentDate(child);
+    console.warn(`claimed ${formatTicket(child)} by ${assignees} (${date})`);
+  }
 }
 
 function mapBody(map: number): string | null {
@@ -130,7 +168,9 @@ export function toChild(issue: ApiIssue): Child {
 }
 
 function children(map: number): Child[] {
-  return ghApi(`repos/{owner}/{repo}/issues/${map}/sub_issues`).map((issue) => toChild(issue));
+  return ghApi(`repos/{owner}/{repo}/issues/${map}/sub_issues`, parseIssuePages).map((issue) =>
+    toChild(issue),
+  );
 }
 
 function isGrouping(issue: ApiIssue): boolean {
@@ -151,13 +191,19 @@ function isTicket(issue: ApiIssue): boolean {
 }
 
 function openTickets(): Child[] {
-  return ghApi("repos/{owner}/{repo}/issues?state=open&sort=created&direction=asc&per_page=100")
+  return ghApi(
+    "repos/{owner}/{repo}/issues?state=open&sort=created&direction=asc&per_page=100",
+    parseIssuePages,
+  )
     .filter((issue) => isTicket(issue))
     .map((issue) => toChild(issue));
 }
 
 function hasOpenBlocker(ticket: number): boolean {
-  const blockers = ghApi(`repos/{owner}/{repo}/issues/${ticket}/dependencies/blocked_by`);
+  const blockers = ghApi(
+    `repos/{owner}/{repo}/issues/${ticket}/dependencies/blocked_by`,
+    parseIssuePages,
+  );
   return blockers.some((blocker) => blocker.state === "open");
 }
 
@@ -173,6 +219,7 @@ function report(arg: string | undefined, map: number): void {
     for (const child of unlinkedClosed(tickets, () => mapBody(map))) {
       console.warn(formatUnlinked(child));
     }
+    reportClaims(tickets);
   }
 }
 
