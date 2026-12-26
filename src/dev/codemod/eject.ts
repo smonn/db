@@ -11,8 +11,10 @@ import type { EjectAdapter, EncodedFile } from "./format.ts";
 import {
   checkDestinationFiles,
   checkDirectories,
+  publishFiles,
   readApplied,
   type Destination,
+  type Publisher,
 } from "./source.ts";
 
 type Options = {
@@ -20,12 +22,7 @@ type Options = {
   readonly trackingSchema: string;
   readonly dbmateUrlSchema: string;
   containsDirectory(this: void, parent: string, directory: string): boolean;
-  readonly publish:
-    | {
-        mkdir(): Promise<void>;
-        file(filename: string, content: string): Promise<void>;
-      }
-    | undefined;
+  readonly publish: Publisher | undefined;
   readonly source: {
     readonly directory: string;
     readonly migrations: MigrationSource;
@@ -61,13 +58,7 @@ export async function ejectDbmate(adapter: EjectAdapter, options: Options): Prom
   const plan = await planDbmateEject(adapter, options);
   const { publish } = options;
   if (publish !== undefined) {
-    await publish.mkdir();
-    const writes = plan.files.filter((file) => file.action === "write");
-    const results = await Promise.allSettled(
-      writes.map((file) => publish.file(file.to, file.content)),
-    );
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure !== undefined) throw failure.reason;
+    await publishFiles(publish, plan.files);
     await backfillDbmate(options.driver, plan.destination.table, plan.bookkeeping);
   }
   return plan;

@@ -13,6 +13,29 @@ export type Destination = {
   matches(file: ToolFile): Promise<boolean>;
 };
 
+export type Publisher = {
+  mkdir(): Promise<void>;
+  file(filename: string, content: string): Promise<void>;
+};
+
+export async function publishFiles(
+  publish: Publisher,
+  files: readonly { to: string; content: string; action: "write" | "keep" }[],
+): Promise<void> {
+  await publish.mkdir();
+  const writes = files.filter((file) => file.action === "write");
+  const results = await Promise.allSettled(
+    writes.map((file) => publish.file(file.to, file.content)),
+  );
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure !== undefined) throw failure.reason;
+}
+
+export async function lockDestinationTable(tx: Queryable, table: string): Promise<void> {
+  const lock = `lock table ${table} in share row exclusive mode nowait`;
+  await tx.execute(lock);
+}
+
 export function checkDirectories(
   source: string,
   destination: string,
