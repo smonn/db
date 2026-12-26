@@ -131,9 +131,12 @@ describe("bindDateParams", () => {
     expect(bindDateParams(`${sql} $1 $1`, [at]).text).toBe(`${sql} $1 $2`);
   });
 
-  it("keeps escapes and parameter text across continued E strings", () => {
-    const sql = "E'a' -- $1\r\n'\\' $1'\n'b''c $1'";
-    expect(bindDateParams(`${sql} $1 $1`, [at]).text).toBe(`${sql} $1 $2`);
+  it("splits Date uses after an apostrophe in a line comment", () => {
+    const prefix = "select E'a' -- don't\n, $1::timestamp, ";
+    expect(bindDateParams(prefix + "$1::timestamptz at time zone 'UTC'", [at])).toStrictEqual({
+      text: prefix + "$2::timestamptz at time zone 'UTC'",
+      values: [atText, atText],
+    });
   });
 
   it("numbers extra uses past a `$10` Date param", () => {

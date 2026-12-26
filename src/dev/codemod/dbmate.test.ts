@@ -36,6 +36,9 @@ it.each([
   "'some'\r\n'\\', 'a\r\nb'",
   "E'it\\'s\r\nhere'",
   "e'a' -- comment\r\n'\\'\r\nb'",
+  "E'' -- don't\n|| 'a\r\nb'",
+  "E'a' -- don't\r\n  -- '\n'it\\'s'\r\n'\\'\r\nb'",
+  "E'a'  '\\', 'a\r\nb'",
   '"a""b\r\nc"',
   "U&'a\r\nb'",
   'U&"a\r\nb"',
@@ -51,7 +54,7 @@ it("normalizes formatting and ignores quotes in comments and discarded down SQL"
     "-- migrate:up",
     "-- '",
     '/* /* */ "$$',
-    "*/ select foo$tag$, 'a\nb', $$a\nb$$, E'a'",
+    "*/ select ab$tag$, 'a\nb', $$a\nb$$, E'a'",
     "'b';",
     "-- migrate:down",
     "select 'a",
@@ -62,12 +65,19 @@ it("normalizes formatting and ignores quotes in comments and discarded down SQL"
       {
         filename,
         version: "000001",
-        body: "\n-- '\n/* /* */ \"$$\n*/ select foo$tag$, 'a\nb', $$a\nb$$, E'a'\n'b';",
+        body: "\n-- '\n/* /* */ \"$$\n*/ select ab$tag$, 'a\nb', $$a\nb$$, E'a'\n'b';",
         noTransaction: false,
       },
     ],
     losses: [`${filename}: CRLF normalized to LF.`, `${filename}: down section 1 is discarded.`],
   });
+});
+
+it("ends a comment after an E string at CRLF even when it contains an apostrophe", () => {
+  const content = "-- migrate:up\nselect E'' -- don't\r\n|| 'ab';\n-- migrate:down\n";
+  const { steps, losses } = dbmateImport.decode([{ filename, content }]);
+  expect(steps[0]?.body).toBe("\nselect E'' -- don't\n|| 'ab';");
+  expect(losses).toEqual([`${filename}: CRLF normalized to LF.`]);
 });
 
 it("sorts filenames as strings and keeps a BOM inside forward SQL", () => {
