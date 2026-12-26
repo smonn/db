@@ -6,7 +6,7 @@ import {
   writeMigration,
   type ParsedMigration,
 } from "../../runtime/internal/index.ts";
-import type { Driver } from "../../runtime/ports/index.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import { dbmateTable, dbmateVersions } from "./dbmate.ts";
 import type { EjectPlan } from "./eject.ts";
 import type { ImportAdapter, ToolFile } from "./format.ts";
@@ -42,11 +42,18 @@ export type ImportPlan = Omit<EjectPlan, "source" | "destination" | "bookkeeping
 
 type ImportFile = ToolFile & { from: string; version: string; hash: string };
 
+const MAX_FILENAME_BYTES = 255;
+
 function buildChain(steps: ReturnType<ImportAdapter["decode"]>["steps"]): Promise<ImportFile[]> {
   return steps.reduce(async (chain, step, index) => {
     const files = await chain;
     const slug = step.filename.slice(step.version.length, -4).replace(/^[-_]/u, "") || "migration";
     const filename = `${String(index + 1).padStart(6, "0")}-${slug}.sql`;
+    if (new TextEncoder().encode(filename).length > MAX_FILENAME_BYTES) {
+      throw new Error(
+        `${step.filename}: destination filename ${filename} exceeds ${MAX_FILENAME_BYTES} bytes in UTF-8`,
+      );
+    }
     const file = await writeMigration(filename, files.at(-1)?.hash, step.body, step);
     files.push({ ...file, from: step.filename, version: step.version });
     return files;
@@ -85,6 +92,27 @@ async function backfillImport(
   });
 }
 
+const UNSUPPLIED_REQUIRED_COLUMN = `select attname from pg_catalog.pg_attribute
+  where attrelid = $1::regclass and attnum > 0 and not attisdropped
+    and attnotnull and not atthasdef and attidentity = ''
+    and attname not in ('sequence', 'filename', 'hash', 'previous_hash', 'status')
+  order by attnum limit 1`;
+
+async function checkBackfillColumns(
+  tx: Queryable,
+  { table, count, createTable }: Awaited<ReturnType<typeof readApplied>>,
+  applied: number,
+): Promise<void> {
+  if (createTable || count >= applied) return;
+  const {
+    rows: [column],
+  } = await tx.query(UNSUPPLIED_REQUIRED_COLUMN, [table]);
+  if (column !== undefined) {
+    const name = quoteIdentifier(String(column["attname"]));
+    throw new Error(`destination table ${table} requires a value for ${name}`);
+  }
+}
+
 async function planDbmateImport(
   adapter: ImportAdapter,
   options: Options,
@@ -114,6 +142,7 @@ async function planDbmateImport(
         `destination table ${recorded.table} has rows but destination files or applied membership differ from the plan`,
       );
     }
+    await checkBackfillColumns(tx, recorded, count);
     const schema = quoteIdentifier(schemaName);
     const namespace = await tx.query("select to_regnamespace($1) is null as missing", [schema]);
     const plan: ImportPlan = {
