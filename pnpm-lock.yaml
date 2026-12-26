@@ -203,6 +203,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.1.2(vitest@5.1.2)
+      dbmate:
+        specifier: 2.39.0
+        version: 2.39.0
       dependency-cruiser:
         specifier: ^18.7.0
         version: 18.9.1
@@ -474,6 +477,41 @@ packages:
 
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
+
+  '@dbmate/darwin-arm64@2.39.0':
+    resolution: {integrity: sha512-+XFR3jqGCzFHbbS3xGhFkXmQC+TdVomZXRj/HjFX//NFi5y3VzdUqQrA5IoULW6/BRDP84kcUDgsMw2BKUjjaQ==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@dbmate/darwin-x64@2.39.0':
+    resolution: {integrity: sha512-WyS/fZ670qGqhNzR2MfWZ1+RRKTvuRYY/TbQBSkqvpZMh9ei5ItYDEsZs3XlSCWcx0KSWt/r6xfpVBlA9su3BA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@dbmate/linux-arm64@2.39.0':
+    resolution: {integrity: sha512-Fk4mnvIsCAtcHYaUE2Zxcpcp2sDyEEV2eNhnln/PMNR5Xw2XIbVUpQHj6u88RMF3iMhjpj93RSHJIXRcquAzsQ==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@dbmate/linux-arm@2.39.0':
+    resolution: {integrity: sha512-hCAzgU6F3BMUj82QAsfYimI9FVREpe7LIXVjzeQia9sJxeLBTLpO4ZHZ8IObywSwN+3YMwbktPpJtEnD+lpQMQ==}
+    cpu: [arm]
+    os: [linux]
+
+  '@dbmate/linux-ia32@2.39.0':
+    resolution: {integrity: sha512-VrUGZijuwkffmpWt58w9EJzfeKIuYfGbkEflgKQWJsWp+JC3aJc+318ll67zen1aTZoUYPup7ZqaeZuf8buNHQ==}
+    cpu: [ia32]
+    os: [linux]
+
+  '@dbmate/linux-x64@2.39.0':
+    resolution: {integrity: sha512-XcoMtU2UnWvKxxe6MQX49fzUsueKNU4pirUZt3ZdGALdm8mTnOJ8jzYRqWQO8zZ/Sks82BpY2NPGQBCItcMa2w==}
+    cpu: [x64]
+    os: [linux]
+
+  '@dbmate/win32-x64@2.39.0':
+    resolution: {integrity: sha512-mKggJ09K7Kp2YrvsIi2fdJvAIw2LvQdtFJ71+7rnfNmxUHVrGEjmjhWusokkkl7Kq1Bw0ruquCLOzNRkGZZuPA==}
+    cpu: [x64]
+    os: [win32]
 
   '@emnapi/core@2.0.0-beta.3':
     resolution: {integrity: sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg==}
@@ -2367,6 +2405,10 @@ packages:
   dayjs@1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
 
+  dbmate@2.39.0:
+    resolution: {integrity: sha512-eijLWUF4TWxxaqccI99WiyGOZBgxhh7z6RsslIXFezwtlT+YnxzKKQ0RAxsQ73erVpenJ0mjM3GyjBmK+kCMIA==}
+    hasBin: true
+
   defu@6.1.7:
     resolution: {integrity: sha512-7z22QmUWiQ/2d0KkdYmANbRUVABpZ9SNYyH5vx6PZ+nE5bcC0l7uFvEfHlyld/HcGBFTL536ClDt3DEcSlEJAQ==}
 
@@ -3960,6 +4002,27 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
+  '@dbmate/darwin-arm64@2.39.0':
+    optional: true
+
+  '@dbmate/darwin-x64@2.39.0':
+    optional: true
+
+  '@dbmate/linux-arm64@2.39.0':
+    optional: true
+
+  '@dbmate/linux-arm@2.39.0':
+    optional: true
+
+  '@dbmate/linux-ia32@2.39.0':
+    optional: true
+
+  '@dbmate/linux-x64@2.39.0':
+    optional: true
+
+  '@dbmate/win32-x64@2.39.0':
+    optional: true
+
   '@emnapi/core@2.0.0-beta.3':
     dependencies:
       '@emnapi/wasi-threads': 2.2.0
@@ -5448,6 +5511,16 @@ snapshots:
       lodash-es: 4.18.1
 
   dayjs@1.11.23: {}
+
+  dbmate@2.39.0:
+    optionalDependencies:
+      '@dbmate/darwin-arm64': 2.39.0
+      '@dbmate/darwin-x64': 2.39.0
+      '@dbmate/linux-arm': 2.39.0
+      '@dbmate/linux-arm64': 2.39.0
+      '@dbmate/linux-ia32': 2.39.0
+      '@dbmate/linux-x64': 2.39.0
+      '@dbmate/win32-x64': 2.39.0
 
   defu@6.1.7: {}
 

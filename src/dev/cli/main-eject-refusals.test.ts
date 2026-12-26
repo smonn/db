@@ -8,18 +8,7 @@ import { first, second, tracking, useEjectProject } from "./eject-project.test-h
 import { main } from "./main.ts";
 
 const { driver, url } = useTestDatabase();
-const { cli, source, config, args, refusal, recordApplied } = useEjectProject(driver, url);
-
-it("refuses to eject without --dry-run before loading project config", async () => {
-  const argv = args();
-  await writeFile(config(), "throw new Error('config loaded');");
-  expect(await main(argv)).toBe(1);
-  expect(JSON.parse(cli.stdout)).toStrictEqual({
-    command: "eject",
-    ok: false,
-    error: { code: "failed", message: "eject is available only as a dry run; pass --dry-run" },
-  });
-});
+const { cli, source, refusal, recordApplied } = useEjectProject(driver, url);
 
 it.each([
   { flags: [], message: "eject takes one argument, the tool" },

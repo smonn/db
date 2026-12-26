@@ -1,5 +1,5 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import type { Queryable } from "../../runtime/ports/index.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { EjectAdapter, EncodedFile, ReplayStep } from "./format.ts";
 
 const MIGRATION_FILENAME = /^(\d+)[^\n]*\.sql$/u;
@@ -69,6 +69,60 @@ export async function dbmateVersions(
   if (column.rows[0]!["compatible"] !== true) {
     throw new Error(`destination table ${table} cannot preserve version strings`);
   }
+  return readVersions(tx, table);
+}
+
+async function readVersions(tx: Queryable, table: string): Promise<readonly unknown[]> {
   const select = `select version from ${table} order by version`;
   return (await tx.query(select)).rows.map((row) => row["version"]);
+}
+
+export function checkDestinationVersions(
+  table: string,
+  versions: readonly string[],
+  recorded: readonly unknown[],
+): void {
+  const expected = new Set<unknown>(versions);
+  for (const version of recorded) {
+    if (!expected.delete(version)) {
+      throw new Error(`destination table ${table} has unexpected version ${String(version)}`);
+    }
+  }
+  const missing = versions.find((version) => expected.has(version));
+  if (missing !== undefined) {
+    throw new Error(`destination table ${table} is missing version ${missing}`);
+  }
+}
+
+export async function backfillDbmate(
+  driver: Driver,
+  table: string,
+  {
+    createSchema,
+    createTable,
+    insertVersions,
+  }: { createSchema: string | null; createTable: boolean; insertVersions: readonly string[] },
+): Promise<void> {
+  if (!createTable && insertVersions.length === 0) return;
+  await driver.transaction(async (tx) => {
+    if (createSchema !== null) {
+      const create = `create schema ${createSchema}`;
+      await tx.execute(create);
+    }
+    if (createTable) {
+      const create = `create table ${table} (version varchar primary key)`;
+      await tx.execute(create);
+    } else {
+      const lock = `lock table ${table} in share row exclusive mode nowait`;
+      await tx.execute(lock);
+    }
+    const insert = `insert into ${table} (version)
+      select unnest($1::varchar[]) where not exists (select from ${table})`;
+    const { count } = await tx.query(insert, [insertVersions]);
+    if (count !== insertVersions.length) {
+      throw new Error(`destination table ${table} did not accept the planned versions`);
+    }
+    await tx.execute("set constraints all immediate");
+    checkDestinationVersions(table, insertVersions, await readVersions(tx, table));
+  });
 }

@@ -171,7 +171,9 @@ sequenceDiagram
 
 ## eject
 
-`smonndb eject dbmate --dbmate-dir <path> --dry-run` previews the handoff defined by ADR-0035 and ADR-0036. The private `codemod` host verifies the chain, reads bookkeeping in a read-only transaction, and checks destination conflicts. The plan lists files, applied versions, planned bookkeeping, and losses. `--json` emits an `EjectDocument`. Eject requires `--dry-run`.
+`eject dbmate` preflights the handoff (ADR-0035, ADR-0036) with read-only Database access. `--dry-run` previews the plan. `--json` emits an `EjectDocument`.
+
+The Node adapter publishes files without overwriting and keeps byte-identical files on retry. The host then creates missing bookkeeping and backfills applied versions in one transaction. Eject runs no migration SQL.
 
 `bookkeeping.createSchema` holds the quoted schema name if dbmate would create it, otherwise `null`. An existing `schema_migrations.version` must be a non-generated `text` or `varchar` column wide enough for every planned version, including leading zeros.
 

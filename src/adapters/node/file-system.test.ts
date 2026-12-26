@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -38,6 +38,30 @@ describe("nodeFileSystem", () => {
     await fileSystem.writeFile(`${directory}/a.sql`, "select 'å';\n");
 
     expect(await readFile(join(directory, "a.sql"), "utf8")).toBe("select 'å';\n");
+  });
+
+  it("publishes a complete file and refuses to replace it", async () => {
+    const path = join(directory, "a.sql");
+    await fileSystem.publishFile(path, "select 'å';\n");
+
+    await expect(fileSystem.publishFile(path, "select 2;\n")).rejects.toMatchObject({
+      code: "EEXIST",
+    });
+    expect(await readFile(path, "utf8")).toBe("select 'å';\n");
+    expect(await readdir(directory)).toEqual(["a.sql"]);
+  });
+
+  it("stages publication inside the destination directory", async () => {
+    const destination = join(directory, "migrations");
+    const path = join(destination, "a.sql");
+    await mkdir(destination);
+    await chmod(directory, 0o500);
+    try {
+      await fileSystem.publishFile(path, "select 1;\n");
+      expect(await readFile(path, "utf8")).toBe("select 1;\n");
+    } finally {
+      await chmod(directory, 0o700);
+    }
   });
 
   it("lists the files directly inside a directory, skipping folders", async () => {
