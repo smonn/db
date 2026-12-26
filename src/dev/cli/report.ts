@@ -3,18 +3,19 @@ import {
   generateDocument,
   type EjectDocument,
   type GenerateDocument,
+  type ImportDocument,
   type RebaseDocument,
   type SuccessDocument,
 } from "../output/index.ts";
 
 /** The lines a command prints without `--json`, for the document it prints with it. */
 export function documentLines(document: SuccessDocument): string[] {
-  if (document.command === "eject") return ejectReport(document);
+  if (document.command === "eject" || document.command === "import") return codemodReport(document);
   return document.command === "generate" ? generateLines(document) : otherLines(document);
 }
 
 function otherLines(
-  document: Exclude<SuccessDocument, GenerateDocument | EjectDocument>,
+  document: Exclude<SuccessDocument, GenerateDocument | EjectDocument | ImportDocument>,
 ): string[] {
   switch (document.command) {
     case "commit":
@@ -33,23 +34,39 @@ function otherLines(
   }
 }
 
-function ejectReport({ plan }: EjectDocument): string[] {
+function codemodReport({ plan }: EjectDocument | ImportDocument): string[] {
   const { source, destination, files, bookkeeping, losses } = plan;
   const { table } = destination;
+  const inserts =
+    "insertVersions" in bookkeeping
+      ? { kind: "versions", values: bookkeeping.insertVersions }
+      : { kind: "migrations", values: bookkeeping.insertMigrations };
   return [
-    `source ${source.directory} (${source.table})`,
-    `destination ${destination.tool} ${destination.directory} (${table})`,
+    `source ${codemodLocation(source)}`,
+    `destination ${codemodLocation(destination)}`,
     ...files.map(
       ({ from, to, status, action, version }) =>
         `${action} ${from} -> ${to} (${status}, version ${version})`,
     ),
     ...(bookkeeping.createSchema === null ? [] : [`create schema ${bookkeeping.createSchema}`]),
     ...(bookkeeping.createTable ? [`create ${table}`] : []),
-    ...(bookkeeping.insertVersions.length === 0
+    ...(inserts.values.length === 0
       ? []
-      : [`insert versions ${bookkeeping.insertVersions.join(", ")} into ${table}`]),
+      : [`insert ${inserts.kind} ${inserts.values.join(", ")} into ${table}`]),
     ...losses.map((loss) => `loss: ${loss}`),
   ];
+}
+
+function codemodLocation({
+  tool,
+  directory,
+  table,
+}: {
+  tool?: string;
+  directory: string;
+  table: string;
+}): string {
+  return `${tool === undefined ? "" : `${tool} `}${directory} (${table})`;
 }
 
 /** The lines `generate --watch` prints for one run, as one-shot `generate` prints them. */

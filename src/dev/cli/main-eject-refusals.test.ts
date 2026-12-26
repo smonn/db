@@ -3,12 +3,12 @@ import { join, win32 } from "node:path";
 import { expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
-import { containsDirectory } from "./eject-command.ts";
+import { containsDirectory } from "./codemod-command.ts";
 import { first, second, tracking, useEjectProject } from "./eject-project.test-helper.ts";
 import { main } from "./main.ts";
 
 const { driver, url } = useTestDatabase();
-const { cli, source, refusal, recordApplied } = useEjectProject(driver, url);
+const { cli, source, args, refusal, recordApplied } = useEjectProject(driver, url);
 
 it.each([
   { flags: [], message: "eject takes one argument, the tool" },
@@ -77,6 +77,15 @@ it.each([
 
 it("refuses an absent source bookkeeping table", async () => {
   expect(await refusal()).toContain('source table "eject_tracking"."migrations" does not exist');
+});
+
+it("allows an applied source file whose slug changed", async () => {
+  await recordApplied(1);
+  await rename(join(source(), first.filename), join(source(), "000001-renamed.sql"));
+  expect(await main([...args(), "--dry-run"])).toBe(0);
+  expect(JSON.parse(cli.stdout)).toMatchObject({
+    plan: { files: [{ from: "000001-renamed.sql", status: "applied" }, { status: "pending" }] },
+  });
 });
 
 it.each([

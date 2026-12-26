@@ -11,7 +11,7 @@ import {
 import { runOffline, type OfflineCommand } from "./offline.ts";
 import { loadProject } from "./project.ts";
 import { documentLines, generatedLines } from "./report.ts";
-import { parseEject, print, run, type DatabaseCommand } from "./run.ts";
+import { parseCodemod, print, run, type DatabaseCommand } from "./run.ts";
 import { watchGenerate, type WatchCommand } from "./watch-command.ts";
 
 const USAGE = `usage: smonndb <command> [--config <path>]
@@ -32,6 +32,8 @@ commands:
                   to the remote's default branch
   eject dbmate --dbmate-dir <path> [--dry-run]
                   prepare a handoff to dbmate
+  import dbmate --dbmate-dir <path> --dry-run
+                  preview a handoff from dbmate
 
 --json prints one JSON document on stdout instead of text; generate --watch prints one JSON event
 per line.`;
@@ -75,6 +77,8 @@ async function perform(command: Command, json: boolean): Promise<void> {
 
 async function execute(command: DatabaseCommand | OfflineCommand): Promise<SuccessDocument> {
   if (command.name === "verify" || command.name === "rebase") return runOffline(command);
+  if (command.name === "import" && !command.dryRun)
+    throw new Error("import only supports --dry-run");
   return run(command, await loadProject(command.config));
 }
 
@@ -134,6 +138,7 @@ const COMMAND_NAMES: readonly CommandName[] = [
   "verify",
   "rebase",
   "eject",
+  "import",
 ];
 
 /** The command the arguments name, read without validating anything else, or null. */
@@ -144,15 +149,14 @@ function commandNameIn(argv: readonly string[]): CommandName | null {
   return COMMAND_NAMES.find((known) => known === name) ?? null;
 }
 
-/** Each flag that only one command takes, and that command. */
-const FLAG_COMMANDS = {
-  accept: "commit",
-  "dbmate-dir": "eject",
-  "dry-run": "eject",
-  erase: "reset",
-  onto: "rebase",
-  watch: "generate",
-} as const;
+const FLAG_COMMANDS: Record<string, readonly (string | undefined)[]> = {
+  accept: ["commit"],
+  "dbmate-dir": ["eject", "import"],
+  "dry-run": ["eject", "import"],
+  erase: ["reset"],
+  onto: ["rebase"],
+  watch: ["generate"],
+};
 
 function checkNoArguments(name: string, args: readonly string[]): void {
   if (args.length > 0) throw new UsageError(`${name} takes no arguments: ${args.join(" ")}`);
@@ -178,9 +182,9 @@ function parseFlags(argv: readonly string[]) {
 }
 
 function checkFlagScope(values: object, name: string | undefined): void {
-  for (const [flag, command] of Object.entries(FLAG_COMMANDS)) {
-    if (Object.hasOwn(values, flag) && name !== command) {
-      throw new UsageError(`--${flag} applies only to ${command}`);
+  for (const [flag, commands] of Object.entries(FLAG_COMMANDS)) {
+    if (Object.hasOwn(values, flag) && !commands.includes(name)) {
+      throw new UsageError(`--${flag} applies only to ${commands.join(" or ")}`);
     }
   }
 }
@@ -239,7 +243,7 @@ function commandNamed(
 ): Command {
   if (name === undefined) throw new UsageError("name a command");
   if (name === "commit") return parseCommit(args, config, values.accept);
-  if (name === "eject") return parseEject(args, config, values["dbmate-dir"], values["dry-run"]);
+  if (name === "eject" || name === "import") return parseCodemod(name, args, config, values);
   if (!isArgumentless(name)) throw new UsageError(`unknown command ${name}`);
   checkNoArguments(name, args);
   return ARGUMENTLESS[name](config, values);

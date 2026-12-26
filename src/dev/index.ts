@@ -47,6 +47,7 @@ export type {
   ErrorCode,
   FailureDocument,
   GenerateDocument,
+  ImportDocument,
   JsonDocument,
   MigrateDocument,
   RebaseDocument,

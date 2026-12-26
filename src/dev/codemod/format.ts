@@ -4,7 +4,7 @@ export type ReplayStep = {
   readonly noTransaction: boolean;
 };
 
-type ToolFile = { readonly filename: string; readonly content: string };
+export type ToolFile = { readonly filename: string; readonly content: string };
 export type EncodedFile = ToolFile & { readonly version: string };
 
 export type ImportAdapter = {
