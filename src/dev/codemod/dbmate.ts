@@ -14,14 +14,17 @@ export const dbmateImport: ImportAdapter = {
   decode(files) {
     const versions = new Set<string>();
     const losses: string[] = [];
+    const contents = new Map(files.map(({ filename, content }) => [filename, content]));
     const steps = files
-      .toSorted((a, b) => (a.filename < b.filename ? -1 : 1))
-      .flatMap(({ filename, content }) => {
+      .map(({ filename }) => filename)
+      .toSorted()
+      .flatMap((filename) => {
         const version = MIGRATION_FILENAME.exec(filename)?.[1];
         if (version === undefined) return [];
         if (versions.has(version))
           throw new Error(`${filename}: duplicate dbmate version ${version}`);
         versions.add(version);
+        const content = contents.get(filename)!;
         if (content.includes("\r\n")) losses.push(`${filename}: CRLF normalized to LF.`);
         const sql = content.replace(/^\uFEFF/u, "").replaceAll("\r\n", "\n");
         return decodeSections(filename, version, sql, losses);

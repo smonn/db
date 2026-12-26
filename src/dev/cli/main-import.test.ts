@@ -1,4 +1,4 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
@@ -15,6 +15,11 @@ const args = (dir = source()) => ["import", "dbmate", "--dbmate-dir", dir, "--co
 const migration = "-- migrate:up\nselect 1;\n-- migrate:down\n";
 const write = (name: string, body = migration) => writeFile(join(source(), name), body);
 const tracking = trackingSchema("imported");
+const writeConfig = (databaseUrl = url) =>
+  writeFile(
+    config(),
+    `export default { definition: "./unused.ts", migrations: "./committed", trackingSchema: "imported", url: ${JSON.stringify(databaseUrl)} };`,
+  );
 
 async function ledger(...versions: string[]) {
   await driver.execute("create table schema_migrations (version varchar primary key)");
@@ -33,16 +38,14 @@ beforeEach(async () => {
     "drop schema if exists imported cascade; drop table if exists schema_migrations",
   );
   await mkdir(source());
-  await writeFile(
-    config(),
-    `export default { definition: "./unused.ts", migrations: "./committed", trackingSchema: "imported", url: ${JSON.stringify(url)} };`,
-  );
+  await writeConfig();
 });
 
 it("previews a split applied version in filename order, without writing", async () => {
   await ledger("10");
   await write("2.sql");
-  await write("readme.sql", "ignored");
+  await symlink("missing", join(source(), "readme.sql"));
+  await mkdir(join(source(), "1-directory.sql"));
   await write(
     "10_add.sql",
     [
@@ -63,6 +66,7 @@ it("previews a split applied version in filename order, without writing", async 
     command: "import",
     ok: true,
     plan: {
+      source: { tool: "dbmate" },
       files: [
         {
           from: "10_add.sql",
@@ -86,7 +90,11 @@ it("previews a split applied version in filename order, without writing", async 
         },
         { from: "2.sql", to: "000003-migration.sql", status: "pending" },
       ],
-      bookkeeping: { createTable: true, insertMigrations: ["000001-add.sql", "000002-add.sql"] },
+      bookkeeping: {
+        createSchema: '"imported"',
+        createTable: true,
+        insertMigrations: ["000001-add.sql", "000002-add.sql"],
+      },
       losses: [
         "Migration files are renumbered.",
         "Original applied timestamps are unavailable.",
@@ -106,6 +114,9 @@ it("previews a split applied version in filename order, without writing", async 
 it("prints a text plan with every file pending for an empty source table", async () => {
   await ledger();
   await write("000009_tail.sql");
+  await write("12part-one.sql");
+  await mkdir(destination());
+  await writeFile(join(destination(), "README.md"), "notes");
   expect(await main([...args(), "--dry-run"])).toBe(0);
   expect(cli.stdout).toContain('"public"."schema_migrations"');
   expect(cli.stdout).toContain('create "imported"."migrations"');
@@ -114,6 +125,28 @@ it("prints a text plan with every file pending for an empty source table", async
   );
   expect(cli.stdout).toContain("loss: Migration files are renumbered.");
   expect(cli.stdout).not.toContain("insert migrations");
+  expect(cli.stdout).toContain("write 12part-one.sql -> 000002-part-one.sql");
+});
+
+it("refuses a ledger that cannot store version strings", async () => {
+  await driver.execute("create table schema_migrations (version int)");
+  expect(await refusal()).toContain(
+    'source table "public"."schema_migrations" cannot preserve version strings',
+  );
+});
+
+it("reads the dbmate ledger in a repeatable read, read-only transaction", async () => {
+  await driver.execute(`create schema imported;
+    create view imported.schema_migrations as
+      select case when current_setting('transaction_read_only') = 'on'
+        and current_setting('transaction_isolation') = 'repeatable read'
+      then '9' else 'unexpected' end::varchar as version`);
+  const dbUrl = new URL(url);
+  dbUrl.searchParams.set("options", "-csearch_path=imported");
+  await writeConfig(dbUrl.href);
+  await write("9-test.sql");
+  expect(await main([...args(), "--dry-run"])).toBe(0);
+  expect(cli.stdout).toContain('insert migrations 000001-test.sql into "imported"."migrations"');
 });
 
 it("refuses a duplicate version", async () => {

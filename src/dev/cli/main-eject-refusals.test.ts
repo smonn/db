@@ -8,7 +8,7 @@ import { first, second, tracking, useEjectProject } from "./eject-project.test-h
 import { main } from "./main.ts";
 
 const { driver, url } = useTestDatabase();
-const { cli, source, refusal, recordApplied } = useEjectProject(driver, url);
+const { cli, source, args, refusal, recordApplied } = useEjectProject(driver, url);
 
 it.each([
   { flags: [], message: "eject takes one argument, the tool" },
@@ -77,6 +77,15 @@ it.each([
 
 it("refuses an absent source bookkeeping table", async () => {
   expect(await refusal()).toContain('source table "eject_tracking"."migrations" does not exist');
+});
+
+it("allows an applied source file whose slug changed", async () => {
+  await recordApplied(1);
+  await rename(join(source(), first.filename), join(source(), "000001-renamed.sql"));
+  expect(await main([...args(), "--dry-run"])).toBe(0);
+  expect(JSON.parse(cli.stdout)).toMatchObject({
+    plan: { files: [{ from: "000001-renamed.sql", status: "applied" }, { status: "pending" }] },
+  });
 });
 
 it.each([

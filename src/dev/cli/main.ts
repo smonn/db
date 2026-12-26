@@ -149,7 +149,7 @@ function commandNameIn(argv: readonly string[]): CommandName | null {
   return COMMAND_NAMES.find((known) => known === name) ?? null;
 }
 
-const FLAG_COMMANDS = {
+const FLAG_COMMANDS: Record<string, readonly (string | undefined)[]> = {
   accept: ["commit"],
   "dbmate-dir": ["eject", "import"],
   "dry-run": ["eject", "import"],
@@ -183,7 +183,7 @@ function parseFlags(argv: readonly string[]) {
 
 function checkFlagScope(values: object, name: string | undefined): void {
   for (const [flag, commands] of Object.entries(FLAG_COMMANDS)) {
-    if (Object.hasOwn(values, flag) && !commands.includes(name ?? "")) {
+    if (Object.hasOwn(values, flag) && !commands.includes(name)) {
       throw new UsageError(`--${flag} applies only to ${commands.join(" or ")}`);
     }
   }

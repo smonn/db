@@ -11,6 +11,7 @@ it.each([
   ["-- migrate:down\n-- migrate:up\n", "expected a single-line migrate:up marker"],
   ["-- migrate:up\n-- migrate:up\n-- migrate:down\n", "expected a single-line migrate:down marker"],
   ["select 2;\n" + validBody, "SQL before the first marker"],
+  ["-- a comment\nselect 2;\n" + validBody, "SQL before the first marker"],
   [validBody + "-- migrate:down typo:false\n", "expected a single-line migrate:up marker"],
   ["--\nmigrate:up\n-- migrate:down\n", "expected a single-line migrate:up marker"],
   ["-- migrate:up tx:false\n-- migrate:down\n", "unknown marker option tx:false"],
@@ -24,6 +25,21 @@ it("skips files with no version", () => {
     steps: [],
     losses: [],
   });
+});
+
+it("sorts filenames as strings and keeps a BOM inside forward SQL", () => {
+  const result = dbmateImport.decode([
+    { filename: "2.sql", content: validBody },
+    {
+      filename: "10.sql",
+      content: "-- migrate:up  transaction:false \nselect '\uFEFF';\n-- migrate:down",
+    },
+  ]);
+  expect(result.steps).toEqual([
+    { filename: "10.sql", version: "10", body: "\nselect '\uFEFF';", noTransaction: true },
+    { filename: "2.sql", version: "2", body: "\nselect 1;", noTransaction: false },
+  ]);
+  expect(result.losses).toEqual([]);
 });
 
 it.each([
