@@ -11,6 +11,7 @@
  * `pnpm check:static` (`--static`) skips `coverage` and `mutation:dry`, so it needs no database; pre-push runs it.
  */
 import { spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { isReachable, testDatabaseUrl } from "./test-database-url.ts";
 
 export const checks = [
@@ -36,8 +37,15 @@ export const needsDatabase: ReadonlySet<string> = new Set(["coverage", "mutation
 
 type Run = (script: string) => boolean;
 
-const runScript: Run = (script) =>
-  spawnSync("pnpm", ["run", script], { stdio: "inherit" }).status === 0;
+const runScript: Run = (script) => {
+  const args = ["run", script];
+  if (script === "coverage") {
+    // Too many coverage workers overload a CPU-limited local Postgres (#992).
+    const workers = Math.min(3, Math.max(1, availableParallelism() - 1));
+    args.push("--maxWorkers", String(workers));
+  }
+  return spawnSync("pnpm", args, { stdio: "inherit" }).status === 0;
+};
 
 export function runChecks(scripts: readonly string[], run: Run = runScript): string[] {
   return scripts.filter((script) => {
