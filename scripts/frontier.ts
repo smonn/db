@@ -100,8 +100,12 @@ const readIssue: Reader<ApiIssue> = (value, path) => {
   };
 };
 
+function parsePages<T>(text: string, source: string, read: Reader<T>): T[] {
+  return array(array(read))(parseJson(text, source), "$").flat();
+}
+
 export function parseIssuePages(text: string, source: string): ApiIssue[] {
-  return array(array(readIssue))(parseJson(text, source), "$").flat();
+  return parsePages(text, source, readIssue);
 }
 
 function ghApi<T>(path: string, parse: (text: string, source: string) => T): T {
@@ -125,14 +129,10 @@ function latestAssignmentDate(child: Child): string {
   const path = `repos/{owner}/{repo}/issues/${child.number}/timeline`;
   const unavailable = "assignment date unavailable";
   try {
-    const pages = ghApi(path, (text, source) =>
-      array(array(readAssignment))(parseJson(text, source), "$"),
+    const events = ghApi(path, (text, source) => parsePages(text, source, readAssignment));
+    const dates = events.flatMap((event) =>
+      event !== null && child.assignees.includes(event.login) ? [event.date] : [],
     );
-    const dates = pages
-      .flat()
-      .flatMap((event) =>
-        event !== null && child.assignees.includes(event.login) ? [event.date] : [],
-      );
     return dates.toSorted().at(-1) ?? unavailable;
   } catch {
     return unavailable;
