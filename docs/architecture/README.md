@@ -101,6 +101,7 @@ flowchart TB
     diff["<b>diff</b><br/>[module]<br/>Compares two catalogs and emits Migration SQL"]
     catalog["<b>catalog</b><br/>[module]<br/>The flat fact map both introspections produce"]
     output["<b>output</b><br/>[module]<br/>The --json documents, and the error code each failure maps to"]
+    codemod["<b>codemod</b><br/>[private module]<br/>Plans a migration handoff with bundled format adapters"]
   end
 
   runtime["<b>runtime/</b><br/>[container]"]
@@ -108,6 +109,8 @@ flowchart TB
 
   cli -- "checks the config with" --> config
   cli -- "runs" --> generate
+  cli -- "plans eject with" --> codemod
+  codemod -- "verifies migrations with" --> runtime
   cli -- "prints failures as documents with" --> output
   output -- "names the errors of" --> generate
   generate -- "builds Shadow and Definition databases with" --> shadow

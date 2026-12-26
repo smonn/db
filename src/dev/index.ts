@@ -42,6 +42,7 @@ export { introspect } from "./introspect/index.ts";
 export type {
   CommandName,
   CommitDocument,
+  EjectDocument,
   ErrorBody,
   ErrorCode,
   FailureDocument,

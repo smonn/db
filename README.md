@@ -493,6 +493,12 @@ Run each as `smonndb <command>`, with `--config <path>` to pick a config file ot
 
 Results go to stdout and errors to stderr, as plain text with no colors. `generate` prints the file it wrote, each Hazard with its statement, each rename hint, and a line when it replayed files into, diffed, or reset the Dev database. While a runtime `migrate` holds the migrator's lock, `generate`, `commit`, and `reset` print `waiting for the migrator's lock` to stderr and keep waiting. Exit codes: 0 on success, 1 on a refusal or failure (a missing folder, a held Dev lock, a bad hash chain), 2 on a usage error.
 
+### Moving to dbmate
+
+Stop both migration runners and pause edits to the migration files. Run `smonndb eject dbmate --dbmate-dir ./db/dbmate` to prepare a separate migration directory. Add `--dry-run` to preview the handoff.
+
+Point dbmate at the same database as your `smonndb` config. Run `dbmate --migrations-dir ./db/dbmate status` and check the applied and pending files, then switch your deployment to run dbmate against that directory.
+
 ### Changing types under a live pool
 
 The driver prepares each query and caches the statement per connection by its SQL text, so a pool that was open before DDL changed a type holds stale statements. Call `await sql.close()` after `generate` or `migrate` changes a column's type, renames a column, or recreates an enum or domain: it closes the connections once their queries finish, and the pool opens new ones. Until then:
