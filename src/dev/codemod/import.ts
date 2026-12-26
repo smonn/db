@@ -49,11 +49,6 @@ function buildChain(steps: ReturnType<ImportAdapter["decode"]>["steps"]): Promis
     const files = await chain;
     const slug = step.filename.slice(step.version.length, -4).replace(/^[-_]/u, "") || "migration";
     const filename = `${String(index + 1).padStart(6, "0")}-${slug}.sql`;
-    if (new TextEncoder().encode(filename).length > MAX_FILENAME_BYTES) {
-      throw new Error(
-        `${step.filename}: destination filename ${filename} exceeds ${MAX_FILENAME_BYTES} bytes in UTF-8`,
-      );
-    }
     const file = await writeMigration(filename, files.at(-1)?.hash, step.body, step);
     files.push({ ...file, from: step.filename, version: step.version });
     return files;
@@ -92,11 +87,17 @@ async function backfillImport(
   });
 }
 
-const UNSUPPLIED_REQUIRED_COLUMN = `select attname from pg_catalog.pg_attribute
+const UNSUPPLIED_REQUIRED_COLUMN = `with recursive unsupplied as (
+  select attname, attnum, attnotnull or typnotnull as required, typbasetype
+  from pg_catalog.pg_attribute join pg_catalog.pg_type on oid = atttypid
   where attrelid = $1::regclass and attnum > 0 and not attisdropped
-    and attnotnull and not atthasdef and attidentity = ''
+    and not atthasdef and attidentity = '' and typdefaultbin is null
     and attname not in ('sequence', 'filename', 'hash', 'previous_hash', 'status')
-  order by attnum limit 1`;
+  union all
+  select u.attname, u.attnum, t.typnotnull, t.typbasetype
+  from unsupplied u join pg_catalog.pg_type t on t.oid = u.typbasetype
+)
+select attname from unsupplied where required order by attnum limit 1`;
 
 async function checkBackfillColumns(
   tx: Queryable,
@@ -169,14 +170,22 @@ function planFiles(
   existing: ReadonlySet<string>,
   count: number,
 ): ImportPlan["files"] {
-  return files.map(({ from, filename, content, version }, index) => ({
-    from,
-    to: filename,
-    content,
-    version,
-    status: index < count ? "applied" : "pending",
-    action: existing.has(filename) ? "keep" : "write",
-  }));
+  return files.map(({ from, filename, content, version }, index) => {
+    const action = existing.has(filename) ? "keep" : "write";
+    if (action === "write" && new TextEncoder().encode(filename).length > MAX_FILENAME_BYTES) {
+      throw new Error(
+        `${from}: destination filename ${filename} exceeds ${MAX_FILENAME_BYTES} bytes in UTF-8`,
+      );
+    }
+    return {
+      from,
+      to: filename,
+      content,
+      version,
+      status: index < count ? "applied" : "pending",
+      action,
+    };
+  });
 }
 
 function appliedCount(

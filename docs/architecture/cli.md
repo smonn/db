@@ -183,6 +183,8 @@ The Node adapter publishes or keeps byte-identical files. The host creates missi
 
 Import publishes files without overwrites, then backfills the applied prefix in one Tracking schema transaction. It keeps dbmate's files and ledger, runs no migration SQL, and creates no `current` table. A retry fills missing files if there are no destination rows. A matching destination needs no writes. Conflicts cause a refusal.
 
+Backfill refuses required columns supplied only by triggers.
+
 ## No-transaction files
 
 A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020). Commit places it below `--! Hash` and hashes it. Use one statement per file. Postgres runs multi-statement scripts in an implicit transaction and refuses `CONCURRENTLY` with 25001.
