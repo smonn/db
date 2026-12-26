@@ -1,4 +1,4 @@
-import { formatTimestamp } from "../../runtime/internal/index.ts";
+import { formatTimestamp, sqlTokens } from "../../runtime/internal/index.ts";
 
 // Postgres gives an untyped param the type of the first place it is compared or assigned. A Date
 // goes out as untyped UTC text, so a `timestamp` column keeps its UTC wall clock in any session
@@ -26,34 +26,6 @@ function dateText(value: unknown, number: number): unknown {
   return dates.length > 0 ? value : undefined;
 }
 
-// Comments, quoted strings and names, words, `$n`, a dollar-quote tag, or any other character.
-const tokens = () =>
-  /--[^\n]*|\/\*|[eE]'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_$]*|\$(\d+)|\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$|[^]/uy;
-
-// Block comments nest, so the end is the `*/` that closes the first `/*`'s level.
-function endOfBlockComment(text: string, from: number): number {
-  const edges = /\/\*|\*\//gu;
-  edges.lastIndex = from;
-  let open = 1;
-  while (open > 0) {
-    const edge = edges.exec(text);
-    if (edge === null) return text.length;
-    open += edge[0] === "/*" ? 1 : -1;
-  }
-  return edges.lastIndex;
-}
-
-// Returns the text a token covers, moving the scan past a block comment or a dollar-quoted string.
-function copyToken(text: string, token: string, start: number, scan: RegExp): string {
-  if (token === "/*") {
-    scan.lastIndex = endOfBlockComment(text, scan.lastIndex);
-  } else if (token.length > 1 && token.startsWith("$")) {
-    const close = text.indexOf(token, scan.lastIndex);
-    scan.lastIndex = close === -1 ? text.length : close + token.length;
-  }
-  return text.slice(start, scan.lastIndex);
-}
-
 // Gives every use of a Date param after the first a param of its own, holding the same value.
 // Returns undefined when the text uses a param that doesn't exist, so Postgres refuses it as sent.
 function splitDateUses(
@@ -61,15 +33,13 @@ function splitDateUses(
   values: unknown[],
   isDate: readonly boolean[],
 ): string | undefined {
-  const scan = tokens();
   const seen = new Set<number>();
   const count = values.length;
   let result = "";
   let highest = 0;
-  for (let match = scan.exec(text); match !== null; match = scan.exec(text)) {
-    const [token, digits] = match;
+  for (const { text: token, digits } of sqlTokens(text)) {
     if (digits === undefined) {
-      result += copyToken(text, token, match.index, scan);
+      result += token;
     } else {
       const number = Number(digits);
       highest = Math.max(highest, number);
