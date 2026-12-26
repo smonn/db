@@ -70,7 +70,9 @@ it("previews a split applied version in filename order, without writing", async 
           status: "applied",
           action: "write",
           version: "10",
-          content: expect.stringContaining("\n\nselect 1;\n") as unknown,
+          content: expect.stringMatching(
+            /^--! Previous: -\n--! Hash: sha256:[a-f0-9]{64}\n\nselect 1;\n$/u,
+          ) as unknown,
         },
         {
           from: "10_add.sql",
@@ -78,7 +80,9 @@ it("previews a split applied version in filename order, without writing", async 
           status: "applied",
           action: "write",
           version: "10",
-          content: expect.stringContaining("\n--! no-transaction\n\nselect 3;\n") as unknown,
+          content: expect.stringMatching(
+            /^--! Previous: sha256:[a-f0-9]{64}\n--! Hash: sha256:[a-f0-9]{64}\n--! no-transaction\n\nselect 3;\n$/u,
+          ) as unknown,
         },
         { from: "2.sql", to: "000003-migration.sql", status: "pending" },
       ],
@@ -203,4 +207,18 @@ it("keeps matching destination files and rows", async () => {
       bookkeeping: { createSchema: null, createTable: false, insertMigrations: [] },
     },
   });
+});
+
+it.each([
+  ["delete from schema_migrations", "applied membership differ from the plan"],
+  [
+    "update imported.migrations set filename = '000001-other.sql'",
+    "recorded filename disagrees with the plan",
+  ],
+])("refuses inconsistent bookkeeping after %s", async (change, message) => {
+  const file = await recordDestination();
+  await mkdir(destination());
+  await writeFile(join(destination(), file.filename), file.content);
+  await driver.execute(change);
+  expect(await refusal()).toContain(message);
 });
