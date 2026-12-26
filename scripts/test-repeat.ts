@@ -3,16 +3,18 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { array, field, parseJson, record, string } from "./github-json.ts";
+import { array, field, literal, parseJson, record, string } from "./github-json.ts";
 
-type Assertion = { fullName: string; status: string };
+const assertionStatus = literal("passed", "failed", "pending", "skipped", "todo");
+
+type Assertion = { fullName: string; status: ReturnType<typeof assertionStatus> };
 type Counts = Map<string, { label: string; passed: number; failed: number }>;
 
 function readAssertion(value: unknown, path: string): Assertion {
   const entry = record(value, path);
   return {
     fullName: field(entry, "fullName", string, path),
-    status: field(entry, "status", string, path),
+    status: field(entry, "status", assertionStatus, path),
   };
 }
 

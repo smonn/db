@@ -64,6 +64,17 @@ test("counts each test over fresh runs and exits successfully when they all pass
   expect(spawn.mock.calls[0]?.[1]).not.toContain("--coverage");
 });
 
+test("rejects an unknown assertion status from a later run", () => {
+  run(0, ["connect", "passed"]);
+  run(0, ["connect", "bogus"]);
+
+  main([file, "2"]);
+
+  expect(process.exitCode).toBe(2);
+  const message: unknown = expect.stringContaining('.status: expected "passed" | "failed"');
+  expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message }));
+});
+
 test.each([
   { flags: [], expected: [] },
   { flags: ["--coverage"], expected: coverageArgs },
