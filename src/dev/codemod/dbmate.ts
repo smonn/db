@@ -1,4 +1,4 @@
-import { quoteIdentifier, sqlTokens } from "../../runtime/internal/index.ts";
+import { migrationSqlTokens, quoteIdentifier } from "../../runtime/internal/index.ts";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { EjectAdapter, EncodedFile, ImportAdapter, ReplayStep } from "./format.ts";
 import { lockExistingDestination } from "./source.ts";
@@ -63,7 +63,7 @@ function decodeSections(filename: string, version: string, sql: string, losses: 
 }
 
 function forwardSql(filename: string, body: string): string {
-  for (const { text } of sqlTokens(body)) {
+  for (const text of migrationSqlTokens(body)) {
     if (text.includes("\r\n") && /^['"$eE]/u.test(text)) {
       throw new Error(`${filename}: CRLF in quoted SQL would change forward replay`);
     }

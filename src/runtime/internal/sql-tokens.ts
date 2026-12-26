@@ -1,6 +1,6 @@
 // Comments, quoted strings and names, words, `$n`, a dollar-quote tag, or any other character.
 const tokens = () =>
-  /--[^\r\n]*|\/\*|[eE]'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[a-zA-Z_\P{ASCII}][a-zA-Z0-9_$\P{ASCII}]*|\$(\d+)|\$(?:[a-zA-Z_\P{ASCII}][a-zA-Z0-9_\P{ASCII}]*)?\$|[^]/uy;
+  /--[^\n]*|\/\*|[eE]'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_$]*|\$(\d+)|\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$|[^]/uy;
 
 // Block comments nest, so the end is the `*/` that closes the first `/*`'s level.
 function endOfBlockComment(text: string, from: number): number {
@@ -28,21 +28,39 @@ function copyToken(text: string, token: string, start: number, scan: RegExp): st
 
 export function* sqlTokens(text: string): Generator<{ text: string; digits: string | undefined }> {
   const scan = tokens();
-  // A string continued on another line inherits the first segment's E prefix.
-  const continuation = /((?:\s|--[^\r\n]*)+)('(?:[^'\\]|\\[^]|'')*')/uy;
   for (let match = scan.exec(text); match !== null; match = scan.exec(text)) {
     const [token, digits] = match;
     yield {
       text: digits === undefined ? copyToken(text, token, match.index, scan) : token,
       digits,
     };
-    if (/^[eE]'/u.test(token)) {
-      continuation.lastIndex = scan.lastIndex;
-      for (let next = continuation.exec(text); next !== null; next = continuation.exec(text)) {
-        yield { text: next[1]!, digits: undefined };
-        yield { text: next[2]!, digits: undefined };
-        scan.lastIndex = continuation.lastIndex;
-      }
+  }
+}
+
+function skipContinuationSpace(text: string, scan: RegExp): boolean {
+  const space = /--[^\r\n]*|[ \t-\r]/uy;
+  const start = scan.lastIndex;
+  space.lastIndex = start;
+  while (space.test(text)) scan.lastIndex = space.lastIndex;
+  return /[\r\n]/u.test(text.slice(start, scan.lastIndex));
+}
+
+export function* migrationSqlTokens(text: string): Generator<string> {
+  const scan =
+    /--[^\r\n]*|\/\*|[eE]'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[a-zA-Z_\P{ASCII}][a-zA-Z0-9_$\P{ASCII}]*|\$(?:[a-zA-Z_\P{ASCII}][a-zA-Z0-9_\P{ASCII}]*)?\$|[^]/uy;
+  const segment = /'(?:[^'\\]|\\[^]|'')*'/uy;
+  for (let match = scan.exec(text); match !== null; match = scan.exec(text)) {
+    const [token] = match;
+    yield copyToken(text, token, match.index, scan);
+    if (!/^[eE]'/u.test(token)) continue;
+
+    // Postgres carries the E prefix across a newline, including one ending a line comment.
+    while (skipContinuationSpace(text, scan)) {
+      segment.lastIndex = scan.lastIndex;
+      const next = segment.exec(text);
+      if (next === null) break;
+      yield next[0];
+      scan.lastIndex = segment.lastIndex;
     }
   }
 }
