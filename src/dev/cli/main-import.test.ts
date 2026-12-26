@@ -155,6 +155,15 @@ it("refuses a duplicate version", async () => {
   expect(await refusal()).toContain("10_b.sql: duplicate dbmate version 10");
 });
 
+it("names a dbmate file with invalid UTF-8 instead of substituting a replacement character", async () => {
+  await ledger();
+  await writeFile(
+    join(source(), "9-latin1.sql"),
+    Buffer.from("-- migrate:up\nselect 'é';\n-- migrate:down\n", "latin1"),
+  );
+  expect(await refusal()).toContain("9-latin1.sql: invalid UTF-8");
+});
+
 it("requires the source table to exist", async () => {
   expect(await refusal()).toContain('source table "public"."schema_migrations" does not exist');
 });

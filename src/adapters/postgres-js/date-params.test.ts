@@ -131,6 +131,11 @@ describe("bindDateParams", () => {
     expect(bindDateParams(`${sql} $1 $1`, [at]).text).toBe(`${sql} $1 $2`);
   });
 
+  it("keeps escapes and parameter text across continued E strings", () => {
+    const sql = "E'a' -- $1\r\n'\\' $1'\n'b''c $1'";
+    expect(bindDateParams(`${sql} $1 $1`, [at]).text).toBe(`${sql} $1 $2`);
+  });
+
   it("numbers extra uses past a `$10` Date param", () => {
     const params = [at, 1, 1, 1, 1, 1, 1, 1, 1, at];
     const { text, values } = bindDateParams("$10 $1 $1", params);

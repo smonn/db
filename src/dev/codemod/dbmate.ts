@@ -1,4 +1,4 @@
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
+import { quoteIdentifier, sqlTokens } from "../../runtime/internal/index.ts";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { EjectAdapter, EncodedFile, ImportAdapter, ReplayStep } from "./format.ts";
 
@@ -26,7 +26,7 @@ export const dbmateImport: ImportAdapter = {
         versions.add(version);
         const content = contents.get(filename)!;
         if (content.includes("\r\n")) losses.push(`${filename}: CRLF normalized to LF.`);
-        const sql = content.replace(/^\uFEFF/u, "").replaceAll("\r\n", "\n");
+        const sql = content.replace(/^\uFEFF/u, "");
         return decodeSections(filename, version, sql, losses);
       });
     return { steps, losses };
@@ -51,7 +51,7 @@ function decodeSections(filename: string, version: string, sql: string, losses: 
     steps.push({
       filename,
       version,
-      body: sql.slice(up.start, up.end),
+      body: forwardSql(filename, sql.slice(up.start, up.end)),
       noTransaction: up.noTransaction,
     });
     if (sql.slice(down.start, down.end).trim() !== "") {
@@ -59,6 +59,16 @@ function decodeSections(filename: string, version: string, sql: string, losses: 
     }
   }
   return steps;
+}
+
+function forwardSql(filename: string, body: string): string {
+  for (const { text } of sqlTokens(body)) {
+    if (text.includes("\r\n") && /^['"$eE]/u.test(text)) {
+      throw new Error(`${filename}: CRLF in quoted SQL would change forward replay`);
+    }
+  }
+  // The next marker consumes the LF of the final line ending.
+  return body.replaceAll(/\r(?=\n|$)/gu, "");
 }
 
 function section(

@@ -27,6 +27,49 @@ it("skips files with no version", () => {
   });
 });
 
+it.each([
+  "$$a\r\nb$$",
+  "$body_2$'$$'\r\n$body_2$",
+  "$π🙂$a\r\nb$π🙂$",
+  "-- comment\r'a\r\nb'",
+  "'it''s\r\nhere'",
+  "'some'\r\n'\\', 'a\r\nb'",
+  "E'it\\'s\r\nhere'",
+  "e'a' -- comment\r\n'\\'\r\nb'",
+  '"a""b\r\nc"',
+  "U&'a\r\nb'",
+  'U&"a\r\nb"',
+])("refuses CRLF in forward SQL quoted as %j", (value) => {
+  const content = validBody + `-- migrate:up\nselect ${value};\n-- migrate:down\n`;
+  expect(() => dbmateImport.decode([{ filename, content }])).toThrow(
+    `${filename}: CRLF in quoted SQL would change forward replay`,
+  );
+});
+
+it("normalizes formatting and ignores quotes in comments and discarded down SQL", () => {
+  const content = [
+    "-- migrate:up",
+    "-- '",
+    '/* /* */ "$$',
+    "*/ select foo$tag$, 'a\nb', $$a\nb$$, E'a'",
+    "'b';",
+    "-- migrate:down",
+    "select 'a",
+    "b';",
+  ].join("\r\n");
+  expect(dbmateImport.decode([{ filename, content }])).toEqual({
+    steps: [
+      {
+        filename,
+        version: "000001",
+        body: "\n-- '\n/* /* */ \"$$\n*/ select foo$tag$, 'a\nb', $$a\nb$$, E'a'\n'b';",
+        noTransaction: false,
+      },
+    ],
+    losses: [`${filename}: CRLF normalized to LF.`, `${filename}: down section 1 is discarded.`],
+  });
+});
+
 it("sorts filenames as strings and keeps a BOM inside forward SQL", () => {
   const result = dbmateImport.decode([
     { filename: "2.sql", content: validBody },
