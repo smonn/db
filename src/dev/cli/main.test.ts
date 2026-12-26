@@ -48,7 +48,7 @@ describe("main", () => {
     expect(cli.stderr).toContain("usage: smonndb <command> [--config <path>]");
   });
 
-  it("requires import --dry-run before opening the project", async () => {
+  it("loads the project for import without --dry-run", async () => {
     expect(
       await main([
         "import",
@@ -63,7 +63,7 @@ describe("main", () => {
     expect(JSON.parse(cli.stdout)).toMatchObject({
       command: "import",
       ok: false,
-      error: { code: "failed", message: "import only supports --dry-run" },
+      error: { code: "failed", message: expect.stringContaining("missing.ts") as unknown },
     });
   });
 

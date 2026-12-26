@@ -31,7 +31,12 @@ export async function publishFiles(
   if (failure !== undefined) throw failure.reason;
 }
 
-export async function lockDestinationTable(tx: Queryable, table: string): Promise<void> {
+export async function lockExistingDestination(
+  tx: Queryable,
+  table: string,
+  createTable: boolean,
+): Promise<void> {
+  if (createTable) return;
   const lock = `lock table ${table} in share row exclusive mode nowait`;
   await tx.execute(lock);
 }
@@ -75,7 +80,7 @@ export async function readApplied(
   tx: Queryable,
   schema: string,
   chain: readonly ParsedMigration[],
-  role: "source" | "destination" = "source",
+  role: "source" | "destination" = "destination",
 ): Promise<{ table: string; count: number; createTable: boolean }> {
   const tracking = trackingSchema(schema);
   if (await tracking.holdsCurrentMigration(tx)) {

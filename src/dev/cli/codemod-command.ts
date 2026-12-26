@@ -7,8 +7,8 @@ import {
   dbmateEject,
   dbmateImport,
   ejectDbmate,
+  importDbmate,
   isDbmateMigration,
-  planDbmateImport,
 } from "../codemod/index.ts";
 import { UsageError, type EjectDocument, type ImportDocument } from "../output/index.ts";
 import type { Project } from "./project.ts";
@@ -52,8 +52,9 @@ export async function runCodemod(
   if (command.name === "import") {
     const source = await realpath(dbmateDir);
     const destination = await resolveDestination(project.migrationsFolder);
-    const plan = await planDbmateImport(dbmateImport, {
+    const plan = await importDbmate(dbmateImport, {
       ...options,
+      publish: command.dryRun ? undefined : publisher(destination),
       source: { directory: source, list: () => readDbmateFiles(source) },
       destination: { ...destinationFolder(destination), hasCurrent: () => hasCurrent(destination) },
     });
@@ -62,15 +63,9 @@ export async function runCodemod(
 
   const source = await realpath(project.migrationsFolder);
   const destination = await resolveDestination(dbmateDir);
-  const fs = nodeFileSystem();
   const plan = await ejectDbmate(dbmateEject, {
     ...options,
-    publish: command.dryRun
-      ? undefined
-      : {
-          mkdir: () => fs.mkdir(destination),
-          file: (name, content) => fs.publishFile(join(destination, name), content),
-        },
+    publish: command.dryRun ? undefined : publisher(destination),
     source: {
       directory: source,
       migrations: nodeMigrationSource(source),
@@ -79,6 +74,14 @@ export async function runCodemod(
     destination: destinationFolder(destination),
   });
   return { command: "eject", ok: true, plan };
+}
+
+function publisher(destination: string) {
+  const fs = nodeFileSystem();
+  return {
+    mkdir: () => fs.mkdir(destination),
+    file: (name: string, content: string) => fs.publishFile(join(destination, name), content),
+  };
 }
 
 async function hasCurrent(directory: string): Promise<boolean> {

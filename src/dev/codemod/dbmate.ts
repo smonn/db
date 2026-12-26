@@ -1,7 +1,7 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { EjectAdapter, EncodedFile, ImportAdapter, ReplayStep } from "./format.ts";
-import { lockDestinationTable } from "./source.ts";
+import { lockExistingDestination } from "./source.ts";
 
 const MIGRATION_FILENAME = /^(\d+)[^\n]*\.sql$/u;
 // dbmate's Go regex uses ASCII whitespace and starts lines only after LF.
@@ -192,11 +192,10 @@ export async function backfillDbmate(
       const create = `create schema ${createSchema}`;
       await tx.execute(create);
     }
+    await lockExistingDestination(tx, table, createTable);
     if (createTable) {
       const create = `create table ${table} (version varchar primary key)`;
       await tx.execute(create);
-    } else {
-      await lockDestinationTable(tx, table);
     }
     const insert = `insert into ${table} (version)
       select unnest($1::varchar[]) where not exists (select from ${table})`;

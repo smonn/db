@@ -2,7 +2,9 @@ import {
   committedFilenames,
   parseMigration,
   quoteIdentifier,
+  trackingSchema,
   writeMigration,
+  type ParsedMigration,
 } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
 import { dbmateTable, dbmateVersions } from "./dbmate.ts";
@@ -11,14 +13,18 @@ import type { ImportAdapter, ToolFile } from "./format.ts";
 import {
   checkDestinationFiles,
   checkDirectories,
+  lockExistingDestination,
+  publishFiles,
   readApplied,
   type Destination,
+  type Publisher,
 } from "./source.ts";
 
 type Options = {
   readonly driver: Driver;
   readonly trackingSchema: string;
   readonly dbmateUrlSchema: string;
+  readonly publish: Publisher | undefined;
   containsDirectory(this: void, parent: string, directory: string): boolean;
   readonly source: { readonly directory: string; list(): Promise<readonly ToolFile[]> };
   readonly destination: Destination & { hasCurrent(): Promise<boolean> };
@@ -47,11 +53,43 @@ function buildChain(steps: ReturnType<ImportAdapter["decode"]>["steps"]): Promis
   }, Promise.resolve<ImportFile[]>([]));
 }
 
-export async function planDbmateImport(
+export async function importDbmate(adapter: ImportAdapter, options: Options): Promise<ImportPlan> {
+  const { plan, applied } = await planDbmateImport(adapter, options);
+  if (options.publish !== undefined) {
+    await publishFiles(options.publish, plan.files);
+    await backfillImport(options, plan.bookkeeping, applied);
+  }
+  return plan;
+}
+
+async function backfillImport(
+  options: Options,
+  { createTable, insertMigrations }: ImportPlan["bookkeeping"],
+  applied: readonly ParsedMigration[],
+): Promise<void> {
+  if (!createTable && insertMigrations.length === 0) return;
+  const tracking = trackingSchema(options.trackingSchema);
+  const table = tracking.migrationsTable;
+  await options.driver.transaction(async (tx) => {
+    await lockExistingDestination(tx, table, createTable);
+    await tracking.ensureMigrationsTable(tx);
+    await applied.reduce(
+      (previous, migration) => previous.then(() => tracking.recordMigration(tx, migration)),
+      Promise.resolve(),
+    );
+    await tx.execute("set constraints all immediate");
+    const after = await readApplied(tx, tracking.name, applied);
+    if (after.count !== applied.length) {
+      throw new Error(`destination table ${table} did not accept the planned migrations`);
+    }
+  });
+}
+
+async function planDbmateImport(
   adapter: ImportAdapter,
   options: Options,
-): Promise<ImportPlan> {
-  const { source, destination, driver, trackingSchema, dbmateUrlSchema } = options;
+): Promise<{ plan: ImportPlan; applied: readonly ParsedMigration[] }> {
+  const { source, destination, driver, trackingSchema: schemaName, dbmateUrlSchema } = options;
   checkDirectories(source.directory, destination.directory, options.containsDirectory);
   if (await destination.hasCurrent())
     throw new Error(`${destination.directory}/current.sql is a Current migration`);
@@ -70,15 +108,15 @@ export async function planDbmateImport(
     if (versions === undefined) throw new Error(`source table ${table} does not exist`);
     const count = appliedCount(versions, files, table);
     const chain = files.map((file) => parseMigration(file));
-    const recorded = await readApplied(tx, trackingSchema, chain, "destination");
+    const recorded = await readApplied(tx, schemaName, chain);
     if (recorded.count !== 0 && (recorded.count !== count || existing.size !== files.length)) {
       throw new Error(
         `destination table ${recorded.table} has rows but destination files or applied membership differ from the plan`,
       );
     }
-    const schema = quoteIdentifier(trackingSchema);
+    const schema = quoteIdentifier(schemaName);
     const namespace = await tx.query("select to_regnamespace($1) is null as missing", [schema]);
-    return {
+    const plan: ImportPlan = {
       source: { directory: source.directory, tool: "dbmate", table },
       destination: { directory: destination.directory, table: recorded.table },
       files: planFiles(files, existing, count),
@@ -93,6 +131,7 @@ export async function planDbmateImport(
         ...losses,
       ],
     };
+    return { plan, applied: chain.slice(0, count) };
   });
 }
 

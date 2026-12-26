@@ -75,7 +75,7 @@ async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise
 
   return driver.transaction(async (tx) => {
     await tx.execute("set transaction isolation level repeatable read read only");
-    const applied = await readApplied(tx, trackingSchema, chain);
+    const applied = await readApplied(tx, trackingSchema, chain, "source");
     const { table, createSchema } = await dbmateTable(tx, dbmateUrlSchema);
     const versions = files.slice(0, applied.count).map(({ version }) => version);
     const bookkeeping = await planBookkeeping(tx, { table, versions, files, existing });

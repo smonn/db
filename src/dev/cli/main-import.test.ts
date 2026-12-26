@@ -1,4 +1,4 @@
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
@@ -15,9 +15,9 @@ const args = (dir = source()) => ["import", "dbmate", "--dbmate-dir", dir, "--co
 const migration = "-- migrate:up\nselect 1;\n-- migrate:down\n";
 const write = (name: string, body = migration) => writeFile(join(source(), name), body);
 const tracking = trackingSchema("imported");
-const writeConfig = (databaseUrl = url) =>
+const writeConfig = (databaseUrl = url, path = config()) =>
   writeFile(
-    config(),
+    path,
     `export default { definition: "./unused.ts", migrations: "./committed", trackingSchema: "imported", url: ${JSON.stringify(databaseUrl)} };`,
   );
 
@@ -126,6 +126,8 @@ it("prints a text plan with every file pending for an empty source table", async
   expect(cli.stdout).toContain("loss: Migration files are renumbered.");
   expect(cli.stdout).not.toContain("insert migrations");
   expect(cli.stdout).toContain("write 12part-one.sql -> 000002-part-one.sql");
+  expect(await main(args())).toBe(0);
+  expect(await tracking.readRecorded(driver)).toEqual([]);
 });
 
 it("refuses a ledger that cannot store version strings", async () => {
@@ -194,8 +196,13 @@ it.each([
 ])("refuses the destination file %s", async (name, error) => {
   await write("9-test.sql");
   await mkdir(destination());
-  await writeFile(join(destination(), name), "different");
-  expect(await refusal()).toContain(error);
+  const path = join(destination(), name);
+  await writeFile(path, "different");
+  expect(await main(args())).toBe(1);
+  expect(cli.stderr).toContain(error);
+  expect(await readdir(destination())).toEqual([name]);
+  expect(await readFile(path, "utf8")).toBe("different");
+  expect(await tracking.hasMigrationsTable(driver)).toBe(false);
 });
 
 it("refuses conflicting destination rows", async () => {
@@ -240,6 +247,41 @@ it("keeps matching destination files and rows", async () => {
       bookkeeping: { createSchema: null, createTable: false, insertMigrations: [] },
     },
   });
+});
+
+it("keeps published files across rollback, retry, and completed import", async () => {
+  await ledger("10", "20");
+  await Promise.all([write("10-first.sql"), write("20-second.sql")]);
+  await mkdir(destination());
+  const first = await writeMigration("000001-first.sql", undefined, "select 1;");
+  const path = join(destination(), first.filename);
+  await writeFile(path, first.content);
+  const stamp = async () => (await stat(path, { bigint: true })).ctimeNs;
+  const before = await stamp();
+  await tracking.ensureMigrationsTable(driver);
+  await driver.execute(`create function imported.reject_second() returns trigger language plpgsql as $$
+    begin
+      delete from imported.migrations where sequence = 2;
+      return null;
+    end;
+    $$;
+    create constraint trigger reject_second after insert on imported.migrations
+    deferrable initially deferred for each row execute function imported.reject_second();`);
+
+  expect(await main(args())).toBe(1);
+  expect(cli.stderr).toContain("did not accept the planned migrations");
+  expect(await tracking.readRecorded(driver)).toEqual([]);
+  expect(await readdir(destination())).toEqual(["000001-first.sql", "000002-second.sql"]);
+
+  await driver.execute("drop trigger reject_second on imported.migrations");
+  expect(await main(args())).toBe(0);
+  expect(await tracking.readRecorded(driver)).toHaveLength(2);
+  const readOnly = new URL(url);
+  readOnly.searchParams.set("options", "-cdefault_transaction_read_only=on");
+  const repeatConfig = join(cli.dir, "repeat.config.ts");
+  await writeConfig(readOnly.href, repeatConfig);
+  expect(await main([...args().slice(0, -1), repeatConfig])).toBe(0);
+  expect(await stamp()).toBe(before);
 });
 
 it.each([
