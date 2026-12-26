@@ -31,17 +31,18 @@ export type MapIssue = { body: string | null };
 
 /**
  * Answers each `gh api` call to `spawn` from `responses`, keyed by the request path, and fails the
- * rest. A list is one page of a paginated, slurped read; a `MapIssue` is a plain read.
+ * rest. A list is one page of a paginated, slurped read. Strings supply raw stdout.
  */
 export function ghReturns(
   spawn: MockedFunction<typeof spawnSync>,
-  responses: Record<string, Issue[] | MapIssue>,
+  responses: Record<string, Issue[] | MapIssue | string>,
 ): void {
   spawn.mockImplementation((_command, args) => {
     const path = args?.at(-1) ?? "";
     const pages = responses[path];
     const result = { pid: 0, output: [], stdout: "", stderr: "", status: 0, signal: null };
     if (pages === undefined) return { ...result, status: 1, stderr: ` no route ${path} ` };
+    if (typeof pages === "string") return { ...result, stdout: pages };
     return { ...result, stdout: JSON.stringify(Array.isArray(pages) ? [pages] : pages) };
   });
 }

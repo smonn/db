@@ -1,4 +1,5 @@
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { main } from "./frontier.ts";
 import { ghReturns, issue } from "./frontier.test-helper.ts";
@@ -14,8 +15,17 @@ const reply = (stdout: string): SpawnSyncReturns<string> => ({
   signal: null,
 });
 
+const assigned = (login: string, day: number) => ({
+  event: "assigned",
+  assignee: { login },
+  created_at: `2026-12-${day}T00:00:00Z`,
+});
+
 describe("main", () => {
   const spawn = vi.mocked(spawnSync);
+  const exit = vi.fn<typeof process.exit>((code) => {
+    throw new Error(`exit ${code}`);
+  });
   const openIssues =
     "repos/{owner}/{repo}/issues?state=open&sort=created&direction=asc&per_page=100";
 
@@ -24,9 +34,8 @@ describe("main", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(process, "exit").mockImplementation((code) => {
-      throw new Error(`exit ${code}`);
-    });
+    exit.mockClear();
+    vi.spyOn(process, "exit").mockImplementation(exit);
   });
 
   const argv = process.argv;
@@ -36,20 +45,33 @@ describe("main", () => {
     vi.restoreAllMocks();
   });
 
-  test("prints the takeable children that have no open blocker", () => {
+  test("prints the takeable children and reports a claimed child on stderr", () => {
     ghReturns(spawn, {
       "repos/{owner}/{repo}/issues/5/sub_issues": [
         issue(8),
-        issue(9, { assignees: [{ login: "smonn" }] }),
+        issue(947, {
+          title: "Slice v0.6 into implementation issues",
+          assignees: [{ login: "smonn" }],
+        }),
         issue(10),
         issue(12, { labels: [] }),
       ],
       "repos/{owner}/{repo}/issues/8/dependencies/blocked_by": [issue(1, { state: "closed" })],
       "repos/{owner}/{repo}/issues/10/dependencies/blocked_by": [issue(2)],
       "repos/{owner}/{repo}/issues/12/dependencies/blocked_by": [],
+      "repos/{owner}/{repo}/issues/947/timeline": readFileSync(
+        new URL("./fixtures/frontier/947-timeline.json", import.meta.url),
+        "utf8",
+      ),
     });
     main("5");
-    expect(console.log).toHaveBeenCalledWith("#8 Ticket 8 [wayfinder:grilling]\n#12 Ticket 12");
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(
+      "#8 Ticket 8 [wayfinder:grilling]\n#12 Ticket 12",
+    );
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      "claimed #947 Slice v0.6 into implementation issues [wayfinder:grilling] by @smonn (2026-12-21T11:23:17Z)",
+    );
+    expect(exit).not.toHaveBeenCalled();
     expect(spawn.mock.calls[0]).toEqual([
       "gh",
       ["api", "--paginate", "--slurp", "repos/{owner}/{repo}/issues/5/sub_issues"],
@@ -59,12 +81,48 @@ describe("main", () => {
 
   test("says so when no child is on the frontier", () => {
     ghReturns(spawn, {
-      "repos/{owner}/{repo}/issues/5/sub_issues": [issue(8, { state: "closed" })],
+      "repos/{owner}/{repo}/issues/5/sub_issues": [
+        issue(8, { state: "closed", assignees: [{ login: "smonn" }] }),
+      ],
       "repos/{owner}/{repo}/issues/5": { body: "[Done](https://github.com/smonn/db/issues/8)" },
     });
     main("5");
-    expect(console.log).toHaveBeenCalledWith("No frontier tickets.");
+    expect(console.log).toHaveBeenCalledExactlyOnceWith("No frontier tickets.");
     expect(console.warn).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  test("uses the latest assignment to any current assignee across timeline pages", () => {
+    ghReturns(spawn, {
+      "repos/{owner}/{repo}/issues/5/sub_issues": [
+        issue(8, { assignees: [{ login: "smonn" }, { login: "current" }] }),
+      ],
+      "repos/{owner}/{repo}/issues/8/timeline": JSON.stringify([
+        [assigned("smonn", 20)],
+        [assigned("current", 21), assigned("former", 22), assigned("current", 19)],
+      ]),
+    });
+    main("5");
+    expect(console.log).toHaveBeenCalledExactlyOnceWith("No frontier tickets.");
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      "claimed #8 Ticket 8 [wayfinder:grilling] by @smonn, @current (2026-12-21T00:00:00Z)",
+    );
+  });
+
+  test.each([
+    ["missing the assignment", { "repos/{owner}/{repo}/issues/8/timeline": "[[]]" }],
+    ["unavailable", {}],
+  ])("still reports the assignee and succeeds when the timeline is %s", (_name, timeline) => {
+    ghReturns(spawn, {
+      "repos/{owner}/{repo}/issues/5/sub_issues": [issue(8, { assignees: [{ login: "smonn" }] })],
+      ...timeline,
+    });
+    main("5");
+    expect(console.log).toHaveBeenCalledExactlyOnceWith("No frontier tickets.");
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      "claimed #8 Ticket 8 [wayfinder:grilling] by @smonn (assignment date unavailable)",
+    );
+    expect(exit).not.toHaveBeenCalled();
   });
 
   test("warns after the frontier lines for each closed child the map body does not link", () => {
@@ -187,7 +245,8 @@ describe("main", () => {
     process.argv = ["node", "scripts/frontier.ts"];
     main();
     expect(console.warn).not.toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith(
+    expect(exit).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(
       [
         "#8 Ticket 8",
         "#45 Ticket 45 [wayfinder:grilling]",

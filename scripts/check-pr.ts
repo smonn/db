@@ -7,10 +7,11 @@
  * share its number with one another open PR adds (docs/adr/TEMPLATE.md numbers one past the highest
  * on `main` or in an open PR, and nothing else catches a clash before the second merge).
  *
- * A closing keyword in `PR_BODY` must not name an issue outside `smonn/db` (`check-closing-keywords.ts`).
+ * The closing-keyword check rejects cross-repo closures and reads local issue labels through `gh`
+ * to keep wayfinder resolutions on the map (docs/agents/issue-tracker.md).
  * A title that adds a release note must fit what the PR changes (`check-release-note.ts`).
  * A `fix` PR's `PR_BODY` needs a line `Regressed by: #<pr>` or `Regressed by: n/a`. CI always sets
- * `PR_BODY` (empty for a PR with no body); a local run that leaves it unset skips both body checks.
+ * `PR_BODY` (empty for a PR with no body); a local run that leaves it unset skips the body checks.
  *
  * Run with `PR_TITLE` and `PR_BRANCH` set, as `pnpm check:pr`; CI runs it in the Metadata job (`.github/workflows/pr.yml`).
  * Set `PR_DIFF_BASE` to a git revision (CI uses `HEAD^1`, the base side of the merge commit) to
