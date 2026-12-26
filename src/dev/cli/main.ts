@@ -30,8 +30,8 @@ commands:
   rebase [--onto <ref>]
                   move the Committed migrations <ref> lacks onto its tip; <ref> defaults
                   to the remote's default branch
-  eject dbmate --dbmate-dir <path> --dry-run
-                  preview a handoff to dbmate
+  eject dbmate --dbmate-dir <path> [--dry-run]
+                  prepare a handoff to dbmate
 
 --json prints one JSON document on stdout instead of text; generate --watch prints one JSON event
 per line.`;
@@ -75,9 +75,6 @@ async function perform(command: Command, json: boolean): Promise<void> {
 
 async function execute(command: DatabaseCommand | OfflineCommand): Promise<SuccessDocument> {
   if (command.name === "verify" || command.name === "rebase") return runOffline(command);
-  if (command.name === "eject" && !command.dryRun) {
-    throw new Error("eject is available only as a dry run; pass --dry-run");
-  }
   return run(command, await loadProject(command.config));
 }
 

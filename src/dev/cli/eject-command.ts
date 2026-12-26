@@ -1,9 +1,9 @@
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import nodePath, { basename, dirname, join, resolve } from "node:path";
-import { nodeMigrationSource } from "../../adapters/node/index.ts";
+import { nodeFileSystem, nodeMigrationSource } from "../../adapters/node/index.ts";
 import { CURRENT_FILENAME } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
-import { dbmateEject, planDbmateEject, type EjectAdapter } from "../codemod/index.ts";
+import { dbmateEject, ejectDbmate, type EjectAdapter } from "../codemod/index.ts";
 import { UsageError, type EjectDocument } from "../output/index.ts";
 import type { Project } from "./project.ts";
 
@@ -41,11 +41,18 @@ export async function runEject(
   const source = await realpath(project.migrationsFolder);
   const destination = await resolveDestination(resolve(command.dbmateDir));
   const searchPath = new URL(project.url).searchParams.get("search_path") ?? "";
-  const plan = await planDbmateEject(EJECT_ADAPTERS[command.tool], {
+  const fs = nodeFileSystem();
+  const plan = await ejectDbmate(EJECT_ADAPTERS[command.tool], {
     driver,
     containsDirectory,
     trackingSchema: project.trackingSchema,
     dbmateUrlSchema: searchPath.split(",", 1)[0]!.trim(),
+    publish: command.dryRun
+      ? undefined
+      : {
+          mkdir: () => fs.mkdir(destination),
+          file: (name, content) => fs.publishFile(join(destination, name), content),
+        },
     source: {
       directory: source,
       migrations: nodeMigrationSource(source),

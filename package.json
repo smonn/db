@@ -76,6 +76,7 @@
     "@swc/core": "^1.16.18",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.0.5",
+    "dbmate": "2.39.0",
     "dependency-cruiser": "^18.7.0",
     "fast-check": "^5.0.0",
     "fta-cli": "^3.1.0",

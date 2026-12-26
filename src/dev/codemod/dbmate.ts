@@ -1,5 +1,5 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import type { Queryable } from "../../runtime/ports/index.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { EjectAdapter, EncodedFile, ReplayStep } from "./format.ts";
 
 const MIGRATION_FILENAME = /^(\d+)[^\n]*\.sql$/u;
@@ -71,4 +71,35 @@ export async function dbmateVersions(
   }
   const select = `select version from ${table} order by version`;
   return (await tx.query(select)).rows.map((row) => row["version"]);
+}
+
+export async function backfillDbmate(
+  driver: Driver,
+  table: string,
+  {
+    createSchema,
+    createTable,
+    insertVersions,
+  }: { createSchema: string | null; createTable: boolean; insertVersions: readonly string[] },
+): Promise<void> {
+  if (!createTable && insertVersions.length === 0) return;
+  await driver.transaction(async (tx) => {
+    if (createSchema !== null) {
+      const create = `create schema ${createSchema}`;
+      await tx.execute(create);
+    }
+    if (createTable) {
+      const create = `create table ${table} (version varchar primary key)`;
+      await tx.execute(create);
+    } else {
+      const lock = `lock table ${table} in share row exclusive mode nowait`;
+      await tx.execute(lock);
+    }
+    const insert = `insert into ${table} (version)
+      select unnest($1::varchar[]) where not exists (select from ${table})`;
+    const { count } = await tx.query(insert, [insertVersions]);
+    if (count !== insertVersions.length) {
+      throw new Error(`destination table ${table} did not accept the planned versions`);
+    }
+  });
 }

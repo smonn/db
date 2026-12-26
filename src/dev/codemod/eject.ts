@@ -1,6 +1,6 @@
 import { loadVerifiedMigrations } from "../../runtime/migrator/index.ts";
 import type { Driver, MigrationSource, Queryable } from "../../runtime/ports/index.ts";
-import { dbmateTable, dbmateVersions, isDbmateMigration } from "./dbmate.ts";
+import { backfillDbmate, dbmateTable, dbmateVersions, isDbmateMigration } from "./dbmate.ts";
 import type { EjectAdapter, EncodedFile } from "./format.ts";
 import { readApplied } from "./source.ts";
 
@@ -14,6 +14,12 @@ type Options = {
   readonly trackingSchema: string;
   readonly dbmateUrlSchema: string;
   containsDirectory(parent: string, directory: string): boolean;
+  readonly publish:
+    | {
+        mkdir(): Promise<void>;
+        file(filename: string, content: string): Promise<void>;
+      }
+    | undefined;
   readonly source: {
     readonly directory: string;
     readonly migrations: MigrationSource;
@@ -49,7 +55,23 @@ export type EjectPlan = {
   readonly losses: readonly string[];
 };
 
-export async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise<EjectPlan> {
+export async function ejectDbmate(adapter: EjectAdapter, options: Options): Promise<EjectPlan> {
+  const plan = await planDbmateEject(adapter, options);
+  const { publish } = options;
+  if (publish !== undefined) {
+    await publish.mkdir();
+    const writes = plan.files.filter((file) => file.action === "write");
+    const results = await Promise.allSettled(
+      writes.map((file) => publish.file(file.to, file.content)),
+    );
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure !== undefined) throw failure.reason;
+    await backfillDbmate(options.driver, plan.destination.table, plan.bookkeeping);
+  }
+  return plan;
+}
+
+async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise<EjectPlan> {
   const { source, destination, driver, trackingSchema, dbmateUrlSchema } = options;
   if (
     options.containsDirectory(source.directory, destination.directory) ||
