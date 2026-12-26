@@ -14,8 +14,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Check mutation history
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.history.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .tool-versions
+      - id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-mutation-schedule.ts >> "$GITHUB_OUTPUT"
+
   mutation:
     name: Mutation (${{ matrix.shard }})
+    needs: [preflight]
+    if: ${{ !cancelled() && needs.preflight.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -79,8 +99,10 @@ jobs:
   # A failed shard skips Report, so say so on the report issue instead of leaving last week's list.
   failure:
     name: Failure
-    needs: [mutation, report]
-    if: ${{ always() && !cancelled() && (needs.mutation.result != 'success' || needs.report.result != 'success') }}
+    needs: [preflight, mutation, report]
+    if: >-
+      ${{ always() && !cancelled() && needs.preflight.outputs.skip != 'true' &&
+          (needs.mutation.result != 'success' || needs.report.result != 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

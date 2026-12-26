@@ -20,10 +20,11 @@ jobs:
   metadata:
     name: Metadata
     runs-on: ubuntu-24.04
-    # pull-requests lets check:pr list the other open PRs' files through gh; a job-level block
-    # replaces the workflow's, so contents stays.
+    # check:pr reads issue labels and lists other open PRs' files through gh.
+    # A job-level block replaces the workflow's, so contents stays.
     permissions:
       contents: read
+      issues: read
       pull-requests: read
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"

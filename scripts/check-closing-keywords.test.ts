@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { checkClosingKeywords } from "./check-closing-keywords.ts";
 import { main } from "./check-pr.ts";
+
+vi.mock("node:child_process", () => ({ execFileSync: vi.fn<typeof execFileSync>() }));
 
 test.each([
   ["Closes giantswarm/devctl#2956", "giantswarm/devctl#2956"],
@@ -32,6 +35,7 @@ test("rejects every offending reference", () => {
 });
 
 beforeEach(() => {
+  vi.mocked(execFileSync).mockReturnValue("");
   vi.spyOn(console, "error").mockImplementation(() => {});
   process.exitCode = undefined;
 });
