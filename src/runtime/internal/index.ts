@@ -28,6 +28,7 @@ export { acquireMigrationLock, MIGRATION_LOCK_KEY, sleep } from "./migration-loc
 export { quoteIdentifier } from "./quote-identifier.ts";
 export { matchingPrefix } from "./recorded-prefix.ts";
 export { sha256 } from "./sha256.ts";
+export { sqlTokens } from "./sql-tokens.ts";
 export { formatTimestamp } from "./timestamp-text.ts";
 export { parseBytea, parseDate, parseTimestamp } from "./value-text.ts";
 export {

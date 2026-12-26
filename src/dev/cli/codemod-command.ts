@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import nodePath, { basename, dirname, join, resolve } from "node:path";
 import { nodeFileSystem, nodeMigrationSource } from "../../adapters/node/index.ts";
@@ -101,10 +102,11 @@ async function readDbmateFiles(directory: string) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = entries.filter((entry) => !entry.isDirectory() && isDbmateMigration(entry.name));
   return Promise.all(
-    files.map(async ({ name: filename }) => ({
-      filename,
-      content: await readFile(join(directory, filename), "utf8"),
-    })),
+    files.map(async ({ name: filename }) => {
+      const bytes = await readFile(join(directory, filename));
+      if (!isUtf8(bytes)) throw new Error(`${filename}: invalid UTF-8`);
+      return { filename, content: bytes.toString("utf8") };
+    }),
   );
 }
 
