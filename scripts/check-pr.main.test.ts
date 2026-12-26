@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { OpenPrAdd } from "./check-adr-clash.ts";
 import { main, type ChangedAdr } from "./check-pr.ts";
@@ -76,11 +77,57 @@ describe("main inputs", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  test("reports a failed issue lookup alongside the other closing diagnostics", () => {
+    vi.mocked(execFileSync)
+      .mockReturnValueOnce("wayfinder:grilling\n")
+      .mockImplementationOnce(() => {
+        throw new Error("gh: Not Found (HTTP 404)");
+      })
+      .mockReturnValueOnce("wayfinder:grilling\n");
+    main({ ...env, PR_BODY: "Closes #945, fixes #99999999 and resolves #946" });
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      [
+        "PR body closes wayfinder issue #945. Use Related to #945 and resolve the ticket as docs/agents/issue-tracker.md describes.",
+      ],
+      ["Could not check labels for smonn/db#99999999"],
+      [
+        "PR body closes wayfinder issue #946. Use Related to #946 and resolve the ticket as docs/agents/issue-tracker.md describes.",
+      ],
+    ]);
+    expect(process.exitCode).toBe(1);
+  });
+
   test("passes a Related to mention without looking up labels", () => {
     main({ ...env, PR_BODY: "Related to #945" });
     expect(execFileSync).not.toHaveBeenCalled();
     expect(console.error).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();
+  });
+
+  test.each([
+    [
+      "the PR template",
+      readFileSync(new URL("../.github/pull_request_template.md", import.meta.url), "utf8"),
+    ],
+    ["a Related to mention", "Related to #945\n<!--\nCloses #945\n-->"],
+  ])("ignores hidden closing keywords in %s", (_name, body) => {
+    vi.mocked(execFileSync).mockReturnValue("wayfinder:grilling\n");
+    main({ ...env, PR_BODY: body });
+    expect(execFileSync).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  test("reports visible outside closures between hidden comments", () => {
+    main({
+      ...env,
+      PR_BODY: "<!-- Closes a/b#1 -->\nCloses<!-- note --> other/repo#7\n<!-- fixes #945 -->",
+    });
+    expect(execFileSync).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'PR body closes other/repo#7 outside smonn/db: "Closes other/repo#7"',
+    );
+    expect(process.exitCode).toBe(1);
   });
 
   test("passes a same-repository pull request URL without looking up issue labels", () => {
