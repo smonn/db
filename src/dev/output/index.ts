@@ -1,6 +1,7 @@
 export type {
   CommandName,
   CommitDocument,
+  EjectDocument,
   ErrorBody,
   ErrorCode,
   FailureDocument,

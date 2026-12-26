@@ -1,10 +1,10 @@
 # CLI
 
-The `smonndb` binary (a working name), its config, and which modules and ports each command touches. ADR-0014, ADR-0015, and ADR-0016 give the reasons; the rest can change without an ADR. Each diagram restates the ADRs its section cites. [Diff engine](diff-engine.md) covers how generate builds the SQL.
+Config and command dependencies for `smonndb` (ADR-0014, ADR-0015, ADR-0016). [Diff engine](diff-engine.md) covers how generate builds SQL.
 
 ## Config
 
-`smonndb.config.ts` in the working directory describes one Database, and `--config <path>` picks another. The CLI loads it with a plain `import()`, so it and the Definition use erasable TypeScript only (ADR-0014). `definition` and `migrations` resolve against the config file's folder, and the Definition file's default export is `defineDatabase(...)` (ADR-0010).
+`--config <path>` defaults to `smonndb.config.ts` in the working directory. Config and Definition use erasable TypeScript (ADR-0014). `definition` and `migrations` resolve from the config folder. The Definition exports `defineDatabase(...)` as default (ADR-0010).
 
 ```ts
 export default defineConfig({
@@ -16,15 +16,15 @@ export default defineConfig({
 });
 ```
 
-Every command takes `--config`, and `util.parseArgs` parses the arguments. There is no `--url` flag: point a command at another Database through the environment the config reads. Generate takes `--watch` (ADR-0032).
+Commands use `util.parseArgs`. Select the Database through config or the environment it reads.
 
 ## Output
 
-Plain text: results to stdout, errors to stderr, no colors off a TTY. Exit codes: 0 on success, 1 on any refusal or failure, 2 on a usage error.
+Text results go to stdout and errors to stderr. Exit codes are 0 on success, 1 on refusal or failure, and 2 on misuse.
 
 `generate --watch` prints an append-only log on stdout; a failed run's error and `kept the Dev database` line go to stderr. Colors need both streams on a TTY; non-empty `NO_COLOR` disables them, non-empty `FORCE_COLOR` overrides (`0` and `false` are off).
 
-`--json` prints one document on stdout, success or failure, holding `command`, `ok`, and a failure's `error` (`code`, `message`, per-code fields). Exit codes and stderr's progress lines stay; a usage error prints a document. Codes: `usage`, `locked`, `hazard_not_accepted`, `catch_up_failed`, `leftover`, `unmodeled_blocker`, `chain_broken`, `not_dev_database`, else `failed`. `@smonn/db/dev` exports the types and the dev errors.
+`--json` prints one document to stdout, including for usage errors (ADR-0033). The document carries `command`, `ok`, and a failure's `error`. `@smonn/db/dev` exports document types and dev errors.
 
 `generate --watch --json` prints NDJSON, one `WatchEvent` per line, told apart by `event`: `started` (`at`, `definition`, `migrations`), a `run` per run, then `stopped` (`at`). A `run` holds `at`, `trigger` (the paths that started it, empty at start), `durationMs`, and `ok`. A good run adds `outcome` (`initial`, `changed`, `unchanged`, `fixed`) and the `GenerateDocument`. A failed run adds `keptFrom` (the last good run's `at`, null before one) and a `FailureDocument`, whose `catch_up_failed` or catch-up `unmodeled_blocker` error holds the file and Hazards generate settled. `stopped` is the last event, and the plain log's `stopped` line the last, printed only after `started`. A second watcher prints one `locked` failure document (`lock: "watch"`), a lost watcher-lock session a `failed` one, not `stopped`; both exit 1.
 
@@ -168,6 +168,10 @@ sequenceDiagram
 - the folder lacks a base file, or holds a same-named file with different content;
 - a moving file no longer matches its Hash, or the moving files don't chain from a base file;
 - the result fails the final verify.
+
+## eject
+
+`smonndb eject dbmate --dbmate-dir <path> --dry-run` previews the handoff defined by ADR-0035 and ADR-0036. The private `codemod` host verifies the chain, reads bookkeeping in a read-only transaction, and checks destination conflicts. The plan lists files, applied versions, planned bookkeeping, and losses. `--json` emits an `EjectDocument`. Eject requires `--dry-run`.
 
 ## No-transaction files
 

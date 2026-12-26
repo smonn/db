@@ -10,10 +10,12 @@ import {
 import { migrate } from "../../runtime/migrator/index.ts";
 import { commit, generate, reset, type CommitOptions } from "../generate/index.ts";
 import { generateDocument, type SuccessDocument } from "../output/index.ts";
+import { runEject, type EjectCommand } from "./eject-command.ts";
 import type { Project } from "./project.ts";
 import { onProcessInterrupt } from "./signals.ts";
 
 export type Driver = ReturnType<typeof postgresJsDriver>;
+export { parseEject } from "./eject-command.ts";
 
 /** A command that runs against the Dev database and returns the document it prints. */
 export type DatabaseCommand = { readonly config: string } & (
@@ -21,10 +23,13 @@ export type DatabaseCommand = { readonly config: string } & (
   | { readonly name: "migrate" }
   | { readonly name: "commit"; readonly slug: string; readonly accept: CommitOptions["accept"] }
   | { readonly name: "reset"; readonly erase: boolean }
+  | EjectCommand
 );
 
 export function run(command: DatabaseCommand, project: Project): Promise<SuccessDocument> {
-  return withDriver(project, (driver) => runOn(driver, command, project));
+  return withDriver(project, (driver) =>
+    command.name === "eject" ? runEject(driver, command, project) : runOn(driver, command, project),
+  );
 }
 
 export async function withDriver<T>(
@@ -59,7 +64,7 @@ function contextOf(driver: Driver, project: Project): Context {
 
 function runOn(
   driver: Driver,
-  command: DatabaseCommand,
+  command: Exclude<DatabaseCommand, EjectCommand>,
   project: Project,
 ): Promise<SuccessDocument> {
   const context = contextOf(driver, project);

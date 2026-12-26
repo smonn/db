@@ -1,6 +1,7 @@
+import type { EjectPlan } from "../codemod/index.ts";
 import type { HazardKind } from "../diff/index.ts";
 
-export type CommandName = "generate" | "commit" | "reset" | "migrate" | "verify" | "rebase";
+export type CommandName = keyof Results;
 
 /** What each command adds to `{ command, ok: true }`. */
 type Results = {
@@ -74,6 +75,7 @@ type Results = {
     /** Each file it rewrote, by old and new filename, in chain order; empty when nothing moved. */
     readonly moved: readonly { readonly from: string; readonly to: string }[];
   };
+  eject: { readonly plan: EjectPlan };
 };
 
 type Document<Name extends keyof Results> = {
@@ -89,6 +91,7 @@ export type ResetDocument = Document<"reset">;
 export type MigrateDocument = Document<"migrate">;
 export type VerifyDocument = Document<"verify">;
 export type RebaseDocument = Document<"rebase">;
+export type EjectDocument = Document<"eject">;
 
 /** The document a command prints on success: one per command, told apart by `command`. */
 export type SuccessDocument = { [Name in keyof Results]: Document<Name> }[keyof Results];

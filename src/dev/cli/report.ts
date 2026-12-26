@@ -1,6 +1,7 @@
 import type { GeneratedFiles, GenerateResult } from "../generate/index.ts";
 import {
   generateDocument,
+  type EjectDocument,
   type GenerateDocument,
   type RebaseDocument,
   type SuccessDocument,
@@ -8,10 +9,13 @@ import {
 
 /** The lines a command prints without `--json`, for the document it prints with it. */
 export function documentLines(document: SuccessDocument): string[] {
+  if (document.command === "eject") return ejectReport(document);
   return document.command === "generate" ? generateLines(document) : otherLines(document);
 }
 
-function otherLines(document: Exclude<SuccessDocument, GenerateDocument>): string[] {
+function otherLines(
+  document: Exclude<SuccessDocument, GenerateDocument | EjectDocument>,
+): string[] {
   switch (document.command) {
     case "commit":
       return [`wrote ${document.file.path}`];
@@ -27,6 +31,24 @@ function otherLines(document: Exclude<SuccessDocument, GenerateDocument>): strin
     default:
       return document satisfies never;
   }
+}
+
+function ejectReport({ plan }: EjectDocument): string[] {
+  const { source, destination, files, bookkeeping, losses } = plan;
+  const { table } = destination;
+  return [
+    `source ${source.directory} (${source.table})`,
+    `destination ${destination.tool} ${destination.directory} (${table})`,
+    ...files.map(
+      ({ from, to, status, action, version }) =>
+        `${action} ${from} -> ${to} (${status}, version ${version})`,
+    ),
+    ...(bookkeeping.createTable ? [`create ${table}`] : []),
+    ...(bookkeeping.insertVersions.length === 0
+      ? []
+      : [`insert versions ${bookkeeping.insertVersions.join(", ")} into ${table}`]),
+    ...losses.map((loss) => `loss: ${loss}`),
+  ];
 }
 
 /** The lines `generate --watch` prints for one run, as one-shot `generate` prints them. */

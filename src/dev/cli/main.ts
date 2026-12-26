@@ -11,7 +11,7 @@ import {
 import { runOffline, type OfflineCommand } from "./offline.ts";
 import { loadProject } from "./project.ts";
 import { documentLines, generatedLines } from "./report.ts";
-import { print, run, type DatabaseCommand } from "./run.ts";
+import { parseEject, print, run, type DatabaseCommand } from "./run.ts";
 import { watchGenerate, type WatchCommand } from "./watch-command.ts";
 
 const USAGE = `usage: smonndb <command> [--config <path>]
@@ -30,6 +30,8 @@ commands:
   rebase [--onto <ref>]
                   move the Committed migrations <ref> lacks onto its tip; <ref> defaults
                   to the remote's default branch
+  eject dbmate --dbmate-dir <path> --dry-run
+                  preview a handoff to dbmate
 
 --json prints one JSON document on stdout instead of text; generate --watch prints one JSON event
 per line.`;
@@ -73,6 +75,9 @@ async function perform(command: Command, json: boolean): Promise<void> {
 
 async function execute(command: DatabaseCommand | OfflineCommand): Promise<SuccessDocument> {
   if (command.name === "verify" || command.name === "rebase") return runOffline(command);
+  if (command.name === "eject" && !command.dryRun) {
+    throw new Error("eject is available only as a dry run; pass --dry-run");
+  }
   return run(command, await loadProject(command.config));
 }
 
@@ -131,6 +136,7 @@ const COMMAND_NAMES: readonly CommandName[] = [
   "migrate",
   "verify",
   "rebase",
+  "eject",
 ];
 
 /** The command the arguments name, read without validating anything else, or null. */
@@ -144,6 +150,8 @@ function commandNameIn(argv: readonly string[]): CommandName | null {
 /** Each flag that only one command takes, and that command. */
 const FLAG_COMMANDS = {
   accept: "commit",
+  "dbmate-dir": "eject",
+  "dry-run": "eject",
   erase: "reset",
   onto: "rebase",
   watch: "generate",
@@ -156,6 +164,8 @@ function checkNoArguments(name: string, args: readonly string[]): void {
 const OPTIONS = {
   accept: { type: "string" },
   config: { type: "string" },
+  "dbmate-dir": { type: "string" },
+  "dry-run": { type: "boolean" },
   erase: { type: "boolean" },
   json: { type: "boolean" },
   onto: { type: "string" },
@@ -228,10 +238,11 @@ function commandNamed(
   name: string | undefined,
   args: readonly string[],
   config: string,
-  values: CommandFlags & { readonly accept?: string },
+  values: ReturnType<typeof parseFlags>["values"],
 ): Command {
   if (name === undefined) throw new UsageError("name a command");
   if (name === "commit") return parseCommit(args, config, values.accept);
+  if (name === "eject") return parseEject(args, config, values["dbmate-dir"], values["dry-run"]);
   if (!isArgumentless(name)) throw new UsageError(`unknown command ${name}`);
   checkNoArguments(name, args);
   return ARGUMENTLESS[name](config, values);
