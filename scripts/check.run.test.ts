@@ -1,9 +1,11 @@
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checks, main, needsDatabase } from "./check.ts";
 import { isReachable, testDatabaseUrl } from "./test-database-url.ts";
 
 vi.mock("node:child_process", () => ({ spawnSync: vi.fn<typeof spawnSync>() }));
+vi.mock("node:os", { spy: true });
 vi.mock("./test-database-url.ts", () => ({
   isReachable: vi.fn<typeof isReachable>(),
   testDatabaseUrl: vi.fn<typeof testDatabaseUrl>(),
@@ -34,6 +36,7 @@ describe("main with the default runner and database lookup", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.mocked(spawnSync).mockReset();
+    vi.mocked(availableParallelism).mockReset();
     vi.mocked(isReachable).mockReset();
     vi.mocked(testDatabaseUrl).mockReset();
     process.exitCode = undefined;
@@ -55,14 +58,25 @@ describe("main with the default runner and database lookup", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("runs coverage and mutation:dry when the test database answers", async () => {
-    vi.mocked(testDatabaseUrl).mockReturnValue("postgres://localhost:5432/db");
-    vi.mocked(isReachable).mockResolvedValue(true);
-    await main(undefined, []);
-    expect(isReachable).toHaveBeenCalledWith("postgres://localhost:5432/db");
-    expect(ranScripts()).toContain("coverage");
-    expect(process.exitCode).toBeUndefined();
-  });
+  test.each([
+    [8, "3"],
+    [3, "2"],
+    [1, "1"],
+  ])(
+    "sets the coverage worker limit on a host with %i available CPUs to %s",
+    async (cpus, workers) => {
+      vi.mocked(availableParallelism).mockReturnValue(cpus);
+      vi.mocked(testDatabaseUrl).mockReturnValue("postgres://localhost:5432/db");
+      vi.mocked(isReachable).mockResolvedValue(true);
+      await main(undefined, []);
+      expect(isReachable).toHaveBeenCalledWith("postgres://localhost:5432/db");
+      expect(spawnSync).toHaveBeenCalledWith("pnpm", ["run", "coverage", "--maxWorkers", workers], {
+        stdio: "inherit",
+      });
+      expect(spawnSync).toHaveBeenCalledWith("pnpm", ["run", "mutation:dry"], { stdio: "inherit" });
+      expect(process.exitCode).toBeUndefined();
+    },
+  );
 
   test.each([
     ["no URL is set", undefined, false],
