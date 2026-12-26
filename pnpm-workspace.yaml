@@ -5,3 +5,7 @@ allowBuilds:
   "@swc/core": false
   # Its postinstall installs the hooks, which the prepare script already does.
   lefthook: false
+# Three days in minutes, the same wait as Renovate's minimumReleaseAge, which transitive versions
+# bypass. pnpm also rejects a younger version already in the lockfile. To take an urgent fix sooner,
+# list its exact version (name@1.2.3) under minimumReleaseAgeExclude.
+minimumReleaseAge: 4320
