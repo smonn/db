@@ -30,9 +30,17 @@ export const dbmateEject: EjectAdapter = {
   },
 };
 
-export async function dbmateTable(tx: Queryable, urlSchema: string): Promise<string> {
+export async function dbmateTable(
+  tx: Queryable,
+  urlSchema: string,
+): Promise<{ table: string; createSchema: string | null }> {
   const schema = urlSchema === "" ? await currentSchema(tx) : urlSchema;
-  return `${quoteIdentifier(schema)}.${quoteIdentifier("schema_migrations")}`;
+  const quoted = quoteIdentifier(schema);
+  const { rows } = await tx.query("select to_regnamespace($1) is null as missing", [quoted]);
+  return {
+    table: `${quoted}.${quoteIdentifier("schema_migrations")}`,
+    createSchema: rows[0]!["missing"] === true ? quoted : null,
+  };
 }
 
 async function currentSchema(tx: Queryable): Promise<string> {
@@ -41,12 +49,26 @@ async function currentSchema(tx: Queryable): Promise<string> {
   return typeof schema === "string" ? schema : "public";
 }
 
+// PostgreSQL includes a four-byte header in varchar's type modifier.
+const VERSION_COLUMN = `select exists (
+  select from pg_catalog.pg_attribute
+  where attrelid = $1::regclass and attname = 'version' and attgenerated = ''
+    and atttypid in ('pg_catalog.text'::regtype, 'pg_catalog.varchar'::regtype)
+    and (atttypmod = -1 or atttypmod >= $2 + 4)
+) as compatible`;
+
 export async function dbmateVersions(
   tx: Queryable,
   table: string,
+  files: readonly EncodedFile[],
 ): Promise<readonly unknown[] | undefined> {
   const { rows } = await tx.query("select to_regclass($1) is not null as present", [table]);
   if (rows[0]!["present"] !== true) return undefined;
+  const width = files.reduce((max, file) => Math.max(max, file.version.length), 0);
+  const column = await tx.query(VERSION_COLUMN, [table, width]);
+  if (column.rows[0]!["compatible"] !== true) {
+    throw new Error(`destination table ${table} cannot preserve version strings`);
+  }
   const select = `select version from ${table} order by version`;
   return (await tx.query(select)).rows.map((row) => row["version"]);
 }

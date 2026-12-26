@@ -173,6 +173,8 @@ sequenceDiagram
 
 `smonndb eject dbmate --dbmate-dir <path> --dry-run` previews the handoff defined by ADR-0035 and ADR-0036. The private `codemod` host verifies the chain, reads bookkeeping in a read-only transaction, and checks destination conflicts. The plan lists files, applied versions, planned bookkeeping, and losses. `--json` emits an `EjectDocument`. Eject requires `--dry-run`.
 
+`bookkeeping.createSchema` holds the quoted schema name if dbmate would create it, otherwise `null`. An existing `schema_migrations.version` must be a non-generated `text` or `varchar` column wide enough for every planned version, including leading zeros.
+
 ## No-transaction files
 
 A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020) so it holds a statement such as `CREATE INDEX CONCURRENTLY`. Commit carries the header into the Committed file below `--! Hash`, and the chain hash covers it. Such a file holds one statement: Postgres runs a script of several as one implicit transaction and refuses `CONCURRENTLY` in it with 25001, and the migrator relies on that instead of parsing SQL.

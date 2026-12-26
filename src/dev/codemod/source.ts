@@ -3,16 +3,8 @@ import {
   trackingSchema,
   type ParsedMigration,
 } from "../../runtime/internal/index.ts";
-import { checkRecorded, loadVerifiedMigrations } from "../../runtime/migrator/index.ts";
-import type { MigrationFile, Queryable } from "../../runtime/ports/index.ts";
-
-export async function verifyCommitted(files: readonly MigrationFile[]): Promise<ParsedMigration[]> {
-  try {
-    return await loadVerifiedMigrations({ list: () => Promise.resolve(files) });
-  } catch (error) {
-    throw new ChainBrokenError(error instanceof Error ? error.message : String(error));
-  }
-}
+import { checkRecorded } from "../../runtime/migrator/index.ts";
+import type { Queryable } from "../../runtime/ports/index.ts";
 
 export async function readApplied(
   tx: Queryable,

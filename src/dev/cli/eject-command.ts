@@ -1,5 +1,5 @@
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import nodePath, { basename, dirname, join, resolve } from "node:path";
 import { nodeMigrationSource } from "../../adapters/node/index.ts";
 import { CURRENT_FILENAME } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
@@ -43,6 +43,7 @@ export async function runEject(
   const searchPath = new URL(project.url).searchParams.get("search_path") ?? "";
   const plan = await planDbmateEject(EJECT_ADAPTERS[command.tool], {
     driver,
+    containsDirectory,
     trackingSchema: project.trackingSchema,
     dbmateUrlSchema: searchPath.split(",", 1)[0]!.trim(),
     source: {
@@ -58,6 +59,15 @@ export async function runEject(
     },
   });
   return { command: "eject", ok: true, plan };
+}
+
+export function containsDirectory(
+  parent: string,
+  directory: string,
+  paths: typeof nodePath = nodePath,
+): boolean {
+  const relative = paths.relative(parent, directory);
+  return !paths.isAbsolute(relative) && relative.split(paths.sep)[0] !== "..";
 }
 
 async function listDestination(directory: string) {

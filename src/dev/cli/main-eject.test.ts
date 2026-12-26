@@ -80,7 +80,7 @@ it("previews a dbmate handoff in JSON and text without changing the Database or 
             "-- migrate:up transaction:false\ncreate index concurrently items_id on items (id);\n\n-- migrate:down\n",
         },
       ],
-      bookkeeping: { createTable: true, insertVersions: ["000001"] },
+      bookkeeping: { createSchema: '"handoff"', createTable: true, insertVersions: ["000001"] },
       losses: [
         "Applied timestamps are not carried over.",
         "dbmate does not enforce the source hash chain.",
@@ -96,7 +96,7 @@ it("previews a dbmate handoff in JSON and text without changing the Database or 
   );
   expect(output).toContain("write 000001-step.sql -> 000001-step.sql (applied, version 000001)");
   expect(output).toContain("write 000002-index.sql -> 000002-index.sql (pending, version 000002)");
-  expect(output).toContain('create "handoff"."schema_migrations"');
+  expect(output).toContain('create schema "handoff"\ncreate "handoff"."schema_migrations"');
   expect(output).toContain('insert versions 000001 into "handoff"."schema_migrations"');
   expect(output).toContain("loss: Applied timestamps are not carried over.");
   expect(output).toContain("loss: dbmate does not enforce the source hash chain.");
@@ -110,8 +110,8 @@ it("previews a dbmate handoff in JSON and text without changing the Database or 
   expect(
     (
       await driver.query(
-        "select to_regclass('handoff.schema_migrations') as tracking, to_regclass('public.items_id') as pending",
+        "select to_regnamespace('handoff') as schema, to_regclass('handoff.schema_migrations') as tracking, to_regclass('public.items_id') as pending",
       )
     ).rows,
-  ).toEqual([{ tracking: null, pending: null }]);
+  ).toEqual([{ schema: null, tracking: null, pending: null }]);
 });

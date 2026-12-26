@@ -1,7 +1,8 @@
+import { loadVerifiedMigrations } from "../../runtime/migrator/index.ts";
 import type { Driver, MigrationSource, Queryable } from "../../runtime/ports/index.ts";
 import { dbmateTable, dbmateVersions, isDbmateMigration } from "./dbmate.ts";
 import type { EjectAdapter, EncodedFile } from "./format.ts";
-import { readApplied, verifyCommitted } from "./source.ts";
+import { readApplied } from "./source.ts";
 
 type DestinationEntry = {
   readonly name: string;
@@ -12,6 +13,7 @@ type Options = {
   readonly driver: Driver;
   readonly trackingSchema: string;
   readonly dbmateUrlSchema: string;
+  containsDirectory(parent: string, directory: string): boolean;
   readonly source: {
     readonly directory: string;
     readonly migrations: MigrationSource;
@@ -40,6 +42,7 @@ export type EjectPlan = {
     readonly action: "write" | "keep";
   }[];
   readonly bookkeeping: {
+    readonly createSchema: string | null;
     readonly createTable: boolean;
     readonly insertVersions: readonly string[];
   };
@@ -49,8 +52,8 @@ export type EjectPlan = {
 export async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise<EjectPlan> {
   const { source, destination, driver, trackingSchema, dbmateUrlSchema } = options;
   if (
-    contains(source.directory, destination.directory) ||
-    contains(destination.directory, source.directory)
+    options.containsDirectory(source.directory, destination.directory) ||
+    options.containsDirectory(destination.directory, source.directory)
   ) {
     throw new Error(
       `migration directories overlap: ${source.directory} and ${destination.directory}`,
@@ -58,14 +61,14 @@ export async function planDbmateEject(adapter: EjectAdapter, options: Options): 
   }
   if (await source.hasCurrent())
     throw new Error(`${source.directory}/current.sql is a Current migration`);
-  const chain = await verifyCommitted(await source.migrations.list());
+  const chain = await loadVerifiedMigrations(source.migrations);
   const { files, losses } = adapter.encode(chain);
   const existing = await checkDestinationFiles(destination, files);
 
   return driver.transaction(async (tx) => {
     await tx.execute("set transaction isolation level repeatable read read only");
     const applied = await readApplied(tx, trackingSchema, chain);
-    const table = await dbmateTable(tx, dbmateUrlSchema);
+    const { table, createSchema } = await dbmateTable(tx, dbmateUrlSchema);
     const versions = files.slice(0, applied.count).map(({ version }) => version);
     const bookkeeping = await planBookkeeping(tx, { table, versions, files, existing });
     return {
@@ -82,15 +85,10 @@ export async function planDbmateEject(adapter: EjectAdapter, options: Options): 
           action: existing.has(file.filename) ? "keep" : "write",
         };
       }),
-      bookkeeping,
+      bookkeeping: { createSchema, ...bookkeeping },
       losses: ["Applied timestamps are not carried over.", ...losses],
     };
   });
-}
-
-function contains(parent: string, path: string): boolean {
-  const prefix = parent.endsWith("/") ? parent : `${parent}/`;
-  return parent === path || path.startsWith(prefix);
 }
 
 async function checkDestinationFiles(
@@ -131,8 +129,8 @@ async function planBookkeeping(
     readonly files: readonly EncodedFile[];
     readonly existing: ReadonlySet<string>;
   },
-): Promise<EjectPlan["bookkeeping"]> {
-  const recorded = await dbmateVersions(tx, table);
+): Promise<Omit<EjectPlan["bookkeeping"], "createSchema">> {
+  const recorded = await dbmateVersions(tx, table, files);
   if (recorded === undefined) return { createTable: true, insertVersions: versions };
   if (recorded.length === 0) return { createTable: false, insertVersions: versions };
 

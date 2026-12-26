@@ -43,6 +43,7 @@ function ejectReport({ plan }: EjectDocument): string[] {
       ({ from, to, status, action, version }) =>
         `${action} ${from} -> ${to} (${status}, version ${version})`,
     ),
+    ...(bookkeeping.createSchema === null ? [] : [`create schema ${bookkeeping.createSchema}`]),
     ...(bookkeeping.createTable ? [`create ${table}`] : []),
     ...(bookkeeping.insertVersions.length === 0
       ? []

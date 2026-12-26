@@ -1,8 +1,9 @@
 import { rename, symlink, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
+import { containsDirectory } from "./eject-command.ts";
 import { first, second, tracking, useEjectProject } from "./eject-project.test-helper.ts";
 import { main } from "./main.ts";
 
@@ -46,13 +47,15 @@ it("refuses recorded Current state", async () => {
   expect(await refusal()).toContain('"eject_tracking"."current" records a Current migration');
 });
 
-it.each([`${second.content}select 9;\n`, "select 9;"])(
-  "reports chain_broken for invalid contents %j",
-  async (content) => {
-    await writeFile(join(source(), second.filename), content);
-    expect(await refusal("chain_broken")).toContain(second.filename);
-  },
-);
+it("reports failed for a missing header", async () => {
+  await writeFile(join(source(), second.filename), "select 9;");
+  expect(await refusal()).toBe(`${second.filename}: missing the --! Previous header`);
+});
+
+it("reports chain_broken for a changed body", async () => {
+  await writeFile(join(source(), second.filename), `${second.content}select 9;\n`);
+  expect(await refusal("chain_broken")).toContain(second.filename);
+});
 
 it("reports chain_broken for a missing file", async () => {
   await unlink(join(source(), first.filename));
@@ -73,6 +76,15 @@ it.each(["same", "ancestor", "descendant", "symlink ancestor"] as const)(
     expect(await refusal("failed", dirs[overlap])).toContain("migration directories overlap");
   },
 );
+
+it.each([
+  ["C:\\project\\source\\nested", true],
+  ["c:\\PROJECT\\source", true],
+  ["C:\\project\\source-dbmate", false],
+  ["D:\\project\\source\\nested", false],
+] as const)("checks Windows directory containment for %s", (directory, contained) => {
+  expect(containsDirectory("C:\\project\\source", directory, win32)).toBe(contained);
+});
 
 it("refuses an absent source bookkeeping table", async () => {
   expect(await refusal()).toContain('source table "eject_tracking"."migrations" does not exist');

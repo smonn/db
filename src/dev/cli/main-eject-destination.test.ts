@@ -47,6 +47,35 @@ it.each([
   expect(await refusal()).toContain(`destination table "public"."schema_migrations" ${message}`);
 });
 
+it.each(["integer", "varchar(5)", "char(8)", "text generated always as ('1') stored"])(
+  "refuses an empty destination whose %s version would lose membership",
+  async (type) => {
+    await recordApplied(1);
+    await driver.execute(`create table public.schema_migrations (version ${type} primary key)`);
+    expect(await refusal()).toContain(
+      'destination table "public"."schema_migrations" cannot preserve version strings',
+    );
+  },
+);
+
+it.each(["text", "varchar", "varchar(6)"])(
+  "keeps leading zeros for a %s destination version",
+  async (type) => {
+    await recordApplied(1);
+    await driver.execute(`create table public.schema_migrations (version ${type} primary key)`);
+    expect(await main([...args(), "--dry-run"])).toBe(0);
+    expect(JSON.parse(cli.stdout)).toMatchObject({
+      plan: { bookkeeping: { createTable: false, insertVersions: ["000001"] } },
+    });
+  },
+);
+
+it("checks the width of pending versions too", async () => {
+  await tracking.ensureMigrationsTable(driver);
+  await driver.execute("create table public.schema_migrations (version varchar(5) primary key)");
+  expect(await refusal()).toContain("cannot preserve version strings");
+});
+
 it("refuses a destination path occupied by a regular file", async () => {
   await writeFile(destination(), "");
   expect(await refusal()).toContain("ENOTDIR");
@@ -74,7 +103,7 @@ it.each([
       plan: {
         destination: { table: `"${schema}"."schema_migrations"` },
         files: [{ status: "pending" }, { status: "pending" }],
-        bookkeeping: { createTable: true, insertVersions: [] },
+        bookkeeping: { createSchema: null, createTable: true, insertVersions: [] },
       },
     });
     await expect(readdir(cli.dir)).resolves.not.toContain("dbmate");
