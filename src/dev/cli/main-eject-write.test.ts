@@ -157,25 +157,60 @@ it("leaves the destination untouched when it cannot store version strings", asyn
   expect((await driver.query("select version from public.schema_migrations")).rows).toEqual([]);
 });
 
-it("rolls back a newly created table if it gains unexpected rows during backfill", async () => {
+it("rolls back a backfill that rewrites an applied version", async () => {
   await recordApplied(1);
   await driver.execute(`
-    create function seed_new_tracking() returns event_trigger language plpgsql as $$
+    create table public.schema_migrations (version varchar primary key);
+    create function strip_version_padding() returns trigger language plpgsql as $$
     begin
-      insert into public.schema_migrations values ('000009');
+      new.version := '1';
+      return new;
     end;
     $$;
-    create event trigger seed_new_tracking on ddl_command_end when tag in ('CREATE TABLE')
-      execute function seed_new_tracking();
+    create trigger strip_version_padding before insert on public.schema_migrations
+      for each row execute function strip_version_padding();
   `);
-  try {
-    expect(await main(args())).toBe(1);
-    expect(cli.stdout).toContain("did not accept the planned versions");
-    const { rows } = await driver.query(
-      "select to_regclass('public.schema_migrations') as present",
-    );
-    expect(rows).toEqual([{ present: null }]);
-  } finally {
-    await driver.execute("drop event trigger seed_new_tracking; drop function seed_new_tracking()");
-  }
+
+  expect(await main(args())).toBe(1);
+  expect(cli.stdout).toContain("unexpected version 1");
+  expect((await driver.query("select version from public.schema_migrations")).rows).toEqual([]);
 });
+
+it.each([
+  {
+    history: "one applied version",
+    prepare: () => recordApplied(1),
+    message: "did not accept the planned versions",
+  },
+  {
+    history: "no applied versions",
+    prepare: () => tracking.ensureMigrationsTable(driver),
+    message: "unexpected version 000001",
+  },
+])(
+  "rolls back a dbmate table seeded during creation with $history",
+  async ({ prepare, message }) => {
+    await prepare();
+    await driver.execute(`
+      create function seed_new_tracking() returns event_trigger language plpgsql as $$
+      begin
+        insert into public.schema_migrations values ('000001');
+      end;
+      $$;
+      create event trigger seed_new_tracking on ddl_command_end when tag in ('CREATE TABLE')
+        execute function seed_new_tracking();
+    `);
+    try {
+      expect(await main(args())).toBe(1);
+      expect(cli.stdout).toContain(message);
+      const { rows } = await driver.query(
+        "select to_regclass('public.schema_migrations') as present",
+      );
+      expect(rows).toEqual([{ present: null }]);
+    } finally {
+      await driver.execute(
+        "drop event trigger seed_new_tracking; drop function seed_new_tracking()",
+      );
+    }
+  },
+);

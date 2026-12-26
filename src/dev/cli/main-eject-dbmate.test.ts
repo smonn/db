@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { resolveBinary } from "dbmate";
 import { expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
@@ -67,9 +68,10 @@ it("hands an applied migration and two pending migrations to dbmate", async () =
 
   const dbUrl = new URL(url);
   dbUrl.searchParams.set("sslmode", "disable");
+  const binary = resolveBinary();
   const dbmate = (command: "status" | "up") =>
     execFileSync(
-      "dbmate",
+      binary,
       ["--url", dbUrl.href, "--migrations-dir", destination, "--no-dump-schema", command],
       { cwd: cli.dir, encoding: "utf8" },
     );

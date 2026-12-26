@@ -69,8 +69,29 @@ export async function dbmateVersions(
   if (column.rows[0]!["compatible"] !== true) {
     throw new Error(`destination table ${table} cannot preserve version strings`);
   }
+  return readVersions(tx, table);
+}
+
+async function readVersions(tx: Queryable, table: string): Promise<readonly unknown[]> {
   const select = `select version from ${table} order by version`;
   return (await tx.query(select)).rows.map((row) => row["version"]);
+}
+
+export function checkDestinationVersions(
+  table: string,
+  versions: readonly string[],
+  recorded: readonly unknown[],
+): void {
+  const expected = new Set<unknown>(versions);
+  for (const version of recorded) {
+    if (!expected.delete(version)) {
+      throw new Error(`destination table ${table} has unexpected version ${String(version)}`);
+    }
+  }
+  const missing = versions.find((version) => expected.has(version));
+  if (missing !== undefined) {
+    throw new Error(`destination table ${table} is missing version ${missing}`);
+  }
 }
 
 export async function backfillDbmate(
@@ -101,5 +122,6 @@ export async function backfillDbmate(
     if (count !== insertVersions.length) {
       throw new Error(`destination table ${table} did not accept the planned versions`);
     }
+    checkDestinationVersions(table, insertVersions, await readVersions(tx, table));
   });
 }

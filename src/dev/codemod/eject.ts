@@ -1,6 +1,12 @@
 import { loadVerifiedMigrations } from "../../runtime/migrator/index.ts";
 import type { Driver, MigrationSource, Queryable } from "../../runtime/ports/index.ts";
-import { backfillDbmate, dbmateTable, dbmateVersions, isDbmateMigration } from "./dbmate.ts";
+import {
+  backfillDbmate,
+  checkDestinationVersions,
+  dbmateTable,
+  dbmateVersions,
+  isDbmateMigration,
+} from "./dbmate.ts";
 import type { EjectAdapter, EncodedFile } from "./format.ts";
 import { readApplied } from "./source.ts";
 
@@ -164,21 +170,4 @@ async function planBookkeeping(
     );
   }
   return { createTable: false, insertVersions: [] };
-}
-
-function checkDestinationVersions(
-  table: string,
-  versions: readonly string[],
-  recorded: readonly unknown[],
-): void {
-  const expected = new Set<unknown>(versions);
-  for (const version of recorded) {
-    if (!expected.delete(version)) {
-      throw new Error(`destination table ${table} has unexpected version ${String(version)}`);
-    }
-  }
-  const missing = versions.find((version) => expected.has(version));
-  if (missing !== undefined) {
-    throw new Error(`destination table ${table} is missing version ${missing}`);
-  }
 }
