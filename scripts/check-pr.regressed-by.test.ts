@@ -83,7 +83,7 @@ describe("main Regressed by", () => {
   });
 
   test("fails a fix PR whose body lacks the line", () => {
-    main({ ...fix, PR_BODY: "Closes #1" });
+    main({ ...fix, PR_BODY: "Related to #1" });
     expect(console.error).toHaveBeenCalledWith(message);
     expect(process.exitCode).toBe(1);
   });
