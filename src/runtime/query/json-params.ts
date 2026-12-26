@@ -3,11 +3,13 @@ import { quoteIdentifier } from "../internal/index.ts";
 import { fragment, type Fragment } from "../sql/index.ts";
 import { elementSqlType } from "./array-text.ts";
 
-export function isJsonbElement(definition: Table["columns"][string]): boolean {
+type Column = Table["columns"][string];
+
+export function isJsonbElement(definition: Column): boolean {
   return elementSqlType(definition) === "jsonb";
 }
 
-export function isJsonbScalar(definition: Table["columns"][string]): boolean {
+export function isJsonbScalar(definition: Column): boolean {
   return !definition.state.array && isJsonbElement(definition);
 }
 
@@ -31,7 +33,27 @@ function jsonText(table: Table, column: string, value: unknown): string {
   return text;
 }
 
-export function jsonbParam(table: Table, column: string, value: unknown): Fragment {
+function jsonbParam(table: Table, column: string, value: unknown): Fragment {
   const text = value === null ? null : jsonText(table, column, value);
   return fragment`${text}::text::jsonb`;
+}
+
+export function assignedJsonbParam(
+  table: Table,
+  column: string,
+  definition: Column,
+  value: unknown,
+): Fragment {
+  const param = definition.state.domainType === undefined ? (value ?? null) : value;
+  return jsonbParam(table, column, param);
+}
+
+export function comparedJsonbParam(
+  table: Table,
+  column: string,
+  definition: Column,
+  value: unknown,
+): Fragment {
+  if (value === undefined && definition.state.domainType !== undefined) return fragment`${value}`;
+  return jsonbParam(table, column, value ?? null);
 }

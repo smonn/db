@@ -3,7 +3,12 @@ import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
-import { isJsonbElement, isJsonbScalar, jsonbParam } from "./json-params.ts";
+import {
+  assignedJsonbParam,
+  comparedJsonbParam,
+  isJsonbElement,
+  isJsonbScalar,
+} from "./json-params.ts";
 
 type Column = Table["columns"][string];
 type RuntimeCodec = NonNullable<Column["~codec"]>;
@@ -108,7 +113,7 @@ function isJsonDomain(definition: Column): boolean {
   return (
     !definition.state.array &&
     definition.state.domainType !== undefined &&
-    jsonTypes.has(elementSqlType(definition))
+    elementSqlType(definition) === "json"
   );
 }
 
@@ -135,10 +140,9 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
   const encoded = encodeValue(table, column, value);
   const definition = table.columns[column];
   if (definition === undefined) return fragment`${encoded}`;
-  if (isJsonDomain(definition)) {
-    return jsonbParam(table, column, encoded);
+  if (isJsonbScalar(definition) || isJsonDomain(definition)) {
+    return assignedJsonbParam(table, column, definition, encoded);
   }
-  if (isJsonbScalar(definition)) return jsonbParam(table, column, encoded ?? null);
   const asText = domainArrayCast(definition);
   return asText === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${asText.cast}`;
 }
@@ -162,7 +166,7 @@ export function comparedParam(
   operand: unknown,
 ): Fragment {
   const encoded = encodeValue(table, column, operand);
-  if (isJsonbScalar(definition)) return jsonbParam(table, column, encoded ?? null);
+  if (isJsonbScalar(definition)) return comparedJsonbParam(table, column, definition, encoded);
   const param = fragment`${encoded}`;
   const asText = domainArrayCast(definition);
   if (asText === undefined) return param;
@@ -269,7 +273,7 @@ export function elementParam(
 ): Fragment {
   const element = elementEncoder(table, column, definition)(value);
   return isJsonbElement(definition)
-    ? jsonbParam(table, column, element ?? null)
+    ? comparedJsonbParam(table, column, definition, element)
     : fragment`${element}`;
 }
 
