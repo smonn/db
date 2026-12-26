@@ -1,4 +1,4 @@
-import type { EjectPlan } from "../codemod/index.ts";
+import type { EjectPlan, ImportPlan } from "../codemod/index.ts";
 import type { HazardKind } from "../diff/index.ts";
 
 export type CommandName = keyof Results;
@@ -76,6 +76,7 @@ type Results = {
     readonly moved: readonly { readonly from: string; readonly to: string }[];
   };
   eject: { readonly plan: EjectPlan };
+  import: { readonly plan: ImportPlan };
 };
 
 type Document<Name extends keyof Results> = {
@@ -92,6 +93,7 @@ export type MigrateDocument = Document<"migrate">;
 export type VerifyDocument = Document<"verify">;
 export type RebaseDocument = Document<"rebase">;
 export type EjectDocument = Document<"eject">;
+export type ImportDocument = Document<"import">;
 
 /** The document a command prints on success: one per command, told apart by `command`. */
 export type SuccessDocument = { [Name in keyof Results]: Document<Name> }[keyof Results];

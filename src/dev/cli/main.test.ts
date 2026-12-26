@@ -37,10 +37,34 @@ describe("main", () => {
     [["verify", "--onto", "main"], "--onto applies only to rebase"],
     [["commit", "a", "--watch"], "--watch applies only to generate"],
     [["generate", "--watch", "now"], "generate takes no arguments: now"],
+    [["import"], "import takes one argument"],
+    [["import", "unknown"], "unknown import tool unknown"],
+    [["import", "dbmate", "--dbmate-dir", ""], "import requires --dbmate-dir"],
+    [["import", "dbmate"], "import requires --dbmate-dir"],
+    [["verify", "--dry-run"], "--dry-run applies only to eject or import"],
   ])("exits 2 with the usage for %j", async (argv, message) => {
     expect(await main(argv)).toBe(2);
     expect(cli.stderr).toContain(message);
     expect(cli.stderr).toContain("usage: smonndb <command> [--config <path>]");
+  });
+
+  it("requires import --dry-run before opening the project", async () => {
+    expect(
+      await main([
+        "import",
+        "dbmate",
+        "--dbmate-dir",
+        "unused",
+        "--config",
+        "missing.ts",
+        "--json",
+      ]),
+    ).toBe(1);
+    expect(JSON.parse(cli.stdout)).toMatchObject({
+      command: "import",
+      ok: false,
+      error: { code: "failed", message: "import only supports --dry-run" },
+    });
   });
 
   it("exits 1 when the config file is missing, naming it", async () => {

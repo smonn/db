@@ -8,18 +8,18 @@ import {
   isDbmateMigration,
 } from "./dbmate.ts";
 import type { EjectAdapter, EncodedFile } from "./format.ts";
-import { readApplied } from "./source.ts";
-
-type DestinationEntry = {
-  readonly name: string;
-  readonly kind: "file" | "directory" | "other";
-};
+import {
+  checkDestinationFiles,
+  checkDirectories,
+  readApplied,
+  type Destination,
+} from "./source.ts";
 
 type Options = {
   readonly driver: Driver;
   readonly trackingSchema: string;
   readonly dbmateUrlSchema: string;
-  containsDirectory(parent: string, directory: string): boolean;
+  containsDirectory(this: void, parent: string, directory: string): boolean;
   readonly publish:
     | {
         mkdir(): Promise<void>;
@@ -31,11 +31,7 @@ type Options = {
     readonly migrations: MigrationSource;
     hasCurrent(): Promise<boolean>;
   };
-  readonly destination: {
-    readonly directory: string;
-    list(): Promise<readonly DestinationEntry[]>;
-    matches(file: EncodedFile): Promise<boolean>;
-  };
+  readonly destination: Destination;
 };
 
 export type EjectPlan = {
@@ -79,19 +75,12 @@ export async function ejectDbmate(adapter: EjectAdapter, options: Options): Prom
 
 async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise<EjectPlan> {
   const { source, destination, driver, trackingSchema, dbmateUrlSchema } = options;
-  if (
-    options.containsDirectory(source.directory, destination.directory) ||
-    options.containsDirectory(destination.directory, source.directory)
-  ) {
-    throw new Error(
-      `migration directories overlap: ${source.directory} and ${destination.directory}`,
-    );
-  }
+  checkDirectories(source.directory, destination.directory, options.containsDirectory);
   if (await source.hasCurrent())
     throw new Error(`${source.directory}/current.sql is a Current migration`);
   const chain = await loadVerifiedMigrations(source.migrations);
   const { files, losses } = adapter.encode(chain);
-  const existing = await checkDestinationFiles(destination, files);
+  const existing = await checkDestinationFiles(destination, files, isDbmateMigration);
 
   return driver.transaction(async (tx) => {
     await tx.execute("set transaction isolation level repeatable read read only");
@@ -117,31 +106,6 @@ async function planDbmateEject(adapter: EjectAdapter, options: Options): Promise
       losses: ["Applied timestamps are not carried over.", ...losses],
     };
   });
-}
-
-async function checkDestinationFiles(
-  destination: Options["destination"],
-  files: readonly EncodedFile[],
-): Promise<ReadonlySet<string>> {
-  const planned = new Map(files.map((file) => [file.filename, file]));
-  const entries = await destination.list();
-  const existing = new Set<string>();
-  await Promise.all(
-    entries.map(async ({ name, kind }) => {
-      const file = planned.get(name);
-      if (file === undefined) {
-        if (kind !== "directory" && isDbmateMigration(name)) {
-          throw new Error(`unexpected destination migration ${name}`);
-        }
-        return;
-      }
-      if (kind !== "file" || !(await destination.matches(file))) {
-        throw new Error(`destination file ${name} conflicts with the plan`);
-      }
-      existing.add(name);
-    }),
-  );
-  return existing;
 }
 
 async function planBookkeeping(

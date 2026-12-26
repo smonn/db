@@ -1,8 +1,30 @@
 import { expect, it } from "vitest";
 import { isDbmateMigration } from "./dbmate.ts";
-import { dbmateEject } from "./index.ts";
+import { dbmateEject, dbmateImport } from "./index.ts";
 
 const filename = "000001-first.sql";
+const validBody = "-- migrate:up\nselect 1;\n-- migrate:down\n";
+
+it.each([
+  ["-- migrate:up\nselect 1;", "missing migrate:down marker"],
+  ["select 1;", "missing migrate:up and migrate:down markers"],
+  ["-- migrate:down\n-- migrate:up\n", "expected a single-line migrate:up marker"],
+  ["-- migrate:up\n-- migrate:up\n-- migrate:down\n", "expected a single-line migrate:down marker"],
+  ["select 2;\n" + validBody, "SQL before the first marker"],
+  [validBody + "-- migrate:down typo:false\n", "expected a single-line migrate:up marker"],
+  ["--\nmigrate:up\n-- migrate:down\n", "expected a single-line migrate:up marker"],
+  ["-- migrate:up tx:false\n-- migrate:down\n", "unknown marker option tx:false"],
+  ["-- migrate:up\n-- migrate:down tx:false\n", "unknown marker option tx:false"],
+])("names the invalid source file for %j", (content, error) => {
+  expect(() => dbmateImport.decode([{ filename, content }])).toThrow(`${filename}: ${error}`);
+});
+
+it("skips files with no version", () => {
+  expect(dbmateImport.decode([{ filename: "readme.sql", content: "not a migration" }])).toEqual({
+    steps: [],
+    losses: [],
+  });
+});
 
 it.each([
   { filename: "000001.sql", migration: true },

@@ -171,15 +171,19 @@ sequenceDiagram
 
 ## eject
 
-`eject dbmate` preflights the handoff (ADR-0035, ADR-0036) with read-only Database access. `--dry-run` previews the plan. `--json` emits an `EjectDocument`.
+`eject dbmate` preflights with read-only Database access (ADR-0035, ADR-0036). `--dry-run` previews the plan. `--json` emits an `EjectDocument`.
 
-The Node adapter publishes files without overwriting and keeps byte-identical files on retry. The host then creates missing bookkeeping and backfills applied versions in one transaction. Eject runs no migration SQL.
+The Node adapter publishes or keeps byte-identical files. The host creates missing bookkeeping and backfills applied versions in one transaction. Eject runs no migration SQL.
 
-`bookkeeping.createSchema` holds the quoted schema name if dbmate would create it, otherwise `null`. An existing `schema_migrations.version` must be a non-generated `text` or `varchar` column wide enough for every planned version, including leading zeros.
+`bookkeeping.createSchema` names a missing schema, quoted, or is `null`. An existing `schema_migrations.version` must be non-generated `text` or `varchar`, wide enough for all planned versions including leading zeros.
+
+## import
+
+`import dbmate --dbmate-dir <path> --dry-run` previews Committed files and bookkeeping in text or JSON. Each `up` section becomes one file with its transaction setting, numbered from `000001` in dbmate filename order. Every file from an applied version is marked applied. Preflight is read-only.
 
 ## No-transaction files
 
-A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020) so it holds a statement such as `CREATE INDEX CONCURRENTLY`. Commit carries the header into the Committed file below `--! Hash`, and the chain hash covers it. Such a file holds one statement: Postgres runs a script of several as one implicit transaction and refuses `CONCURRENTLY` in it with 25001, and the migrator relies on that instead of parsing SQL.
+A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020). Commit places it below `--! Hash` and hashes it. Use one statement per file. Postgres runs multi-statement scripts in an implicit transaction and refuses `CONCURRENTLY` with 25001.
 
 `migrate` records the file as `started`, runs it in autocommit, then sets `applied`, or `failed` with Postgres's message, and refuses to run anything while the last row is `started` or `failed`. The Shadow check runs a hand edit without the header inside a transaction, so it fails there as it would in `migrate`, with a hint to add the header.
 
@@ -187,7 +191,7 @@ A hand edit can open `current.sql` with `--! no-transaction` (ADR-0020) so it ho
 
 ## Concurrency
 
-`generate`, `commit`, and `reset` share a `pg_try_advisory_lock` on the Dev database under a key distinct from the migrator's, and a second run exits at once with an error naming the lock. Failing at once gives quick feedback when several agent sessions share one Dev database. Every reset also takes the migrator's own lock, polled for, so a runtime `migrate` on the Dev database waits for the reset instead of racing its wipe, and all three print `waiting for the migrator's lock` to stderr while they poll.
+`generate`, `commit`, and `reset` share a Dev database `pg_try_advisory_lock`. A second run exits at once and names the lock. Reset also takes the migrator's lock so `migrate` waits for its wipe and replay. Commands polling for that lock print `waiting for the migrator's lock` to stderr.
 
 `generate` holds the migrator's lock from its Dev database check until the run ends, Shadow work included, and `commit` from before its check until the run ends.
 

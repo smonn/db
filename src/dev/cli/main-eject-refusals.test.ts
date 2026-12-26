@@ -3,7 +3,7 @@ import { join, win32 } from "node:path";
 import { expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
-import { containsDirectory } from "./eject-command.ts";
+import { containsDirectory } from "./codemod-command.ts";
 import { first, second, tracking, useEjectProject } from "./eject-project.test-helper.ts";
 import { main } from "./main.ts";
 
