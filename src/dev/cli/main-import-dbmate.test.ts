@@ -21,8 +21,8 @@ function dbmate(database: string, directory: string, command: "up" | "status") {
   );
 }
 
-async function config(migrations: string, database: string) {
-  const path = join(cli.dir, `${migrations}.config.ts`);
+async function config(migrations: string, database: string, name = migrations) {
+  const path = join(cli.dir, `${name}.config.ts`);
   await writeFile(
     path,
     `export default { definition: "./unused.ts", migrations: "./${migrations}", trackingSchema: "adopted", url: ${JSON.stringify(database)} };`,
@@ -51,7 +51,11 @@ it("imports a partial dbmate history, migrates the remainder, and hands the spli
   await writeFile(join(source, next), pending);
 
   const flags = await config("committed", url);
-  expect(await main(["import", "dbmate", "--dbmate-dir", source, ...flags])).toBe(0);
+  const handoff = ["import", "dbmate", "--dbmate-dir", source];
+  expect(await main([...handoff, ...flags])).toBe(0);
+  const readOnly = new URL(url);
+  readOnly.searchParams.set("options", "-cdefault_transaction_read_only=on");
+  expect(await main([...handoff, ...(await config("committed", readOnly.href, "repeat"))])).toBe(0);
   expect(await main(["verify", ...flags])).toBe(0);
   const [first, second, third] = ["000001-items.sql", "000002-items.sql", "000003-insert.sql"];
   expect(

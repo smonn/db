@@ -15,9 +15,9 @@ const args = (dir = source()) => ["import", "dbmate", "--dbmate-dir", dir, "--co
 const migration = "-- migrate:up\nselect 1;\n-- migrate:down\n";
 const write = (name: string, body = migration) => writeFile(join(source(), name), body);
 const tracking = trackingSchema("imported");
-const writeConfig = (databaseUrl = url, path = config()) =>
+const writeConfig = (databaseUrl = url) =>
   writeFile(
-    path,
+    config(),
     `export default { definition: "./unused.ts", migrations: "./committed", trackingSchema: "imported", url: ${JSON.stringify(databaseUrl)} };`,
   );
 
@@ -249,15 +249,14 @@ it("keeps matching destination files and rows", async () => {
   });
 });
 
-it("keeps published files across rollback, retry, and completed import", async () => {
+it("keeps published files across rollback and retry", async () => {
   await ledger("10", "20");
   await Promise.all([write("10-first.sql"), write("20-second.sql")]);
   await mkdir(destination());
   const first = await writeMigration("000001-first.sql", undefined, "select 1;");
   const path = join(destination(), first.filename);
   await writeFile(path, first.content);
-  const stamp = async () => (await stat(path, { bigint: true })).ctimeNs;
-  const before = await stamp();
+  const before = await stat(path, { bigint: true });
   await tracking.ensureMigrationsTable(driver);
   await driver.execute(`create function imported.reject_second() returns trigger language plpgsql as $$
     begin
@@ -267,21 +266,14 @@ it("keeps published files across rollback, retry, and completed import", async (
     $$;
     create constraint trigger reject_second after insert on imported.migrations
     deferrable initially deferred for each row execute function imported.reject_second();`);
-
   expect(await main(args())).toBe(1);
   expect(cli.stderr).toContain("did not accept the planned migrations");
   expect(await tracking.readRecorded(driver)).toEqual([]);
   expect(await readdir(destination())).toEqual(["000001-first.sql", "000002-second.sql"]);
-
   await driver.execute("drop trigger reject_second on imported.migrations");
   expect(await main(args())).toBe(0);
   expect(await tracking.readRecorded(driver)).toHaveLength(2);
-  const readOnly = new URL(url);
-  readOnly.searchParams.set("options", "-cdefault_transaction_read_only=on");
-  const repeatConfig = join(cli.dir, "repeat.config.ts");
-  await writeConfig(readOnly.href, repeatConfig);
-  expect(await main([...args().slice(0, -1), repeatConfig])).toBe(0);
-  expect(await stamp()).toBe(before);
+  expect((await stat(path, { bigint: true })).ctimeNs).toBe(before.ctimeNs);
 });
 
 it.each([
