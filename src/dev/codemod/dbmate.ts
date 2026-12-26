@@ -204,6 +204,7 @@ export async function backfillDbmate(
     if (count !== insertVersions.length) {
       throw new Error(`destination table ${table} did not accept the planned versions`);
     }
+    await tx.execute("set constraints all immediate");
     checkDestinationVersions(table, insertVersions, await readVersions(tx, table));
   });
 }

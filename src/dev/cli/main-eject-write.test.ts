@@ -176,6 +176,37 @@ it("rolls back a backfill that rewrites an applied version", async () => {
   expect((await driver.query("select version from public.schema_migrations")).rows).toEqual([]);
 });
 
+it("rolls back a deferred version rewrite and reuses the published files on retry", async () => {
+  await recordApplied(1);
+  await driver.execute(`
+    create table public.schema_migrations (version varchar primary key);
+    create function rewrite_version() returns trigger language plpgsql as $$
+    begin
+      update public.schema_migrations set version = '1' where version = new.version;
+      return null;
+    end;
+    $$;
+    create constraint trigger rewrite_version after insert on public.schema_migrations
+      deferrable initially deferred for each row execute function rewrite_version();
+  `);
+  const paths = [first, second].map(({ filename }) => join(destination(), filename));
+  const readFiles = () => Promise.all(paths.map((path) => readFile(path)));
+
+  const exit = await main(args());
+  expect((await driver.query("select version from public.schema_migrations")).rows).toEqual([]);
+  expect(exit).toBe(1);
+  expect(cli.stdout).toContain("unexpected version 1");
+  const published = await readFiles();
+  expect(published).toEqual([Buffer.from(firstOutput), Buffer.from(secondOutput)]);
+
+  await driver.execute("drop trigger rewrite_version on public.schema_migrations");
+  expect(await main(args())).toBe(0);
+  expect(await readFiles()).toEqual(published);
+  expect((await driver.query("select version from public.schema_migrations")).rows).toEqual([
+    { version: "000001" },
+  ]);
+});
+
 it.each([
   {
     history: "one applied version",
