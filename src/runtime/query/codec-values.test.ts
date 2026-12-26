@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { defineDatabase, defineEnum, defineTable, type Codec } from "../definition/index.ts";
+import {
+  defineDatabase,
+  defineDomain,
+  defineEnum,
+  defineTable,
+  type Codec,
+} from "../definition/index.ts";
 import { assignedParam, decoderFor, encodeValue } from "./codecs.ts";
+import { from, insert } from "./index.ts";
 
 const times = (factor: number) => vi.fn<(n: number) => number>((n) => n * factor);
 
@@ -13,14 +20,18 @@ const decodeWhole = vi.fn<(value: unknown) => unknown>((value) => value);
 const whole: Codec<unknown, unknown> = { encode: encodeWhole, decode: decodeWhole };
 
 const shade = defineEnum(["light", "dark"] as const);
+const docType = defineDomain((c) => c.jsonb());
 const db = defineDatabase({
   public: {
     shade,
+    docType,
     t: defineTable((c) => ({
       one: c.integer().codec(scalar),
       many: c.integer().codec(scalar).array(),
       doc: c.jsonb().codec(whole),
+      domainDoc: c.domain(docType).codec(whole),
       plainDoc: c.jsonb(),
+      plainDocs: c.jsonb().array(),
       plain: c.integer(),
       shades: c.enum(shade).array(),
     })),
@@ -94,6 +105,27 @@ describe("assignedParam", () => {
       params: [null],
     });
   });
+
+  it("rejects a jsonb domain value its codec encodes as undefined", () => {
+    encodeWhole.mockReturnValueOnce(undefined);
+    const error = thrown(() =>
+      insert(t)
+        .values({ domainDoc: { a: 1 } })
+        .toSql(),
+    );
+    expect(error).toMatchObject({
+      message: 'Can\'t write column "domainDoc" of "public"."t" as JSON',
+    });
+  });
+});
+
+it.each([
+  // @ts-expect-error -- undefined is outside the typed comparison API.
+  ["eq", () => from(t).where((r) => r.plainDoc.eq(undefined))],
+  // @ts-expect-error -- undefined is outside the typed comparison API.
+  ["includes", () => from(t).where((r) => r.plainDocs.includes(undefined))],
+] as const)("binds undefined as SQL NULL for plain jsonb %s", (_operator, query) => {
+  expect(query().toSql().params).toStrictEqual([null]);
 });
 
 describe("decoderFor", () => {
