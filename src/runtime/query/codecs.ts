@@ -3,7 +3,12 @@ import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
 import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
-import { isPlainJsonb, isPlainJsonbArray, jsonbParam, jsonText } from "./json-params.ts";
+import {
+  assignedJsonbParam,
+  comparedJsonbParam,
+  isJsonbElement,
+  isJsonbScalar,
+} from "./json-params.ts";
 
 type Column = Table["columns"][string];
 type RuntimeCodec = NonNullable<Column["~codec"]>;
@@ -108,7 +113,7 @@ function isJsonDomain(definition: Column): boolean {
   return (
     !definition.state.array &&
     definition.state.domainType !== undefined &&
-    jsonTypes.has(elementSqlType(definition))
+    elementSqlType(definition) === "json"
   );
 }
 
@@ -128,20 +133,16 @@ function domainArrayCast(
 }
 
 /**
- * The param for a value written to a column: insert values, update `set`, upsert `doUpdate`. A
- * param assigned to a domain column keeps the domain's OID, so a json or jsonb domain's value is
- * written as JSON here. A comparison's param takes the base type, which the driver serializes.
- * NULL takes the same casts, so the SQL text, which keys the driver's statement cache, doesn't
- * depend on which values are NULL.
+ * The param for a value written to a column: insert values, update `set`, upsert `doUpdate`.
+ * NULL takes the same casts to keep the driver's statement cache independent of NULL values.
  */
 export function assignedParam(table: Table, column: string, value: unknown): Fragment {
   const encoded = encodeValue(table, column, value);
   const definition = table.columns[column];
   if (definition === undefined) return fragment`${encoded}`;
-  if (isJsonDomain(definition)) {
-    return fragment`${encoded === null ? null : jsonText(table, column, encoded)}::text::jsonb`;
+  if (isJsonbScalar(definition) || isJsonDomain(definition)) {
+    return assignedJsonbParam(table, column, definition, encoded);
   }
-  if (isPlainJsonb(definition)) return jsonbParam(table, column, encoded);
   const asText = domainArrayCast(definition);
   return asText === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${asText.cast}`;
 }
@@ -164,9 +165,9 @@ export function comparedParam(
   definition: Column,
   operand: unknown,
 ): Fragment {
-  if (isPlainJsonb(definition))
-    return jsonbParam(table, column, encodeValue(table, column, operand));
-  const param = fragment`${encodeValue(table, column, operand)}`;
+  const encoded = encodeValue(table, column, operand);
+  if (isJsonbScalar(definition)) return comparedJsonbParam(table, column, definition, encoded);
+  const param = fragment`${encoded}`;
   const asText = domainArrayCast(definition);
   if (asText === undefined) return param;
   const named = table.domainNames.get(asText.domainType);
@@ -271,7 +272,9 @@ export function elementParam(
   value: unknown,
 ): Fragment {
   const element = elementEncoder(table, column, definition)(value);
-  return isPlainJsonbArray(definition) ? jsonbParam(table, column, element) : fragment`${element}`;
+  return isJsonbElement(definition)
+    ? comparedJsonbParam(table, column, definition, element)
+    : fragment`${element}`;
 }
 
 /**

@@ -192,18 +192,20 @@ describe("loadDefinitionInWorker", () => {
   });
 
   it("rejects and ends the Worker when the Definition doesn't settle in time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const ticks = join(dir, "ticks");
     const file = await write("definition.ts", `${ticking(ticks)}await new Promise(() => {});\n`);
+    const timeoutMs = 8_000;
 
-    const loading = loadDefinitionInWorker(file, { timeoutMs: 2000 });
-    // A slow runner can reach the timeout before the Worker ticks once, so wait for the first.
-    await vi.waitFor(async () => {
-      expect((await stat(ticks)).size).toBeGreaterThan(0);
-    });
+    // expect.poll advances the fake clock, so give polling less time than the loader.
+    const loading = loadDefinitionInWorker(file, { timeoutMs });
+    await expect.poll(async () => (await stat(ticks)).size, { timeout: 5_000 }).toBeGreaterThan(0);
+    vi.advanceTimersByTime(timeoutMs);
 
     await expect(loading).rejects.toThrow(
-      `${relative(process.cwd(), file)} didn't load within 2000 ms`,
+      `${relative(process.cwd(), file)} didn't load within ${timeoutMs} ms`,
     );
+    vi.useRealTimers();
     const [now, later] = await ticksNowAndLater(ticks);
     expect(later).toBe(now);
   });
@@ -214,9 +216,7 @@ describe("loadDefinitionInWorker", () => {
     const controller = new AbortController();
 
     const loading = loadDefinitionInWorker(file, { signal: controller.signal });
-    await vi.waitFor(async () => {
-      expect((await stat(ticks)).size).toBeGreaterThan(0);
-    });
+    await expect.poll(async () => (await stat(ticks)).size, { timeout: 5_000 }).toBeGreaterThan(0);
     controller.abort(new Error("interrupted"));
 
     await expect(loading).rejects.toThrow(`stopped loading ${relative(process.cwd(), file)}`);
