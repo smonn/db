@@ -32,8 +32,8 @@ commands:
                   to the remote's default branch
   eject dbmate --dbmate-dir <path> [--dry-run]
                   prepare a handoff to dbmate
-  import dbmate --dbmate-dir <path> --dry-run
-                  preview a handoff from dbmate
+  import dbmate --dbmate-dir <path> [--dry-run]
+                  prepare a handoff from dbmate
 
 --json prints one JSON document on stdout instead of text; generate --watch prints one JSON event
 per line.`;
@@ -77,8 +77,6 @@ async function perform(command: Command, json: boolean): Promise<void> {
 
 async function execute(command: DatabaseCommand | OfflineCommand): Promise<SuccessDocument> {
   if (command.name === "verify" || command.name === "rebase") return runOffline(command);
-  if (command.name === "import" && !command.dryRun)
-    throw new Error("import only supports --dry-run");
   return run(command, await loadProject(command.config));
 }
 

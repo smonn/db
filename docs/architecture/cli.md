@@ -179,7 +179,11 @@ The Node adapter publishes or keeps byte-identical files. The host creates missi
 
 ## import
 
-`import dbmate --dbmate-dir <path> --dry-run` previews Committed files and bookkeeping in text or JSON. Each `up` section becomes one file with its transaction setting, numbered from `000001` in dbmate filename order. Every file from an applied version is marked applied. Preflight is read-only.
+`import dbmate` splits each dbmate `up` section into a Committed file, keeping its transaction setting and applied status. Files are renumbered from `000001` in dbmate filename order. `--dry-run` previews the plan after read-only preflight. `--json` emits an `ImportDocument`.
+
+Import publishes files without overwrites, then backfills the applied prefix in one Tracking schema transaction. It keeps dbmate's files and ledger, runs no migration SQL, and creates no `current` table. A retry fills missing files if there are no destination rows. A matching destination needs no writes. Conflicts cause a refusal.
+
+Backfill refuses required columns supplied only by triggers.
 
 ## No-transaction files
 

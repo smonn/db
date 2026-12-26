@@ -499,6 +499,12 @@ Stop both migration runners and pause edits to the migration files. Run `smonndb
 
 Point dbmate at the same database as your `smonndb` config. Run `dbmate --migrations-dir ./db/dbmate status` and check the applied and pending files, then switch your deployment to run dbmate against that directory.
 
+### Moving from dbmate
+
+Stop both migration runners and pause edits to the migration files. Point `smonndb` at the same database as dbmate and configure a separate migrations folder. Run `smonndb import dbmate --dbmate-dir ./db/migrations` to publish the Committed files and record the applied prefix. Add `--dry-run` to preview the handoff.
+
+Run `smonndb verify` and check the applied and pending files in the plan before switching runners. Import keeps the dbmate files and ledger and skips the `current` table that marks a Dev database. To mark your Dev database, point the config at that database and run `smonndb reset --erase`. This deletes its existing data and replays the migrations.
+
 ### Changing types under a live pool
 
 The driver prepares each query and caches the statement per connection by its SQL text, so a pool that was open before DDL changed a type holds stale statements. Call `await sql.close()` after `generate` or `migrate` changes a column's type, renames a column, or recreates an enum or domain: it closes the connections once their queries finish, and the pool opens new ones. Until then:

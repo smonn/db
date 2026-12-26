@@ -13,6 +13,34 @@ export type Destination = {
   matches(file: ToolFile): Promise<boolean>;
 };
 
+export type Publisher = {
+  mkdir(): Promise<void>;
+  file(filename: string, content: string): Promise<void>;
+};
+
+export async function publishFiles(
+  publish: Publisher,
+  files: readonly { to: string; content: string; action: "write" | "keep" }[],
+): Promise<void> {
+  await publish.mkdir();
+  const writes = files.filter((file) => file.action === "write");
+  const results = await Promise.allSettled(
+    writes.map((file) => publish.file(file.to, file.content)),
+  );
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure !== undefined) throw failure.reason;
+}
+
+export async function lockExistingDestination(
+  tx: Queryable,
+  table: string,
+  createTable: boolean,
+): Promise<void> {
+  if (createTable) return;
+  const lock = `lock table ${table} in share row exclusive mode nowait`;
+  await tx.execute(lock);
+}
+
 export function checkDirectories(
   source: string,
   destination: string,
@@ -52,7 +80,7 @@ export async function readApplied(
   tx: Queryable,
   schema: string,
   chain: readonly ParsedMigration[],
-  role: "source" | "destination" = "source",
+  role: "source" | "destination" = "destination",
 ): Promise<{ table: string; count: number; createTable: boolean }> {
   const tracking = trackingSchema(schema);
   if (await tracking.holdsCurrentMigration(tx)) {
