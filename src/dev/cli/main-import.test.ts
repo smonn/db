@@ -246,7 +246,7 @@ it.each([
   ["delete from schema_migrations", "applied membership differ from the plan"],
   [
     "update imported.migrations set filename = '000001-other.sql'",
-    "recorded filename disagrees with the plan",
+    "000001-other.sql: recorded filename disagrees with the plan",
   ],
 ])("refuses inconsistent bookkeeping after %s", async (change, message) => {
   const file = await recordDestination();
