@@ -1,5 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import {
   defineDatabase,
   defineTable,
@@ -8,15 +7,11 @@ import {
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { sql } from "../../runtime/query/index.ts";
 import { generate } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
-
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
+const db = useGenerateDatabase();
 
 const TABLE = "create table public.slots (a integer, b text, c integer);\n";
 const NOTHING = {
@@ -41,13 +36,7 @@ async function committed(body: string) {
 type Definition = Parameters<typeof generate>[0]["definition"];
 
 function run(fileSystem: ReturnType<typeof memoryFileSystem>, definition: Definition) {
-  return generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem,
-    definition,
-    migrations: "db/migrations",
-  });
+  return generate(generateOptions(db, fileSystem, definition));
 }
 
 describe("generating an index with an expression key or a predicate", () => {

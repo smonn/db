@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { Scan } from "../diff/index.ts";
-import { unmodeledBlockers } from "./blockers.ts";
-import { withRenames } from "./shadow-renames.ts";
+import { type blockersOf, unmodeledBlockers } from "./blockers.ts";
+import { withRollback } from "./rollback.ts";
 
 const db = useTestDatabase();
 
@@ -26,7 +27,7 @@ const column = (walk: "drop" | "retype", name: string): Scan => ({
 });
 
 function scan(scans: readonly Scan[]): Promise<string | undefined> {
-  return withRenames(db.driver, [], (tx) => unmodeledBlockers(tx, scans));
+  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, scans));
 }
 
 /** The lines naming a target or a blocker, without the header and the hint. */
@@ -36,6 +37,13 @@ async function blockerLines(scans: readonly Scan[]): Promise<readonly string[]> 
 }
 
 describe("unmodeledBlockers", () => {
+  it("requires a transaction that rolls back the scan's renames", () => {
+    type ScanTransaction = Parameters<typeof unmodeledBlockers>[0];
+    expectTypeOf<Parameters<typeof blockersOf>[0]>().toEqualTypeOf<ScanTransaction>();
+    expectTypeOf<Queryable>().not.toExtend<ScanTransaction>();
+    expectTypeOf<Driver>().not.toExtend<ScanTransaction>();
+  });
+
   it("reports a retype's generated column as the column, and leaves out the column's own default", async () => {
     expect(await blockerLines([column("retype", "name")])).toStrictEqual([
       "  table column public.users.name, which it retypes:",
@@ -119,7 +127,7 @@ describe("unmodeledBlockers", () => {
   });
 
   it("touches nothing when there is no rename, or no drop or retype to check", async () => {
-    await withRenames(db.driver, [], async (tx) => {
+    await withRollback(db.driver, async (tx) => {
       const executed = vi.spyOn(tx, "execute");
       const queried = vi.spyOn(tx, "query");
 

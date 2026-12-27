@@ -1,29 +1,17 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { generate } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
-
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
+const db = useGenerateDatabase();
 
 const generateFrom = (
   definition: Parameters<typeof generate>[0]["definition"],
   fileSystem = memoryFileSystem(),
-) =>
-  generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem,
-    definition,
-    migrations: "db/migrations",
-  });
+) => generate(generateOptions(db, fileSystem, definition));
 
 describe("explicit key names", () => {
   const definition = defineDatabase({

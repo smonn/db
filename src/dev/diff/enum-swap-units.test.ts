@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Fact } from "../catalog/index.ts";
-import { hazardsOf } from "./actions.ts";
-import { asideName, enumSwaps } from "./enum-swap.ts";
+import { asideName, enumSwaps, SWAP_STEPS } from "./enum-swap.ts";
+import type { Catalogs, Swap } from "./steps.ts";
 
 type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
 
@@ -50,7 +50,7 @@ describe("the aside of each enum swap", () => {
 });
 
 /** The swap of `public.mood` from `a, b, c` to `c, b, a`. */
-function moodSwap() {
+function moodSwap(): { swap: Swap; catalogs: Catalogs } {
   const catalogs = {
     from: enumsWith([["public", "mood"]], FROM),
     to: enumsWith([["public", "mood"]], TO),
@@ -83,10 +83,16 @@ describe("the swap steps that only rename or drop the old type", () => {
     const { swap, catalogs } = moodSwap();
 
     expect(
-      hazardsOf({ kind: "rename enum aside", fact: swap.before, swap }, catalogs),
+      SWAP_STEPS["rename enum aside"].hazards(
+        { kind: "rename enum aside", fact: swap.before, swap },
+        catalogs,
+      ),
     ).toStrictEqual([]);
-    expect(hazardsOf({ kind: "drop enum aside", fact: swap.before, swap }, catalogs)).toStrictEqual(
-      [],
-    );
+    expect(
+      SWAP_STEPS["drop enum aside"].hazards(
+        { kind: "drop enum aside", fact: swap.before, swap },
+        catalogs,
+      ),
+    ).toStrictEqual([]);
   });
 });

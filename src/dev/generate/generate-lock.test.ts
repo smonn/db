@@ -1,22 +1,21 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   advisoryLocksHeld,
   afterMigrationLockPolled,
   backendPid,
   untilMigrationLockAttempted,
-  useTestDatabase,
   whileMigrationLockHeld,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { acquireMigrationLock, writeMigration } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
-import type { Connect } from "../../runtime/ports/index.ts";
 import { DEV_LOCK_KEY } from "./dev-lock.ts";
 import { generate } from "./generate.ts";
 import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
+const db = useGenerateDatabase();
 
 const MIGRATIONS = "db/migrations";
 
@@ -34,14 +33,8 @@ const NOTHING = defineDatabase({});
 
 const DIVIDES = await writeMigration("000001-divide.sql", undefined, "select 1 / 0;\n");
 
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public",
-  );
-});
-
 /** Runs `before` once, on the first connection generate opens, which is after its first check. */
-function beforeFirstConnect(before: () => Promise<void>): Connect {
+function beforeFirstConnect(before: () => Promise<void>): typeof db.connect {
   let pending: Promise<void> | undefined;
   return async (database) => {
     pending ??= before();

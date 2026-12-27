@@ -1,17 +1,12 @@
-import { beforeEach, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { generate } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
-
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
+const db = useGenerateDatabase();
 
 it("writes each Hazard as a comment above its statement and returns it", async () => {
   const fileSystem = memoryFileSystem(
@@ -27,13 +22,7 @@ it("writes each Hazard as a comment above its statement and returns it", async (
     public: { users: defineTable((c) => ({ id: c.bigint().notNull() })) },
   });
 
-  const result = await generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem,
-    definition,
-    migrations: "db/migrations",
-  });
+  const result = await generate(generateOptions(db, fileSystem, definition));
 
   const dropColumn = `alter table "public"."users" drop column "nickname";`;
   const dropTable = `drop table "public"."old";`;
