@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { from, insert, update, type Client, type ColumnRef, type Predicate } from "./index.ts";
+import { defineDatabase, defineTable } from "../definition/index.ts";
+import { from, insert, update, type Client } from "./index.ts";
 import { cases, checkTypes, type Case } from "./column-cases.test-helper.ts";
-import { tables, useColumnFixture, type SampleTable } from "./column-fixture.test-helper.ts";
+import {
+  expectedRightsByLeft,
+  pairs,
+  tables,
+  useColumnFixture,
+  type SampleTable,
+} from "./column-fixture.test-helper.ts";
+import { expectedPredicateNames, predicates } from "./column-predicates.test-helper.ts";
 
 const clients = useColumnFixture(useTestDatabase());
 
@@ -30,48 +38,31 @@ async function writesFor(client: Client, writes: SampleTable, { low, high }: Cas
   expect(await client.one(upsert)).toStrictEqual({ v: high });
 }
 
-type MatchRef = ColumnRef<unknown> &
-  Partial<Pick<ColumnRef<unknown, "text">, "in" | "notIn" | "like" | "ilike">> &
-  Partial<Pick<ColumnRef<unknown[], "text[]">, "includes">>;
-
-function predicates({ low, high, group, element }: Case) {
-  const tests: [string, (ref: MatchRef) => Predicate | undefined, number][] = [
-    ["eq", (r) => r.eq(low), 2],
-    ["lt", (r) => r.lt(high), 2],
-    ["isNull", (r) => r.isNull(), 3],
-  ];
-  if (element === undefined) {
-    tests.push(["in", (r) => r.in?.([low]), 2], ["notIn", (r) => r.notIn?.([low]), 1]);
-  } else {
-    tests.push(["includes", (r) => r.includes?.(element), 1]);
-  }
-  if (group === "text") {
-    tests.push(["like", (r) => r.like?.("a%"), 2], ["ilike", (r) => r.ilike?.("B%"), 1]);
-  }
-  return tests;
-}
-
 async function readsFor(client: Client, samples: SampleTable, kind: Case) {
   const rows = await client.all(
     from(samples)
-      .orderBy((r) => r.a.asc())
+      .orderBy((r) => [r.a.asc(), r.id.asc()])
       .select((r) => ({ id: r.id, v: r.a })),
   );
   expect(rows).toStrictEqual([
     { id: 2, v: kind.low },
     { id: 1, v: kind.high },
+    { id: 4, v: kind.high },
     { id: 3, v: null },
   ]);
   await Promise.all(
-    predicates(kind).map(async ([use, match, id]) => {
+    predicates(kind).map(async ([use, match, ids]) => {
       const selected = from(samples)
         .where((r) => {
           const predicate = match(r.a);
           if (predicate === undefined) throw new Error(`${kind.key} lacks ${use}`);
           return predicate;
         })
+        .orderBy((r) => r.id.asc())
         .pick("id");
-      expect({ [use]: await client.all(selected) }).toStrictEqual({ [use]: [{ id }] });
+      expect({ [use]: await client.all(selected) }).toStrictEqual({
+        [use]: ids.map((id) => ({ id })),
+      });
     }),
   );
 }
@@ -85,21 +76,26 @@ describe.each(clients)("$mode", ({ client }) => {
   });
 });
 
+it.each(cases)("registers every predicate for $key", (kind) => {
+  expect(
+    predicates(kind)
+      .map(([use]) => use)
+      .toSorted(),
+  ).toStrictEqual(expectedPredicateNames(kind.group).toSorted());
+});
+
 it("gives each column a distinct key and checks the types of its predicates and assignments", () => {
   checkTypes();
   expect(new Set(cases.map((kind) => kind.key)).size).toBe(cases.length);
 });
 
-const pairs = cases.flatMap((left) =>
-  cases
-    .filter((right) => left.group === right.group)
-    .map((right) => ({
-      left,
-      right,
-      assign: left.family === right.family,
-      refused: left.group.endsWith("[]") && left.type !== right.type,
-    })),
-);
+it("registers every ordered pair in each SQL class", () => {
+  const actual = Map.groupBy(pairs, ({ left }) => left.key);
+  const rightsByLeft = new Map(
+    [...actual].map(([key, entries]) => [key, entries.map(({ right }) => right.key).toSorted()]),
+  );
+  expect(rightsByLeft).toStrictEqual(expectedRightsByLeft());
+});
 
 function comparisons(samples: SampleTable) {
   return {
@@ -114,7 +110,7 @@ function comparisons(samples: SampleTable) {
     join: () =>
       from(samples)
         .innerJoin(samples, (a, b) => a.a.eq(b.b))
-        .orderBy((_a, b) => b.id.asc())
+        .orderBy((a, b) => [a.id.asc(), b.id.asc()])
         .select((a, b) => ({ id: a.id, other: b.id })),
   };
 }
@@ -158,6 +154,9 @@ it.concurrent.each(accepted)("runs $left.key with $right.key", async ({ left, ri
       expect(await client.all(join())).toStrictEqual([
         { id: 1, other: 1 },
         { id: 1, other: 2 },
+        { id: 2, other: 4 },
+        { id: 4, other: 1 },
+        { id: 4, other: 2 },
       ]);
     }),
   );
@@ -176,3 +175,58 @@ it.concurrent.each(accepted.filter((pair) => pair.assign))(
     );
   },
 );
+
+const defaultJsonbText = () =>
+  defineTable((c) => ({
+    id: c.integer().primaryKey(),
+    a: c.jsonb().name("jsonb_plain"),
+    b: c.text().name("other_text_plain"),
+  }));
+
+describe.each(clients)("#751 default JSONB with text ($mode)", ({ client }) => {
+  const { samples, writes } = defineDatabase({
+    public: { samples: defaultJsonbText(), writes: defaultJsonbText() },
+  }).public;
+
+  it.each([
+    [
+      "eq",
+      () =>
+        from(samples)
+          .where((r) => r.a.eq(r.b))
+          .pick("id"),
+      "=",
+    ],
+    [
+      "lt",
+      () =>
+        from(samples)
+          .where((r) => r.a.lt(r.b))
+          .pick("id"),
+      "<",
+    ],
+    [
+      "join",
+      () =>
+        from(samples)
+          .innerJoin(samples, (a, b) => a.a.eq(b.b))
+          .select((a) => ({ id: a.id })),
+      "=",
+    ],
+  ] as const)("expects Postgres to reject %s", async (_operation, statement, operator) => {
+    await expect(client.all(statement())).rejects.toMatchObject({
+      code: "42883",
+      message: `operator does not exist: jsonb ${operator} text`,
+    });
+  });
+
+  it("expects Postgres to reject doUpdate", async () => {
+    const id = ++nextId;
+    await client.run(insert(writes).values({ id, b: "alpha" }));
+    const statement = insert(writes)
+      .values({ id })
+      .onConflict((r) => [r.id])
+      .doUpdate((r) => ({ a: r.b }));
+    await expect(client.run(statement)).rejects.toMatchObject({ code: "42804" });
+  });
+});
