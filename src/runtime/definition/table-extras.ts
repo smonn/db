@@ -74,6 +74,8 @@ type TableExtras<C extends Columns> = GeneratedEntry<C> & {
     ? { readonly primaryKey?: KeyEntry<C> }
     : { readonly primaryKey?: never });
 
+export type TableExtraKey = keyof TableExtras<Columns>;
+
 declare const uninferred: unique symbol;
 
 /**
@@ -102,7 +104,20 @@ export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [Uninferre
 
 type Checked<C extends Columns, Args> = TableExtras<C> &
   CheckedForeignKeys<C, Args> &
-  CheckedGenerated<C, Args>;
+  CheckedGenerated<C, Args> &
+  CheckedExtraKeys<Args>;
+
+type CheckedExtraKeys<Args> = Args extends [(t: never) => infer Given]
+  ? Record<Exclude<DeclaredKeys<Given>, TableExtraKey>, never>
+  : unknown;
+
+type DeclaredKeys<T> = T extends unknown
+  ? keyof { [K in keyof T as ConcreteKey<K>]: never }
+  : never;
+
+// Making a concrete key optional weakens the record. An index signature already allows no keys.
+type ConcreteKey<K extends PropertyKey> =
+  Partial<Record<K, unknown>> extends Record<K, unknown> ? never : K;
 
 type ListedRefs<Entry> = Entry extends { readonly columns: infer Listed } ? Listed : Entry;
 
