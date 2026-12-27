@@ -195,6 +195,12 @@ describe("enum and domain arrays through the query builder", () => {
     expect(await client.all(query)).toStrictEqual([{ id: 1 }]);
   });
 
+  it("rejects joining an enum array to an array of domains over the same enum", () => {
+    expect(() => from(db.public.t).innerJoin(db.public.t, (a, b) => a.mood.eq(b.dommood))).toThrow(
+      'Can\'t compare "t"."mood" with "t_2"."dommood": Postgres compares an enum, a domain over one, or an array only with the identical type',
+    );
+  });
+
   it("includes an element of an enum array or an array of enum domains", async () => {
     await client.run(
       insert(db.public.t).valuesMany([
