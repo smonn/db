@@ -67,8 +67,6 @@ function encode(table: Table, column: string, value: unknown): unknown {
   return definition.state.array ? mapElements(value, run) : run(value);
 }
 
-const jsonTypes = new Set(["json", "jsonb"]);
-
 function arrayWriteFailure(table: Table, column: string, cause: unknown): Error {
   const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
   return new Error(`Can't write the array in column ${quoteIdentifier(column)} of ${where}`, {
@@ -77,18 +75,18 @@ function arrayWriteFailure(table: Table, column: string, cause: unknown): Error 
 }
 
 // Array text leaves no array for a driver to type by its first element, and Postgres types the
-// param from the column it meets, as ADR-0023 asks. A json or jsonb element is one value, so it is
-// written as JSON text first: a JS array in it must not read as another dimension.
+// param from the column it meets, as ADR-0023 asks. Write jsonb elements as JSON text first so a
+// JS array inside an element does not become another dimension.
 function arrayText(
   table: Table,
   column: string,
   definition: Column,
   value: readonly unknown[],
 ): string {
-  const json = jsonTypes.has(elementSqlType(definition));
+  const jsonb = isJsonbElement(definition);
   try {
     return formatArrayLiteral(
-      json ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+      jsonb ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
     );
   } catch (error) {
     throw arrayWriteFailure(table, column, error);
@@ -109,14 +107,6 @@ export function encodeValue(table: Table, column: string, value: unknown): unkno
     : encoded;
 }
 
-function isJsonDomain(definition: Column): boolean {
-  return (
-    !definition.state.array &&
-    definition.state.domainType !== undefined &&
-    elementSqlType(definition) === "json"
-  );
-}
-
 // postgres.js v4 writes a domain's param with its base type's serializer once it has loaded the
 // domain, and as plain text before that. These bases' serializers rewrite text this layer has
 // already written (boolean's only under `infer: true`), so such a param goes out as `text` and
@@ -127,7 +117,7 @@ function domainArrayCast(
   const { array, domainType } = definition.state;
   if (!array || domainType === undefined) return undefined;
   const base = elementSqlType(definition);
-  if (jsonTypes.has(base)) return { domainType, cast: fragment`jsonb[]` };
+  if (base === "jsonb") return { domainType, cast: fragment`jsonb[]` };
   if (base === "bytea") return { domainType, cast: fragment`bytea[]` };
   return base === "boolean" ? { domainType, cast: fragment`boolean[]` } : undefined;
 }
@@ -140,7 +130,7 @@ export function assignedParam(table: Table, column: string, value: unknown): Fra
   const encoded = encodeValue(table, column, value);
   const definition = table.columns[column];
   if (definition === undefined) return fragment`${encoded}`;
-  if (isJsonbScalar(definition) || isJsonDomain(definition)) {
+  if (isJsonbScalar(definition)) {
     return assignedJsonbParam(table, column, definition, encoded);
   }
   const asText = domainArrayCast(definition);
