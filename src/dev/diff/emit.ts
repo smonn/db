@@ -1,4 +1,6 @@
-import { hazardsOf, render, type Action, type Catalogs } from "./actions.ts";
+import { hazardsOf, render } from "./actions.ts";
+import type { Action, Catalogs } from "./steps.ts";
+import { renameHints } from "./hints.ts";
 import type { Hazard } from "./hazards.ts";
 import { order } from "./phases.ts";
 import { scansOf, type Scan } from "./scans.ts";
@@ -14,7 +16,7 @@ export type Diff = {
 };
 
 /** Orders the actions and renders each, with the Hazards it carries and the scans it needs. */
-export function emit(actions: readonly Action[], catalogs: Catalogs): Omit<Diff, "hints"> {
+export function emit(actions: readonly Action[], catalogs: Catalogs): Diff {
   const hazards: Hazard[] = [];
   const ordered = order(actions);
   const sql = ordered
@@ -25,5 +27,10 @@ export function emit(actions: readonly Action[], catalogs: Catalogs): Omit<Diff,
       return `${kinds.map((kind) => `-- hazard: ${kind}\n`).join("")}${statement}\n`;
     })
     .join("\n");
-  return { sql, hazards, scans: scansOf(ordered, catalogs) };
+  return {
+    sql,
+    hazards,
+    scans: scansOf(ordered, catalogs),
+    hints: renameHints(catalogs.from, catalogs.to),
+  };
 }

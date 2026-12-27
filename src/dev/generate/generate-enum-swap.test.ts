@@ -1,5 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import {
   defineDatabase,
   defineDomain,
@@ -8,15 +7,11 @@ import {
 } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { generate, type GenerateOptions } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
-
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
+const db = useGenerateDatabase();
 
 /**
  * A Definition with `mood` holding `labels`, a table with a defaulted column of it, and a domain
@@ -41,13 +36,7 @@ async function committed(sql: string): Promise<ReturnType<typeof memoryFileSyste
 }
 
 const generateFrom = async (definition: GenerateOptions["definition"], sql: string) =>
-  generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem: await committed(sql),
-    definition,
-    migrations: "db/migrations",
-  });
+  generate(generateOptions(db, await committed(sql), definition));
 
 const START = `create type public.mood as enum ('a', 'b', 'c');
 create table public.users (mood public.mood default 'a');

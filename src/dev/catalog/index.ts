@@ -11,7 +11,7 @@ export {
 } from "./catalog.ts";
 export type { CatalogBuilder } from "./catalog.ts";
 export type { Catalog, Fact, Key } from "./fact.ts";
-export { arrayType, elementOf, typeName } from "./column-type.ts";
+export { arrayType, elementOf, TYPE_ARTICLES, typeName } from "./column-type.ts";
 export { definitionCatalog, definitionSchemas } from "./definition-catalog.ts";
 export type { DefinitionTables } from "./definition-catalog.ts";
 export { arePayloadsEqual, qualified } from "./compare.ts";

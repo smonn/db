@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { sha256, writeMigration } from "../../runtime/internal/index.ts";
 import { generate } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { reset } from "./reset.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
+const db = useGenerateDatabase(
+  "drop extension if exists hstore; drop schema if exists smonn_db, auth, ext cascade; drop schema public cascade; create schema public;",
+);
 
 const CURRENT = "db/migrations/current.sql";
 
@@ -27,12 +30,6 @@ async function currentHashes(): Promise<unknown> {
   return rows.map((row) => row["hash"]);
 }
 
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop extension if exists hstore; drop schema if exists smonn_db, auth, ext cascade; drop schema public cascade; create schema public;",
-  );
-});
-
 describe("generate", () => {
   it("turns a one-table Definition into current.sql and leaves the table in the Dev database", async () => {
     const fileSystem = memoryFileSystem();
@@ -40,13 +37,7 @@ describe("generate", () => {
       public: { users: defineTable((c) => ({ id: c.text().notNull(), email: c.text() })) },
     });
 
-    const result = await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    const result = await generate(generateOptions(db, fileSystem, definition));
 
     const body = `create table "public"."users" (\n  "id" text not null,\n  "email" text\n);\n`;
     const hash = `sha256:${await sha256(body)}`;
@@ -81,13 +72,7 @@ describe("generate", () => {
       auth: { sessions: defineTable((c) => ({ token: c.text() })) },
     });
 
-    const result = await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    const result = await generate(generateOptions(db, fileSystem, definition));
 
     expect(result.sql).toBe(
       `create schema "auth";
@@ -115,13 +100,7 @@ alter table "public"."users" add column "email" text;
       auth: { sessions: defineTable((c) => ({ token: c.text() })) },
     });
 
-    const result = await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    const result = await generate(generateOptions(db, fileSystem, definition));
 
     expect(result.sql).toBe(
       `create schema "auth";\n\ncreate table "auth"."sessions" (\n  "token" text\n);\n`,
@@ -132,15 +111,9 @@ alter table "public"."users" add column "email" text;
     await db.driver.execute("create type public.mood as enum ('ok')");
     const definition = defineDatabase({ public: {} });
 
-    await expect(
-      generate({
-        driver: db.driver,
-        connect: db.connect,
-        fileSystem: memoryFileSystem(),
-        definition,
-        migrations: "db/migrations",
-      }),
-    ).rejects.toThrow(`"${db.name}" isn't a Dev database`);
+    await expect(generate(generateOptions(db, memoryFileSystem(), definition))).rejects.toThrow(
+      `"${db.name}" isn't a Dev database`,
+    );
     expect(
       (await db.driver.query("select typname from pg_type where typname = 'mood'")).rows,
     ).toStrictEqual([{ typname: "mood" }]);
@@ -152,13 +125,7 @@ alter table "public"."users" add column "email" text;
       public: { users: defineTable((c) => ({ id: c.text() })) },
     });
 
-    const result = await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    const result = await generate(generateOptions(db, fileSystem, definition));
 
     expect(fileSystem.files.get(CURRENT)).toBe(await generated(String(result.sql)));
   });
@@ -167,13 +134,7 @@ alter table "public"."users" add column "email" text;
     await db.driver.execute(`create collation public.plain from "C"`);
 
     await expect(
-      generate({
-        driver: db.driver,
-        connect: db.connect,
-        fileSystem: memoryFileSystem(),
-        definition: defineDatabase({ public: {} }),
-        migrations: "db/migrations",
-      }),
+      generate(generateOptions(db, memoryFileSystem(), defineDatabase({ public: {} }))),
     ).rejects.toThrow(`"${db.name}" isn't a Dev database`);
   });
 
@@ -218,13 +179,7 @@ alter table "public"."users" add column "email" text;
       public: { users: defineTable((c) => ({ id: c.text() })) },
     });
 
-    const result = await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    const result = await generate(generateOptions(db, fileSystem, definition));
 
     expect(result).toStrictEqual({
       path: CURRENT,
@@ -252,13 +207,7 @@ alter table "public"."users" add column "email" text;
       public: { users: defineTable((c) => ({ id: c.text() })) },
     });
 
-    await generate({
-      driver: db.driver,
-      connect: db.connect,
-      fileSystem: memoryFileSystem(),
-      definition,
-      migrations: "db/migrations",
-    });
+    await generate(generateOptions(db, memoryFileSystem(), definition));
 
     expect(await tables()).toStrictEqual([
       { table_schema: "public", table_name: "users", column_name: "id" },
@@ -273,15 +222,9 @@ alter table "public"."users" add column "email" text;
       public: { users: defineTable((c) => ({ id: c.text() })) },
     });
 
-    await expect(
-      generate({
-        driver: db.driver,
-        connect: db.connect,
-        fileSystem,
-        definition,
-        migrations: "db/migrations",
-      }),
-    ).rejects.toThrow(`"${db.name}" isn't a Dev database`);
+    await expect(generate(generateOptions(db, fileSystem, definition))).rejects.toThrow(
+      `"${db.name}" isn't a Dev database`,
+    );
     expect(fileSystem.files.size).toBe(0);
     expect(await tables()).toStrictEqual([
       { table_schema: "public", table_name: "precious", column_name: "a" },

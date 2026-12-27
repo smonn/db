@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { commit } from "./commit.ts";
 import { generate, type GenerateResult } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { memoryFileSystem, type MemoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
+const db = useGenerateDatabase();
 
 const MIGRATIONS = "db/migrations";
 
@@ -17,23 +18,11 @@ const two = defineDatabase({
   public: { users: defineTable((c) => ({ a: c.text(), b: c.text() })) },
 });
 
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
-
 function generateInto(
   fileSystem: MemoryFileSystem,
   definition: Definition,
 ): Promise<GenerateResult> {
-  return generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem,
-    definition,
-    migrations: MIGRATIONS,
-  });
+  return generate(generateOptions(db, fileSystem, definition));
 }
 
 async function commitAs(fileSystem: MemoryFileSystem, slug: string): Promise<void> {

@@ -8,45 +8,9 @@ import {
 } from "./column-hazards.ts";
 import { REWRITE, type OrderedHazards } from "./hazards.ts";
 import { alterColumn, alterTable, columnDefinition, type FactOf } from "./statements.ts";
+import type { Catalogs, ColumnTarget, Steps } from "./steps.ts";
 
-type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 type Column = FactOf<"column">;
-
-/** The shapes of a step in `actions.ts`, which imports this module, so it can't import its type. */
-type ColumnStep = {
-  readonly render: (column: Column, catalogs: Catalogs) => string;
-  readonly hazards: (action: { readonly fact: Column }, catalogs: Catalogs) => OrderedHazards;
-};
-
-type RetypeStep = {
-  readonly render: (
-    column: Column,
-    catalogs: Catalogs,
-    action: { readonly before: Column },
-  ) => string;
-  readonly hazards: (
-    action: { readonly fact: Column; readonly before: Column },
-    catalogs: Catalogs,
-  ) => OrderedHazards;
-};
-
-/**
- * The kind of fact each column drop, add, or retype acts on. A generated column drops and adds as a
- * kind of its own, so it can drop before the columns its expression reads and be added after them.
- */
-export type ColumnTarget = {
-  "drop generated column": "column";
-  "drop column": "column";
-  "add column": "column";
-  "add generated column": "column";
-  "alter type": "column";
-};
-
-/** What a column action needs beyond its fact. */
-export type ColumnCarries = {
-  /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-  "alter type": { readonly before: Column };
-};
 
 /** Whether `from` has the table at `key`, not a type that a table of its name replaces. */
 export function holdsRows(from: Catalog, key: Key): boolean {
@@ -65,9 +29,7 @@ function addHazards({ fact }: { readonly fact: Column }, { to }: Catalogs): Orde
   return fillsEachRow(fact, to) ? REWRITE : [];
 }
 
-export const COLUMN_STEPS: {
-  readonly [K in Exclude<keyof ColumnTarget, "alter type">]: ColumnStep;
-} & { readonly "alter type": RetypeStep } = {
+export const COLUMN_STEPS: Steps<keyof ColumnTarget> = {
   "drop generated column": {
     render: dropColumn,
     hazards: ({ fact }, { to }) => droppedGeneratedHazards(fact, to),

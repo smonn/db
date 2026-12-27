@@ -19,11 +19,19 @@ function refuseCheckName(check: string, where: string): void {
  */
 export function addDomain(
   builder: CatalogBuilder,
-  { schema, name, names }: { readonly schema: string; readonly name: string; names: TypeNames },
+  {
+    schema,
+    name,
+    names,
+  }: { readonly schema: string; readonly name: string; readonly names: TypeNames },
   domain: Domain,
 ): void {
   builder.domain(schema, name, {
-    base: elementType(domain.base, names, `Domain ${quoted([schema, name])}`),
+    base: elementType(
+      { domainType: undefined, ...domain.base },
+      names,
+      `Domain ${quoted([schema, name])}`,
+    ),
     notNull: domain.notNull,
     default: domain.default ?? null,
     defaultVolatile: false,

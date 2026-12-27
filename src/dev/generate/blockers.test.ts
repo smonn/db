@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { Scan } from "../diff/index.ts";
-import { unmodeledBlockers } from "./blockers.ts";
+import { type blockersOf, unmodeledBlockers } from "./blockers.ts";
+import { withRollback } from "./rollback.ts";
 
 const db = useTestDatabase();
 
@@ -24,13 +26,24 @@ const column = (walk: "drop" | "retype", name: string): Scan => ({
   object: { type: "table column", names: ["public", "users", name], args: [] },
 });
 
+function scan(scans: readonly Scan[]): Promise<string | undefined> {
+  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, scans));
+}
+
 /** The lines naming a target or a blocker, without the header and the hint. */
 async function blockerLines(scans: readonly Scan[]): Promise<readonly string[]> {
-  const message = await unmodeledBlockers(db.driver, scans);
+  const message = await scan(scans);
   return message?.split("\n").slice(1, -1) ?? [];
 }
 
 describe("unmodeledBlockers", () => {
+  it("requires a transaction that rolls back the scan's renames", () => {
+    type ScanTransaction = Parameters<typeof unmodeledBlockers>[0];
+    expectTypeOf<Parameters<typeof blockersOf>[0]>().toEqualTypeOf<ScanTransaction>();
+    expectTypeOf<Queryable>().not.toExtend<ScanTransaction>();
+    expectTypeOf<Driver>().not.toExtend<ScanTransaction>();
+  });
+
   it("reports a retype's generated column as the column, and leaves out the column's own default", async () => {
     expect(await blockerLines([column("retype", "name")])).toStrictEqual([
       "  table column public.users.name, which it retypes:",
@@ -101,7 +114,7 @@ describe("unmodeledBlockers", () => {
   });
 
   it("returns nothing without scans", async () => {
-    expect(await unmodeledBlockers(db.driver, [])).toBeUndefined();
+    expect(await scan([])).toBeUndefined();
   });
 
   it("runs every rename first, so a drop finds its object under the new name", async () => {
@@ -110,29 +123,19 @@ describe("unmodeledBlockers", () => {
       { walk: "rename", sql: "alter table public.orders rename to orders_old;" },
     ];
 
-    expect(
-      await unmodeledBlockers(db.driver, [...renames, table("log_old"), table("orders_old")]),
-    ).toBeUndefined();
+    expect(await scan([...renames, table("log_old"), table("orders_old")])).toBeUndefined();
   });
 
   it("touches nothing when there is no rename, or no drop or retype to check", async () => {
-    const executed: string[] = [];
-    const queried: string[] = [];
-    const spy = {
-      execute: (script: string) => {
-        executed.push(script);
-        return Promise.resolve();
-      },
-      query: (text: string, params?: readonly unknown[]) => {
-        queried.push(text);
-        return db.driver.query(text, params);
-      },
-    };
+    await withRollback(db.driver, async (tx) => {
+      const executed = vi.spyOn(tx, "execute");
+      const queried = vi.spyOn(tx, "query");
 
-    await unmodeledBlockers(spy, [table("log")]);
-    await unmodeledBlockers(spy, [{ walk: "rename", sql: "alter table public.log rename to x;" }]);
+      await unmodeledBlockers(tx, [table("log")]);
+      await unmodeledBlockers(tx, [{ walk: "rename", sql: "alter table public.log rename to x;" }]);
 
-    expect(executed).toStrictEqual([]);
-    expect(queried).toHaveLength(1);
+      expect(executed).not.toHaveBeenCalled();
+      expect(queried).toHaveBeenCalledTimes(1);
+    });
   });
 });

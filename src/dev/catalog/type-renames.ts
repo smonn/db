@@ -1,6 +1,5 @@
 import { isDomain, isEnum, type Enum } from "../../runtime/definition/index.ts";
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import { factAt } from "./catalog.ts";
+import { factAt, quoted } from "./catalog.ts";
 import type { DefinitionTables } from "./definition-catalog.ts";
 import type { Catalog } from "./fact.ts";
 import { applies } from "./rename-applies.ts";
@@ -39,12 +38,12 @@ function labelRenames(schema: string, name: string, def: Enum): LabelRename[] {
   return Object.entries(def.renamedLabels).map(([label, was]) => {
     if (!def.labels.includes(label)) {
       throw new Error(
-        `enum ${quotedPath(schema, name)} has renamedLabels for ${JSON.stringify(label)}, which it doesn't list`,
+        `enum ${quoted([schema, name])} has renamedLabels for ${JSON.stringify(label)}, which it doesn't list`,
       );
     }
     if (olds.has(was)) {
       throw new Error(
-        `enum ${quotedPath(schema, name)} renames the label ${JSON.stringify(was)} to more than one label`,
+        `enum ${quoted([schema, name])} renames the label ${JSON.stringify(was)} to more than one label`,
       );
     }
     olds.add(was);
@@ -95,13 +94,13 @@ function assertLabelRenameIsSafe(
 ): void {
   if (chainsOrSwaps(rename, siblings)) {
     throw new Error(
-      `enum ${quotedPath(rename.schema, enumName)} chains or swaps the label ${JSON.stringify(rename.name)} ` +
+      `enum ${quoted([rename.schema, enumName])} chains or swaps the label ${JSON.stringify(rename.name)} ` +
         "(it is both a new and an old label); split label chains and swaps across migrations",
     );
   }
   if (labels.includes(rename.name)) {
     throw new Error(
-      `enum ${quotedPath(rename.schema, enumName)} has renamedLabels ${JSON.stringify(rename.name)} from ` +
+      `enum ${quoted([rename.schema, enumName])} has renamedLabels ${JSON.stringify(rename.name)} from ` +
         `${JSON.stringify(rename.was)}, but the Shadow database holds both labels; ` +
         "drop the label you no longer want, or remove the entry",
     );
@@ -113,8 +112,4 @@ function chainsOrSwaps(rename: LabelRename, siblings: readonly LabelRename[]): b
     (other) =>
       other.schema === rename.schema && other.enum === rename.enum && other.was === rename.name,
   );
-}
-
-function quotedPath(schema: string, name: string): string {
-  return `${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
 }

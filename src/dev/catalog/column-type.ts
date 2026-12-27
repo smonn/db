@@ -1,4 +1,4 @@
-import type { Domain, Enum } from "../../runtime/definition/index.ts";
+import type { ColumnState, Domain, Enum } from "../../runtime/definition/index.ts";
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { quoted } from "./catalog.ts";
 import { QUOTED_KEYWORDS } from "./keywords.ts";
@@ -39,11 +39,9 @@ export type TypeNames = {
   readonly domains: ReadonlyMap<Domain, string>;
 };
 
-type Typed = {
-  readonly sqlType: string;
-  readonly enumType: Enum | undefined;
-  readonly domainType?: Domain | undefined;
-};
+type Typed = Pick<ColumnState, "sqlType" | "enumType" | "domainType">;
+
+export const TYPE_ARTICLES = { enum: "an enum", domain: "a domain" } as const;
 
 /**
  * A column's type as `format_type` renders it. An enum or domain column holds the type itself,
@@ -65,8 +63,9 @@ export function elementType(
   names: TypeNames,
   owner: string,
 ): string {
-  if (enumType !== undefined) return rolledUp(names.enums.get(enumType), owner, "an enum");
-  if (domainType !== undefined) return rolledUp(names.domains.get(domainType), owner, "a domain");
+  if (enumType !== undefined) return rolledUp(names.enums.get(enumType), owner, TYPE_ARTICLES.enum);
+  if (domainType !== undefined)
+    return rolledUp(names.domains.get(domainType), owner, TYPE_ARTICLES.domain);
   return postgresType(sqlType);
 }
 

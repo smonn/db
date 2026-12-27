@@ -1,17 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
+import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { generate, type GenerateResult } from "./generate.ts";
+import { generateOptions } from "./generate-options.test-helper.ts";
+import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
-const db = useTestDatabase();
-
-beforeEach(async () => {
-  await db.driver.execute(
-    "drop schema if exists smonn_db cascade; drop schema public cascade; create schema public;",
-  );
-});
+const db = useGenerateDatabase();
 
 async function generateFrom(
   committed: string,
@@ -20,13 +15,7 @@ async function generateFrom(
   const fileSystem = memoryFileSystem(
     filesIn("db/migrations", [await writeMigration("000001-create.sql", undefined, committed)]),
   );
-  return generate({
-    driver: db.driver,
-    connect: db.connect,
-    fileSystem,
-    definition,
-    migrations: "db/migrations",
-  });
+  return generate(generateOptions(db, fileSystem, definition));
 }
 
 const RENAMED = defineDatabase({

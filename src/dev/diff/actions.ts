@@ -1,11 +1,11 @@
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import { qualified, type Catalog, type ColumnRename, type TableRename } from "../catalog/index.ts";
-import { COLUMN_STEPS, holdsRows, type ColumnCarries, type ColumnTarget } from "./column-steps.ts";
-import { DERIVED_STEPS, type DerivedCarries, type DerivedTarget } from "./derived-renames.ts";
-import { SWAP_STEPS, type Swap } from "./enum-swap.ts";
+import { qualified } from "../catalog/index.ts";
+import { COLUMN_STEPS, holdsRows } from "./column-steps.ts";
+import { DERIVED_STEPS } from "./derived-renames.ts";
+import { SWAP_STEPS } from "./enum-swap.ts";
 import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type OrderedHazards } from "./hazards.ts";
 import { renameSql } from "./rename-sql.ts";
-import { TYPE_STEPS, type TypeCarries, type TypeTarget } from "./type-steps.ts";
+import type { Action, ActionKind, Catalogs, Steps } from "./steps.ts";
+import { TYPE_STEPS } from "./type-steps.ts";
 import { createIndex, dropIndex } from "./index-statements.ts";
 import {
   addConstraint,
@@ -17,73 +17,6 @@ import {
   identityClause,
   type FactOf,
 } from "./statements.ts";
-
-/** The kind of fact each action acts on. */
-type Target = TypeTarget &
-  DerivedTarget &
-  ColumnTarget & {
-    "rename table": "table";
-    "rename column": "column";
-    "drop foreign key": "foreign key";
-    "drop unique": "unique";
-    "drop index": "index";
-    "drop primary key": "primary key";
-    "drop table": "table";
-    "drop schema": "schema";
-    "create schema": "schema";
-    "rename enum aside": "enum";
-    "drop enum aside": "enum";
-    "swap retype": "column";
-    "create table": "table";
-    "drop default": "default";
-    "drop identity": "identity";
-    "drop expression": "generated";
-    "set not null": "column";
-    "drop not null": "column";
-    "set default": "default";
-    "add identity": "identity";
-    "set identity mode": "identity";
-    "set expression": "generated";
-    "add primary key": "primary key";
-    "add unique": "unique";
-    "add index": "index";
-    "add foreign key": "foreign key";
-  };
-
-export type ActionKind = keyof Target;
-
-/** What an action needs beyond its fact. */
-type Carries = TypeCarries &
-  DerivedCarries &
-  ColumnCarries & {
-    /** The renamed object's fact is the `from` catalog's, which already holds the renamed object. */
-    "rename table": { readonly rename: TableRename };
-    "rename column": { readonly rename: ColumnRename };
-    /** The enum as the `from` catalog has it, and the label to add to it. */
-    "add enum value": { readonly before: FactOf<"enum">; readonly label: string };
-    "rename enum aside": { readonly swap: Swap };
-    "drop enum aside": { readonly swap: Swap };
-    "swap retype": { readonly swap: Swap };
-  };
-
-/**
- * One statement-sized change. A drop's fact comes from the `from` catalog, and every other
- * action's from `to`.
- */
-export type Action<A extends ActionKind = ActionKind> = {
-  [K in A]: { readonly kind: K; readonly fact: FactOf<Target[K]> } & (K extends keyof Carries
-    ? Carries[K]
-    : unknown);
-}[A];
-
-export type Catalogs = { readonly from: Catalog; readonly to: Catalog };
-
-type Step<A extends ActionKind> = {
-  /** Most steps read only their fact; a step that also needs what its action carries takes the action. */
-  readonly render: (fact: FactOf<Target[A]>, catalogs: Catalogs, action: Action<A>) => string;
-  /** Classified from the catalogs the action reads, never from the SQL it renders. */
-  readonly hazards: (action: Action<A>, catalogs: Catalogs) => OrderedHazards;
-};
 
 const none = (): OrderedHazards => [];
 const always =
@@ -97,7 +30,7 @@ const always =
  * Each kind also declares its Hazards, so a new kind can't compile without a decision. A table
  * created in the same migration is empty, so only changes to a table `from` has can be slow.
  */
-const STEPS: { readonly [A in ActionKind]: Step<A> } = {
+const STEPS: Steps = {
   // Only the catalog changes, but app code on the old name breaks until it deploys (ADR-0024).
   "rename table": { render: renameStatement, hazards: always("rename") },
   "rename column": { render: renameStatement, hazards: always("rename") },
@@ -112,11 +45,11 @@ const STEPS: { readonly [A in ActionKind]: Step<A> } = {
     hazards: always("data_loss"),
   },
   "drop schema": {
-    render: (schema) => `drop schema ${quoteIdentifier(schema.name)};`,
+    render: (schema, { from }) => `drop schema ${qualified(schema, from)};`,
     hazards: none,
   },
   "create schema": {
-    render: (schema) => `create schema ${quoteIdentifier(schema.name)};`,
+    render: (schema, { to }) => `create schema ${qualified(schema, to)};`,
     hazards: none,
   },
   ...TYPE_STEPS,
