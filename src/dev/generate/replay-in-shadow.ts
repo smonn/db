@@ -7,6 +7,7 @@ import {
 } from "../../runtime/internal/index.ts";
 import { applyMigration } from "../../runtime/migrator/index.ts";
 import type { Driver, Session } from "../../runtime/ports/index.ts";
+import type { Rename } from "../catalog/index.ts";
 import {
   checkpoint,
   markerBlockers,
@@ -40,14 +41,14 @@ export async function replayInShadow(
   shadow: Driver,
   dev: Driver,
   tracking: TrackingSchema,
-  { chain, prefix }: ShadowPlan,
+  { chain, prefix, declared }: ShadowPlan & { readonly declared: readonly Rename[] },
 ): Promise<(current: string) => Promise<ReplayBlockers>> {
   const blocked: ReplayBlocker[] = [];
   const captured = await shadow.session(async (session) => {
     await acquireMigrationLock(session);
     await tracking.ensureMigrationsTable(session);
     const capture = async (count: number) => ({
-      columns: await protectedColumns(dev, session, tracking.name),
+      columns: await protectedColumns(dev, session, tracking, declared),
       pending: chain[count]?.filename,
     });
     const start: Promise<Awaited<ReturnType<typeof capture>> | undefined> =

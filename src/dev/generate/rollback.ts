@@ -1,4 +1,4 @@
-import type { Driver, Queryable, QueryResult } from "../../runtime/ports/index.ts";
+import type { Queryable, QueryResult, Session } from "../../runtime/ports/index.ts";
 import { isRolledBack, RolledBack } from "./rolled-back.ts";
 
 export type { RollbackTransaction };
@@ -48,7 +48,7 @@ export async function withScanSavepoint<T>(
 }
 
 export async function withRollback<T>(
-  shadow: Driver,
+  shadow: Session,
   read: (tx: RollbackTransaction) => Promise<T>,
 ): Promise<T> {
   const outcome = await shadow

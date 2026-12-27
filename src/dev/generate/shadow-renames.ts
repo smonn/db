@@ -1,5 +1,5 @@
 import type { TrackingSchema } from "../../runtime/internal/index.ts";
-import type { Driver } from "../../runtime/ports/index.ts";
+import type { Driver, Session } from "../../runtime/ports/index.ts";
 import { appliedRenames, type Catalog, type Rename } from "../catalog/index.ts";
 import { renameSql } from "../diff/index.ts";
 import { introspect, introspectIn } from "../introspect/index.ts";
@@ -33,7 +33,7 @@ export async function renameInShadow(
 
 /** Runs `read` on the Shadow after `renames` inside a transaction, then rolls back. */
 export function withRenames<T>(
-  shadow: Driver,
+  shadow: Session,
   renames: readonly Rename[],
   read: (tx: RollbackTransaction) => Promise<T>,
 ): Promise<T> {

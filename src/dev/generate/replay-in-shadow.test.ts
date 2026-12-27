@@ -39,7 +39,11 @@ it("names the committed file when a dependency blocks its Shadow replay", async 
   shadow.query.mockResolvedValueOnce({ rows: [{ locked: true }], count: 1 });
   shadow.execute.mockResolvedValueOnce(undefined).mockRejectedValueOnce(failure);
 
-  const replay = replayInShadow(shadow, database(), tracking, { chain: [migration], prefix: 1 });
+  const replay = replayInShadow(shadow, database(), tracking, {
+    chain: [migration],
+    prefix: 1,
+    declared: [],
+  });
 
   await expect(replay).rejects.toThrow(UnmodeledBlockerError);
   await expect(replay).rejects.toThrow(`${filename} rolled back.`);
@@ -60,7 +64,11 @@ it("captures before replay at prefix zero and checks column slots only for nonem
     .mockResolvedValueOnce({ rows: [{ locked: true }], count: 1 })
     .mockResolvedValueOnce({ rows: [{ original, blocker, attrelid: 42, attnum: 1 }], count: 1 });
 
-  const checkCurrent = await replayInShadow(shadow, dev, tracking, { chain: [], prefix: 0 });
+  const checkCurrent = await replayInShadow(shadow, dev, tracking, {
+    chain: [],
+    prefix: 0,
+    declared: [],
+  });
 
   await expect(checkCurrent("")).resolves.toStrictEqual([]);
   expect(shadow.query).toHaveBeenCalledTimes(2);

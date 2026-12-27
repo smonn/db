@@ -1,7 +1,11 @@
-import type { Queryable } from "../../runtime/ports/index.ts";
+import type { TrackingSchema } from "../../runtime/internal/index.ts";
+import type { DriverRow, Queryable, Session } from "../../runtime/ports/index.ts";
+import { appliedRenames, type Rename } from "../catalog/index.ts";
+import { introspect } from "../introspect/index.ts";
 import type { Blocker } from "./blockers.ts";
 import { survivesReplay, type ReplayContext } from "./replay-sql.ts";
 import { MARKERS } from "./replay-tables.ts";
+import { withRenames } from "./shadow-renames.ts";
 
 // The sequence's relation OID is local to its database, so omit it from the definition.
 // Comments and grants have no pg_depend edge (ADR-0025).
@@ -49,13 +53,18 @@ select n.nspname, c.relname, a.attname, format_type(a.atttypid,a.atttypmod) as d
   exists(select from markers where relname = 'migrations' and inserts) as record_migration,
   exists(select from markers where relname = 'current' and clears) as clear_current,
   exists(select from markers where relname = 'current' and inserts) as record_current,
+  case when bool_or(b.blocker like 'view %') then (
+    select (ord - 1)::integer from jsonb_array_elements($2::text::jsonb) with ordinality as r(item, ord)
+    where item ->> 'kind' = 'table' and item ->> 'schema' = n.nspname and item ->> 'name' = c.relname
+      and not exists (select from pg_class old where old.relnamespace = n.oid and old.relname = item ->> 'was')
+  ) end as view_rename,
   jsonb_agg(distinct to_jsonb(b)) as blockers
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   join pg_attribute a on a.attrelid = c.oid
   cross join lateral (${OBJECTS}) b
 where c.relkind in ('r','p') and a.attnum > 0 and not a.attisdropped
   and n.nspname !~ '^pg_' and n.nspname not in ('information_schema', $1)
-group by n.nspname,c.relname,a.attname,a.atttypid,a.atttypmod`;
+group by n.oid,c.relname,a.attname,a.atttypid,a.atttypmod`;
 
 const PREFIX = `
 select d.original, a.attrelid, a.attnum, b.value ->> 'blocker' as blocker,
@@ -67,7 +76,10 @@ from jsonb_to_recordset($1::text::jsonb)
   left join pg_attribute a on a.attrelid = c.oid and a.attname = d.attname
     and a.attnum > 0 and not a.attisdropped and format_type(a.atttypid,a.atttypmod) = d.datatype
   cross join lateral jsonb_array_elements(d.blockers) b
-where not exists (select from (${OBJECTS}) owned where to_jsonb(owned) = b.value)
+where (b.value ->> 'blocker' not like 'view %' and exists (
+  select from jsonb_to_recordset($2::text::jsonb) as r(schema name, name name)
+  where r.schema = d.nspname and r.name = d.relname))
+  or not exists (select from (${OBJECTS}) owned where to_jsonb(owned) = b.value)
 order by d.original, blocker`;
 
 const LIVE = `
@@ -94,15 +106,32 @@ type Protection = {
   readonly canRecordCurrent: boolean;
 };
 
+// Let Postgres deparse views under Dev's table names. The prefix slots survive rollback.
+async function prefixColumns(
+  shadow: Session,
+  tracking: TrackingSchema,
+  declared: readonly Rename[],
+  candidates: readonly DriverRow[],
+) {
+  const indexes = new Set(candidates.map((row) => row["view_rename"]));
+  const tables = declared.filter((_, index) => indexes.has(index));
+  const renames =
+    tables.length === 0 ? [] : appliedRenames(tables, await introspect(shadow, tracking));
+  const read = (db: Queryable) =>
+    db.query(PREFIX, [JSON.stringify(candidates), JSON.stringify(renames)]);
+  return renames.length === 0 ? read(shadow) : withRenames(shadow, renames, read);
+}
+
 export async function protectedColumns(
   dev: Queryable,
-  shadow: Queryable,
-  tracking: string,
+  shadow: Session,
+  tracking: TrackingSchema,
+  declared: readonly Rename[],
 ): Promise<Protection | undefined> {
-  const candidates = await dev.query(CANDIDATES, [tracking]);
+  const candidates = await dev.query(CANDIDATES, [tracking.name, JSON.stringify(declared)]);
   const [first] = candidates.rows;
   if (first === undefined) return undefined;
-  const { rows } = await shadow.query(PREFIX, [JSON.stringify(candidates.rows)]);
+  const { rows } = await prefixColumns(shadow, tracking, declared, candidates.rows);
   const columns = new Map<string, Column>();
   for (const row of rows) {
     const original = String(row["original"]);
@@ -123,7 +152,7 @@ export async function protectedColumns(
     columns: [...columns.values()],
     context: {
       dev,
-      tracking,
+      tracking: tracking.name,
       ddl: first["ddl"] === true,
       builtinText: first["builtin_text"] === true,
       publicPath: rows[0]?.["public_path"] === true,

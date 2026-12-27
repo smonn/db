@@ -161,6 +161,41 @@ it("allows a file-owned view to be dropped when Dev already has the renamed tabl
   ).toStrictEqual([{ view: null }]);
 });
 
+async function dropRenamedView(committed: string, drift: string) {
+  const generate = await setup(
+    "alter table public.users rename to people;" + drift,
+    "create view public.emails as select email from public.users;" + committed,
+  );
+  await define(`people: defineTable(c => ({ id: c.text() }), () => ({ renamedFrom: "users" }))`);
+
+  return generate(
+    [],
+    "alter table if exists public.users rename to people; drop view public.emails; alter table public.people drop column email;",
+  );
+}
+
+it("limits the renamed view exemption to the view, even on the same column", async () => {
+  const result = await dropRenamedView("comment on column public.users.email is 'private';", "");
+
+  expectBlocked(result, "public.people.email, dropped in current.sql", "column comment 'private'");
+  expect(result.document).toHaveProperty(
+    "error.message",
+    expect.not.stringContaining("view public.emails"),
+  );
+});
+
+it("protects a changed view on the original slot after Dev renamed its table", async () => {
+  const result = await dropRenamedView(
+    "",
+    "create or replace view public.emails as select email from public.people where email is not null;",
+  );
+
+  expectBlocked(result, "public.people.email, dropped in current.sql", "view public.emails");
+  expect((await db.driver.query("select * from public.emails")).rows).toStrictEqual([
+    { email: "secret" },
+  ]);
+});
+
 it("sees the new relation even when the replacement has the original slot number", async () => {
   const generate = await setup(protect);
   const before = await state();

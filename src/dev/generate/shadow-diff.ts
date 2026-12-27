@@ -46,7 +46,10 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
     driver,
     connect,
     async (databases) => {
-      const finishReplay = await replayInShadow(databases.shadow, driver, tracking, plan);
+      const finishReplay = await replayInShadow(databases.shadow, driver, tracking, {
+        ...plan,
+        declared: definition.renames,
+      });
       await databases.definition.execute(
         await definitionSql(databases.definition, definition.catalog),
       );
