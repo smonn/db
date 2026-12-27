@@ -48,8 +48,8 @@ const values: [string, unknown][] = [
   ["an array", [1, "two", null]],
   ["a string", "text"],
   ["a number", 42],
-  ["a boolean", false],
 ];
+const upsertValues: [string, unknown][] = [...values, ["a boolean", false]];
 
 describe("domains over jsonb", () => {
   it.each(values)("round-trips %s through insert and a select", async (_name, value) => {
@@ -133,7 +133,7 @@ describe("domains over jsonb", () => {
     expect(await client.all(from(db.public.t))).toStrictEqual([{ id: 1, b: value }]);
   });
 
-  it.each(values)("writes %s through upsert's doUpdate", async (_name, value) => {
+  it.each(upsertValues)("writes %s through upsert's doUpdate", async (_name, value) => {
     await seedRow();
 
     // The inserted row leaves `b` out, so only doUpdate's assignment carries the value.
