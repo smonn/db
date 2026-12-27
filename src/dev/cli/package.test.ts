@@ -23,13 +23,19 @@ function field(value: unknown, key: string): unknown {
 const config: unknown = await import(pathToFileURL(join(repo, "tsdown.config.ts")).href);
 const entries = stringRecord(field(field(config, "default"), "entry"), "tsdown.config.ts entry");
 
-const CONSUMER = `import { defineDatabase, type Fragment } from "@smonn/db";
+const CONSUMER = `import { defineDatabase, defineTable, type Fragment } from "@smonn/db";
 import { defineConfig, WatcherLockedError, type Config } from "@smonn/db/dev";
 import { nodeMigrationSource } from "@smonn/db/node";
 import { postgresJsDriver } from "@smonn/db/postgres-js";
 
 export const used: unknown[] = [defineDatabase, defineConfig, nodeMigrationSource, postgresJsDriver, WatcherLockedError];
 export type Used = [Fragment, Config];
+
+// @ts-expect-error -- an unknown key is present even without exactOptionalPropertyTypes.
+defineTable((c) => ({ a: c.integer(), b: c.integer() }), (t) => ({ primaryKey: [t.a, t.b], uniques: undefined }));
+declare const extras: () => { name: string } | { name: string; uniques: undefined };
+// @ts-expect-error -- one branch returns an unknown key.
+defineTable((c) => ({ id: c.integer() }), extras);
 `;
 
 const packed = usePackedPackage();

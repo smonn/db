@@ -4,7 +4,13 @@ import { declaredForeignKeysOf } from "./foreign-keys.ts";
 import { generationsOf } from "./generations.ts";
 import { indexesOf } from "./indexes.ts";
 import type { ColumnRefs } from "./refs.ts";
-import type { ExtrasArgs, KeyOf, KeySetsOf, UninferredColumns } from "./table-extras.ts";
+import type {
+  ExtrasArgs,
+  KeyOf,
+  KeySetsOf,
+  TableExtraKey,
+  UninferredColumns,
+} from "./table-extras.ts";
 import { keyColumns, refsOf, type RuntimeRefs, uniquesOf } from "./table-keys.ts";
 import type { TableDefinition } from "./table.ts";
 
@@ -65,22 +71,30 @@ function sqlNameOf(declared: unknown): string | undefined {
   throw new TypeError("The table's name takes its SQL name as a string");
 }
 
-type Extras = {
-  readonly primaryKey?: unknown;
-  readonly unique?: unknown;
-  readonly foreignKeys?: unknown;
-  readonly indexes?: unknown;
-  readonly generated?: unknown;
-  readonly renamedFrom?: unknown;
-  readonly name?: unknown;
-};
+const EXTRA_KEYS = new Set<PropertyKey>([
+  "primaryKey",
+  "unique",
+  "foreignKeys",
+  "indexes",
+  "generated",
+  "renamedFrom",
+  "name",
+] satisfies TableExtraKey[]);
+
+type Extras = Partial<Readonly<Record<TableExtraKey, unknown>>>;
 
 function declaredExtras<C extends Columns>(
   own: ReturnType<typeof refsOf>,
   extras: ((t: ColumnRefs<C>) => Extras) | undefined,
 ): Extras | undefined {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- refsOf builds one Ref per key; "~table" exists only in types.
-  return extras?.(own as unknown as ColumnRefs<C>);
+  const declared = extras?.(own as unknown as ColumnRefs<C>);
+  if (declared === undefined) return undefined;
+  const unexpected = Reflect.ownKeys(declared).find((key) => !EXTRA_KEYS.has(key));
+  if (unexpected !== undefined) {
+    throw new TypeError(`The table's second callback does not take "${String(unexpected)}"`);
+  }
+  return declared;
 }
 
 function keysOf(columns: Columns, own: RuntimeRefs, declared: Extras | undefined) {
