@@ -11,6 +11,7 @@ export type ReplayBlockersTarget = DevDiffTarget & {
   readonly driver: Driver;
   readonly connect: Connect;
   readonly shadowOptions: ShadowOptions;
+  readonly replayBlockers: string | undefined;
 };
 
 /**
@@ -27,6 +28,7 @@ export async function refuseReplayBlockers(
   applied: readonly MigrationFile[],
 ): Promise<void> {
   const { driver } = target;
+  if (target.replayBlockers !== undefined) throw new UnmodeledBlockerError(target.replayBlockers);
   const candidates = await driver.transaction(async (tx) => {
     const { from, renames } = await diffToShadow(tx, target);
     return blockersIn(tx, diff(from, target.shadow, renames).scans);

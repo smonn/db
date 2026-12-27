@@ -1,11 +1,11 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
-import { migrate } from "../../runtime/migrator/index.ts";
-import type { Connect, Driver, MigrationSource, Queryable } from "../../runtime/ports/index.ts";
+import type { Connect, Driver, Queryable } from "../../runtime/ports/index.ts";
 import { namesOf, type Catalog, type CatalogDefinition, type Rename } from "../catalog/index.ts";
 import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { unmodeledBlockers } from "./blockers.ts";
+import { replayInShadow, type ShadowPlan } from "./replay-in-shadow.ts";
 import { renameInShadow, withRenames } from "./shadow-renames.ts";
 import { leftoverAfter, verifyInShadow } from "./verify.ts";
 
@@ -13,8 +13,8 @@ export type ShadowDiffOptions = {
   /** The Dev database, which creates and drops the Shadow and Definition databases. */
   readonly driver: Driver;
   readonly connect: Connect;
-  /** The Committed migrations, replayed into the Shadow database. */
-  readonly source: MigrationSource;
+  /** Where to start observing the verified chain for Dev-only losses. */
+  readonly plan: ShadowPlan;
   readonly definition: CatalogDefinition;
   readonly tracking: TrackingSchema;
   readonly shadowOptions: ShadowOptions;
@@ -23,6 +23,7 @@ export type ShadowDiffOptions = {
 };
 
 export type ShadowDiff = Diff & {
+  readonly replayBlockers: string | undefined;
   /** With `edited`, the differences from the Definition that the edit leaves, as a message. */
   readonly leftover?: string | undefined;
   /**
@@ -40,12 +41,12 @@ export type ShadowDiff = Diff & {
  * Either way the Shadow ends holding the Current migration.
  */
 export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
-  const { driver, connect, source, definition, tracking } = options;
+  const { driver, connect, plan, definition, tracking } = options;
   return withShadowDatabases(
     driver,
     connect,
     async (databases) => {
-      await migrate({ driver: databases.shadow, source, trackingSchema: tracking.name });
+      const finishReplay = await replayInShadow(databases.shadow, driver, tracking, plan);
       await databases.definition.execute(
         await definitionSql(databases.definition, definition.catalog),
       );
@@ -61,7 +62,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
           tracking,
           handEdited: true,
         });
-        return { ...result, ...after };
+        return { ...result, ...after, replayBlockers: await finishReplay(options.edited) };
       }
       await refuseUnreadIndexes(definition.catalog, target, {
         shadow: databases.shadow,
@@ -75,7 +76,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
       );
       if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
       const shadow = await verifyInShadow(databases.shadow, result.sql, target, tracking);
-      return { ...result, shadow };
+      return { ...result, shadow, replayBlockers: await finishReplay(result.sql) };
     },
     options.shadowOptions,
   );

@@ -2,7 +2,6 @@ import {
   acquireMigrationLock,
   CURRENT_FILENAME,
   matchingPrefix,
-  parseMigration,
   splitCurrentHeader,
   type CurrentMigration,
   type ParsedMigration,
@@ -10,6 +9,7 @@ import {
   type TrackingSchema,
   UnmodeledBlockerError,
 } from "../../runtime/internal/index.ts";
+import { loadVerifiedMigrations } from "../../runtime/migrator/index.ts";
 import type {
   Driver,
   MigrationFile,
@@ -21,6 +21,7 @@ import { applyDevDiff } from "./dev-diff.ts";
 import { hazardsIn, type HazardLine } from "./hazards.ts";
 import { compareRecorded, type RecordedChain } from "./recorded-chain.ts";
 import { refuseReplayBlockers, type ReplayBlockersTarget } from "./replay-blockers.ts";
+import type { ShadowPlan } from "./replay-in-shadow.ts";
 import { replay, requireDevDatabase, resetDevDatabase } from "./reset.ts";
 
 /** A Hazard in a Committed file that the catch-up applied. */
@@ -46,6 +47,7 @@ export type DevDatabaseOutcome =
 export type CatchUpTarget = ReplayBlockersTarget & {
   readonly source: MigrationSource;
   readonly committed: readonly MigrationFile[];
+  readonly plan: CatchUpPlan;
 };
 
 /** The tracking rows a catch-up writes beside its steps. */
@@ -88,9 +90,8 @@ export async function catchUp(
   target: CatchUpTarget,
   current?: CurrentMigration,
 ): Promise<DevDatabaseOutcome> {
-  const { driver, source, tracking, committed } = target;
-  const chain = committed.map((file) => parseMigration(file));
-  const path = await choosePath(driver, tracking, chain, current);
+  const { driver, source, tracking, plan } = target;
+  const path = plan.path(current);
   switch (path.kind) {
     // Stryker disable next-line StringLiteral: 1 survivor: equivalent, since the default returns `path` too.
     case "none":
@@ -101,7 +102,7 @@ export async function catchUp(
     case "replay":
       return replayNew(target, { migrations: path.pending, current });
     case "diff":
-      return diffDev(target, { migrations: chain, current, replace: true }, path.skipped);
+      return diffDev(target, { migrations: plan.chain, current, replace: true }, path.skipped);
     // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since the type forbids any other kind.
     default:
       return path satisfies never;
@@ -114,15 +115,34 @@ type CatchUpPath =
   | { readonly kind: "replay"; readonly pending: readonly ParsedMigration[] }
   | { readonly kind: "diff"; readonly skipped: readonly string[] };
 
-async function choosePath(
+type CatchUpPlan = ShadowPlan & {
+  path(current: CurrentMigration | undefined): CatchUpPath;
+};
+
+export async function prepareCatchUp(
   driver: Driver,
   tracking: TrackingSchema,
-  chain: readonly ParsedMigration[],
-  current: CurrentMigration | undefined,
-): Promise<CatchUpPath> {
-  // `lockDevDatabase` let an unmarked Database through only when it holds nothing to keep.
-  if (!(await tracking.hasCurrentTable(driver))) return { kind: "reset" };
-  return pathFrom(await readTracked(driver, tracking), chain, current);
+  source: MigrationSource,
+  edited: string | undefined,
+): Promise<CatchUpPlan> {
+  const chain = await loadVerifiedMigrations(source);
+  if (!(await tracking.hasCurrentTable(driver)))
+    return { chain, path: () => ({ kind: "reset" }), prefix: undefined };
+  const tracked = await readTracked(driver, tracking);
+  const state = tracked.intact ? compareRecorded(tracked.recorded, chain) : "diverged";
+  const pending = chain.slice(tracked.recorded.length);
+  const prefix = canReplay(state, tracked.current, pending, edited)
+    ? tracked.recorded.length
+    : undefined;
+  return {
+    chain,
+    prefix,
+    path(current) {
+      if (state === "match" && tracked.current === current?.hash) return { kind: "none" };
+      if (prefix !== undefined) return { kind: "replay", pending };
+      return { kind: "diff", skipped: skippedFiles(tracked.recorded, chain, current) };
+    },
+  };
 }
 
 type Tracked = {
@@ -141,18 +161,6 @@ async function readTracked(driver: Driver, tracking: TrackingSchema): Promise<Tr
   return { recorded: unfinished ? recorded.slice(0, -1) : recorded, intact: !unfinished, current };
 }
 
-function pathFrom(
-  tracked: Tracked,
-  chain: readonly ParsedMigration[],
-  current: CurrentMigration | undefined,
-): CatchUpPath {
-  const state = tracked.intact ? compareRecorded(tracked.recorded, chain) : "diverged";
-  if (state === "match" && tracked.current === current?.hash) return { kind: "none" };
-  const pending = chain.slice(tracked.recorded.length);
-  if (canReplay(state, tracked.current, pending, current)) return { kind: "replay", pending };
-  return { kind: "diff", skipped: skippedFiles(tracked.recorded, chain, current) };
-}
-
 /**
  * Whether the Dev database holds a prefix of the chain and no Current migration, and every file to
  * replay can share one transaction (ADR-0020).
@@ -161,13 +169,13 @@ function canReplay(
   state: RecordedChain,
   recordedCurrent: string | undefined,
   pending: readonly ParsedMigration[],
-  current: CurrentMigration | undefined,
+  current: string | undefined,
 ): boolean {
   return (
     state !== "diverged" &&
     recordedCurrent === undefined &&
     pending.every((migration) => !migration.noTransaction) &&
-    (current === undefined || !splitCurrentHeader(current.body).noTransaction)
+    (current === undefined || !splitCurrentHeader(current).noTransaction)
   );
 }
 

@@ -12,9 +12,9 @@ const db = useTestDatabase();
 const MIGRATIONS = "db/migrations";
 
 // The whole message: the fix is on the Dev database first, and a reset names what it wipes.
-function refusal(verb: string, blocker: string): string {
+function refusal(change: string, blocker: string): string {
   return `the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:
-  table column public.lines.total, which it ${verb}:
+  table column public.lines.total, ${change}:
     ${blocker}
 Generate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.`;
 }
@@ -46,14 +46,16 @@ const cases = [
     target: derived,
     pulled: REBUILD,
     dependent: "alter table public.lines add constraint positive check (total > 0)",
-    message: refusal("rebuilds", "table constraint positive on public.lines"),
+    message: refusal("which it rebuilds", "table constraint positive on public.lines"),
+    replay: refusal("dropped in 000002-change.sql", "table constraint positive on public.lines"),
   },
   {
     name: "drops a column",
     target: withoutTotal,
     pulled: DROP,
     dependent: "create view public.totals as select total from public.lines",
-    message: refusal("drops", "view public.totals"),
+    message: refusal("which it drops", "view public.totals"),
+    replay: refusal("which it drops", "view public.totals"),
   },
 ] as const;
 
@@ -123,7 +125,7 @@ describe.each(cases)(
 
       const result = generateWith(fileSystem, c.target);
 
-      await expect(result).rejects.toHaveProperty("message", c.message);
+      await expect(result).rejects.toHaveProperty("message", c.replay);
       expect(await devState()).toStrictEqual(before);
     });
   },
@@ -184,7 +186,7 @@ describe("a catch-up that replays a rebuild past a Committed CHECK and a Dev-onl
 
     await expect(generateWith(fileSystem, derived)).rejects.toHaveProperty(
       "message",
-      refusal("drops", "view public.totals"),
+      refusal("which it drops", "view public.totals"),
     );
   });
 });
