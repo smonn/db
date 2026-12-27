@@ -111,16 +111,13 @@ type CheckedExtraKeys<Args> = Args extends [(t: never) => infer Given]
   ? Record<Exclude<DeclaredKeys<Given>, TableExtraKey>, never>
   : unknown;
 
-// An index signature on one branch would otherwise forbid even "name" on another.
-type DeclaredKeys<T> = T extends unknown ? keyof { [K in keyof T as LiteralKey<K>]: never } : never;
+type DeclaredKeys<T> = T extends unknown
+  ? keyof { [K in keyof T as ConcreteKey<K>]: never }
+  : never;
 
-type LiteralKey<K> = string extends K
-  ? never
-  : number extends K
-    ? never
-    : symbol extends K
-      ? never
-      : K;
+// Making a concrete key optional weakens the record. An index signature already allows no keys.
+type ConcreteKey<K extends PropertyKey> =
+  Partial<Record<K, unknown>> extends Record<K, unknown> ? never : K;
 
 type ListedRefs<Entry> = Entry extends { readonly columns: infer Listed } ? Listed : Entry;
 
