@@ -11,6 +11,15 @@ export const HAZARD_KINDS = [
 
 export type HazardKind = (typeof HAZARD_KINDS)[number];
 
+type Subsequences<Kinds extends readonly HazardKind[]> = Kinds extends readonly [
+  infer First extends HazardKind,
+  ...infer Rest extends readonly HazardKind[],
+]
+  ? Subsequences<Rest> | readonly [First, ...Subsequences<Rest>]
+  : readonly [];
+
+export type OrderedHazards = Subsequences<typeof HAZARD_KINDS>;
+
 /** A risk one generated statement carries, which generate returns so the CLI can print and gate it. */
 export type Hazard = {
   readonly kind: HazardKind;
@@ -19,22 +28,22 @@ export type Hazard = {
 };
 
 /** A rewrite holds ACCESS EXCLUSIVE while it copies the table, so it carries both kinds. */
-export const REWRITE: readonly HazardKind[] = ["rewrite", "access_exclusive_lock"];
+export const REWRITE = ["rewrite", "access_exclusive_lock"] as const;
 /**
  * Adding a foreign key to an existing table scans it while holding SHARE ROW EXCLUSIVE on it and
  * on the table it points at, which blocks writes but not reads.
  */
-export const WRITE_LOCK: readonly HazardKind[] = ["share_row_exclusive_lock"];
+export const WRITE_LOCK = ["share_row_exclusive_lock"] as const;
 /** Creating an index on an existing table holds SHARE on it, which blocks writes but not reads. */
-export const INDEX_LOCK: readonly HazardKind[] = ["share_lock"];
+export const INDEX_LOCK = ["share_lock"] as const;
 /**
  * Every `ALTER TABLE` takes ACCESS EXCLUSIVE, but only a scan or an index build holds it for
  * work that grows with the table, so only those carry the kind.
  */
-export const LONG_LOCK: readonly HazardKind[] = ["access_exclusive_lock"];
+export const LONG_LOCK = ["access_exclusive_lock"] as const;
 
 /** Adding a check or NOT NULL to a domain scans each column of it under SHARE (ADR-0021). */
-export const DOMAIN_SCAN_LOCK: readonly HazardKind[] = ["share_lock"];
+export const DOMAIN_SCAN_LOCK = ["share_lock"] as const;
 
 /** What `retypeHazards` reads of a domain. */
 export type DomainType = {
@@ -93,6 +102,15 @@ type NamedTypes = {
   readonly domains: ReadonlyMap<string, DomainType>;
 };
 
+const LOSS_AND_REWRITE = ["data_loss", ...REWRITE] as const;
+
+type RetypeHazards =
+  | readonly []
+  | readonly ["data_loss"]
+  | typeof REWRITE
+  | typeof LOSS_AND_REWRITE
+  | typeof HAZARD_KINDS;
+
 /**
  * The hazards of `alter column ... type` from `before` to `after`, with no `USING`. `enums` holds
  * the types spelled as enums, and `domains` each domain by its spelling. A type the diff doesn't
@@ -103,11 +121,11 @@ export function retypeHazards(
   after: string,
   enums: ReadonlySet<string> = new Set(),
   domains: ReadonlyMap<string, DomainType> = new Map(),
-): readonly HazardKind[] {
+): OrderedHazards {
   return typeHazards(before, after, { enums, domains });
 }
 
-function typeHazards(before: string, after: string, named: NamedTypes): readonly HazardKind[] {
+function typeHazards(before: string, after: string, named: NamedTypes): RetypeHazards {
   const domain = domainRetypeHazards(before, after, named.domains);
   if (domain !== undefined) return domain;
   const fromElement = elementOf(before);
@@ -119,11 +137,7 @@ function typeHazards(before: string, after: string, named: NamedTypes): readonly
 }
 
 // Scalar to array and back stay unparsed, which gets every hazard.
-function scalarHazards(
-  before: string,
-  after: string,
-  enums: ReadonlySet<string>,
-): readonly HazardKind[] {
+function scalarHazards(before: string, after: string, enums: ReadonlySet<string>): RetypeHazards {
   if (enums.has(before) || enums.has(after)) return enumRetypeHazards(before, after, enums);
   const from = parse(before);
   const to = parse(after);
@@ -136,7 +150,7 @@ function domainRetypeHazards(
   before: string,
   after: string,
   domains: ReadonlyMap<string, DomainType>,
-): readonly HazardKind[] | undefined {
+): RetypeHazards | undefined {
   const source = domains.get(before);
   const target = domains.get(after);
   if (source === undefined && target === undefined) return undefined;
@@ -153,17 +167,17 @@ function domainPairHazards(
   after: string,
   source: DomainType | undefined,
   target: DomainType | undefined,
-): readonly HazardKind[] {
+): RetypeHazards {
   const value = source === undefined ? before : source.base;
   if (target === undefined) return value === after ? [] : HAZARD_KINDS;
   if (target.base !== value) return HAZARD_KINDS;
   return target.constrained ? REWRITE : [];
 }
 
-function pairHazards(from: Type, to: Type): readonly HazardKind[] {
+function pairHazards(from: Type, to: Type): RetypeHazards {
   return [
-    ...(losesData(from, to) ? (["data_loss"] as const) : []),
-    ...(rewrites(from, to) ? REWRITE : []),
+    ...(losesData(from, to) ? (["data_loss"] as const) : ([] as const)),
+    ...(rewrites(from, to) ? REWRITE : ([] as const)),
   ];
 }
 
@@ -171,9 +185,10 @@ function pairHazards(from: Type, to: Type): readonly HazardKind[] {
  * Any change to an array's element type rewrites, even `varchar(20)[]` to `varchar(40)[]`, and
  * keeps the element pair's other hazards.
  */
-function arrayRetypeHazards(from: string, to: string, named: NamedTypes): readonly HazardKind[] {
-  const kept = new Set([...typeHazards(from, to, named), ...REWRITE]);
-  return HAZARD_KINDS.filter((kind) => kept.has(kind));
+function arrayRetypeHazards(from: string, to: string, named: NamedTypes): RetypeHazards {
+  const hazards = typeHazards(from, to, named);
+  if (hazards === HAZARD_KINDS) return HAZARD_KINDS;
+  return hazards[0] === "data_loss" ? LOSS_AND_REWRITE : REWRITE;
 }
 
 /**
@@ -185,7 +200,7 @@ function enumRetypeHazards(
   before: string,
   after: string,
   enums: ReadonlySet<string>,
-): readonly HazardKind[] {
+): RetypeHazards {
   const known = (type: string): boolean =>
     enums.has(type) || /^(?:text|character varying(?:\(\d+\))?|character(?:\(\d+\))?)$/u.test(type);
   return known(before) && known(after) ? REWRITE : HAZARD_KINDS;

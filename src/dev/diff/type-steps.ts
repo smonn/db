@@ -9,7 +9,7 @@ import {
   type LabelRename,
 } from "../catalog/index.ts";
 import { labelPosition, quoteLiteral } from "./enums.ts";
-import { DOMAIN_SCAN_LOCK, type HazardKind } from "./hazards.ts";
+import { DOMAIN_SCAN_LOCK, type OrderedHazards } from "./hazards.ts";
 import { renameSql } from "./rename-sql.ts";
 import type { FactOf } from "./statements.ts";
 
@@ -18,7 +18,7 @@ type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 /** The shape of a step in `actions.ts`, which imports this module, so it can't import its type. */
 type TypeStep<F, Carries = unknown> = {
   readonly render: (fact: F, catalogs: Catalogs, action: Carries) => string;
-  readonly hazards: (action: { readonly fact: F }) => readonly HazardKind[];
+  readonly hazards: (action: { readonly fact: F }) => OrderedHazards;
 };
 
 /** The kind of fact each type action acts on. */
@@ -53,9 +53,9 @@ export type TypeCarries = {
   "drop replaced type": { readonly aside: string };
 };
 
-const none = (): readonly HazardKind[] => [];
+const none = (): OrderedHazards => [];
 // Only the catalog changes, but raw casts and code writing the old name break until they deploy.
-const renamed = (): readonly HazardKind[] => ["rename"];
+const renamed = (): OrderedHazards => ["rename"];
 
 function checkClause(check: FactOf<"domain check">): string {
   return `constraint ${quoteIdentifier(check.name)} check (${check.payload.expression})`;

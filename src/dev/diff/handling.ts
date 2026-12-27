@@ -1,4 +1,7 @@
+import type { Key } from "../catalog/index.ts";
 import type { Action, Catalogs } from "./actions.ts";
+
+type ParentCovers<F> = F extends { readonly parent: Key } ? boolean : false;
 
 /**
  * What the diff does with one kind of fact. Every field is required, so a new `Fact` kind fails to
@@ -6,10 +9,10 @@ import type { Action, Catalogs } from "./actions.ts";
  */
 export type Handling<F extends { readonly kind: string }> = {
   /** Whether dropping the parent drops this fact too, so it needs no action of its own. */
-  readonly parentDropCovers: boolean;
+  readonly parentDropCovers: ParentCovers<F>;
   readonly drop: (fact: F, catalogs: Catalogs) => Action[];
   /** Whether creating the parent creates this fact inline, so it needs no action of its own. */
-  readonly parentCreateCovers: boolean;
+  readonly parentCreateCovers: ParentCovers<F>;
   readonly create: (fact: F, catalogs: Catalogs) => Action[];
   /** Whether a changed payload drops the fact and creates it again, rather than altering it. */
   readonly replacedOnChange: boolean;
