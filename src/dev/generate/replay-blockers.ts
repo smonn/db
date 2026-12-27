@@ -1,6 +1,7 @@
 import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
 import type { Connect, Driver, MigrationFile } from "../../runtime/ports/index.ts";
+import { keyAt } from "../catalog/index.ts";
 import { diff } from "../diff/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { blockerMessage, DEV_WORDING, type Blocker } from "./blockers.ts";
@@ -29,12 +30,17 @@ export async function refuseReplayBlockers(
   target: ReplayBlockersTarget,
   applied: readonly MigrationFile[],
 ): Promise<void> {
-  const others = await additionalBlockers(target, applied).catch((cause: unknown) => {
-    // A hand edit can leave the declared rename target absent from the endpoint scan.
-    const known = blockerMessage(target.replayBlockers, DEV_WORDING);
-    if (known === undefined) throw cause;
-    throw new UnmodeledBlockerError(known, { cause });
-  });
+  // A hand edit can omit a declared rename. Scan the endpoints without that rename.
+  const declared =
+    target.replayBlockers.length === 0
+      ? target.declared
+      : target.declared.filter((rename) => {
+          if (rename.kind === "table") return target.shadow.has(keyAt(rename.schema, rename.name));
+          if (rename.kind === "column")
+            return target.shadow.has(keyAt(rename.schema, rename.table, rename.name));
+          return true;
+        });
+  const others = await additionalBlockers({ ...target, declared }, applied);
   const message = blockerMessage([...target.replayBlockers, ...others], DEV_WORDING);
   if (message !== undefined) throw new UnmodeledBlockerError(message);
 }
