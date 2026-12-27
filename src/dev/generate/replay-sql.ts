@@ -18,9 +18,10 @@ export type ReplayContext = {
 
 // Keep quoted identifiers distinct from keywords. In particular, "integer" can name a domain.
 function word(token: string): string {
-  if (/^"[a-z_][a-z_0-9]{0,62}"$/u.test(token)) return "@" + token.slice(1, -1);
+  const identifier = /"([a-z_][a-z_0-9]{0,62})"/u.exec(token);
+  if (identifier?.[0] === token) return "@" + identifier[1];
   if (/^[A-Za-z_]\w{0,62}$/u.test(token)) return token.toLowerCase();
-  return /^(?:[0-9.,=()]|'\w*'|\$\$\w*\$\$)$/u.test(token) ? token : "?";
+  return /^[0-9.,=()]$/u.test(token) ? token : "?";
 }
 
 function* statements(sql: string): Generator<string> {
@@ -84,12 +85,10 @@ function alter(context: ReplayContext, target: Target, table: ReplayTable) {
   return true;
 }
 
-function createIndex(context: ReplayContext, table: ReplayTable, command: string, target: Target) {
-  const index = /^create index @?(\w+) on$/u.exec(command);
+function createIndex(context: ReplayContext, table: ReplayTable, index: string, target: Target) {
   const column = /^\( @?(\w+) \)$/u.exec(target.action);
-  if (index === null || column === null || table.columns.get(column[1]!)?.type !== INTEGER)
-    return false;
-  context.indexes.add(target.schema + "." + index[1]);
+  if (column === null || table.columns.get(column[1]!)?.type !== INTEGER) return false;
+  context.indexes.add(target.schema + "." + index);
   return true;
 }
 
@@ -99,21 +98,26 @@ async function resolve(context: ReplayContext, { schema, name, key }: Target) {
   return context.tables.get(key);
 }
 
-function tableEffect(context: ReplayContext, target: Target, command: string) {
+function tableEffect(
+  context: ReplayContext,
+  target: Target,
+  command: string,
+  index: string | undefined,
+) {
   const { action, key } = target;
   if (command === "drop index") return action === "" && context.indexes.delete(key);
   if (command === "create table") {
     context.tables.set(key, undefined);
     return context.builtinText && /^\( @?\w+ text(?: , @?\w+ text)* \)$/u.test(action);
   }
-  return existingTable(context, target, command);
+  return existingTable(context, target, index);
 }
 
-async function existingTable(context: ReplayContext, target: Target, command: string) {
+async function existingTable(context: ReplayContext, target: Target, index: string | undefined) {
   const table = await resolve(context, target);
   if (table === undefined) return false;
-  if (command === "alter table") return alter(context, target, table);
-  return createIndex(context, table, command, target);
+  if (index === undefined) return alter(context, target, table);
+  return createIndex(context, table, index, target);
 }
 
 function permitted(context: ReplayContext, schema: string) {
@@ -128,18 +132,23 @@ function proven(statement: string, context: ReplayContext) {
   )
     return true;
   const match =
-    /^(alter table|create table|create index @?\w+ on|drop index) (?:@?(\w+) \. )?@?(\w+)(?: (.+))?$/u.exec(
+    /(alter table|create table|create index @?(\w+) on|drop index) (?:@?(\w+) \. )?@?(\w+)(?: (.+))?/u.exec(
       statement,
     );
-  if (match === null) return false;
+  if (match?.[0] !== statement) return false;
   return proveTarget(context, match);
 }
 
 function proveTarget(context: ReplayContext, match: RegExpExecArray) {
-  if (match[2] === undefined && !context.publicPath) return false;
-  const [, command, schema = "public", name, action = ""] = match;
+  if (match[3] === undefined && !context.publicPath) return false;
+  const [, command, index, schema = "public", name, action = ""] = match;
   if (!permitted(context, schema)) return false;
-  return tableEffect(context, { schema, name: name!, key: schema + "." + name, action }, command!);
+  return tableEffect(
+    context,
+    { schema, name: name!, key: schema + "." + name, action },
+    command!,
+    index,
+  );
 }
 
 export async function survivesReplay(
