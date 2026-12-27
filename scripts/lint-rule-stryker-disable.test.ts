@@ -1,14 +1,5 @@
-import { RuleTester } from "oxlint/plugins-dev";
-import { describe, it } from "vitest";
 import plugin from "./lint-plugin.ts";
-
-// oxlint-disable-next-line typescript/strict-void-return -- RuleTester ignores what describe returns.
-RuleTester.describe = describe;
-RuleTester.it = it;
-
-const tester = new RuleTester({
-  languageOptions: { sourceType: "module", parserOptions: { lang: "ts" } },
-});
+import { tester } from "./rule-tester.test-helper.ts";
 
 const directive =
   "// Stryker disable next-line StringLiteral: 1 survivor: the label is never shown";
