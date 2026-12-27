@@ -154,7 +154,9 @@ function entryOf(value: unknown): RefEntry | undefined {
 function refOf(source: ColumnSource, definition: Column): AnyRef {
   const { table, key: name, alias } = source;
   const column = () => columnSql(source);
-  const comparable = () => comparedColumn(table, name, definition, column());
+  const element = (value: unknown) => elementParam(table, name, definition, value);
+  const comparable = (cast?: "array") =>
+    comparedColumn(table, name, definition, { sql: column(), cast });
   const compared = {
     alias,
     column: table.columnNames[name] ?? name,
@@ -187,8 +189,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       predicate(
         () => fragment`${comparable()} <> all(${encodeList(table, name, definition, values)})`,
       ),
-    includes: (value) =>
-      predicate(() => fragment`${elementParam(table, name, definition, value)} = any(${column()})`),
+    includes: (value) => predicate(() => fragment`${element(value)} = any(${comparable("array")})`),
     like: (pattern) => predicate(() => fragment`${column()} like ${pattern}`),
     ilike: (pattern) => predicate(() => fragment`${column()} ilike ${pattern}`),
     ...sortable(() => qualifiedColumn(source)),

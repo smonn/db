@@ -175,26 +175,29 @@ export function comparedParam(
   return fragment`${param}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
 }
 
+function enumCastSuffix(array: boolean): Fragment {
+  return array ? fragment`[]` : fragment``;
+}
+
 /**
- * The column as a comparison reads it. Postgres has no operator for a domain over an enum, not
- * even with itself, so the column is read as its enum. That is a relabel with no work to do, so the
- * planner still matches the column's index.
+ * Postgres cannot compare enum domains directly. The scalar cast is a relabel, so the planner
+ * still matches the column's index. For `includes`, cast the array so ANY sees enum elements.
  */
 export function comparedColumn(
   table: Table,
   column: string,
   definition: Column,
-  sql: Fragment,
+  { sql, cast }: { readonly sql: Fragment; readonly cast: "array" | undefined },
 ): Fragment {
   const { array, domainType } = definition.state;
-  if (array || domainType === undefined) return sql;
+  if (array !== (cast === "array") || domainType === undefined) return sql;
   const { enumType } = domainType.base;
   if (enumType === undefined) return sql;
   const domain = table.domainNames.get(domainType);
   if (domain === undefined) throw missingFromDatabase(table, column, "domain");
   const named = table.enumNames.get(enumType);
   if (named === undefined) throw missingFromDatabase(table, column, "enum");
-  return fragment`${sql}::${identifier(named.schema)}.${identifier(named.name)}`;
+  return fragment`${sql}::${identifier(named.schema)}.${identifier(named.name)}${enumCastSuffix(array)}`;
 }
 
 function readArray(table: Table, column: string, definition: Column, value: unknown): unknown {
