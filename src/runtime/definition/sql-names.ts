@@ -1,4 +1,4 @@
-import { quoteIdentifier } from "../internal/index.ts";
+import { MAX_NAME_BYTES, nameByteLength, quoteIdentifier } from "../internal/index.ts";
 import type { Columns } from "./column.ts";
 import { isDomain, type Domain } from "./domain.ts";
 import { isEnum, type Enum } from "./enum.ts";
@@ -39,12 +39,10 @@ function refuseClashes(named: ReadonlyMap<string, string>, owner: string, fix: s
   }
 }
 
-const MAX_NAME_BYTES = 63;
-
 /** Refuses a name Postgres would reject or truncate; `owner` starts the error. */
 function checkedName(name: unknown, owner: string): string {
   if (typeof name === "string") {
-    const bytes = new TextEncoder().encode(name).length;
+    const bytes = nameByteLength(name);
     if (bytes > 0 && bytes <= MAX_NAME_BYTES) return name;
   }
   throw new Error(

@@ -1,14 +1,13 @@
 import type { Domain } from "../../runtime/definition/index.ts";
+import { MAX_NAME_BYTES, nameByteLength } from "../../runtime/internal/index.ts";
 import { quoted, type CatalogBuilder } from "./catalog.ts";
 import { elementType, type TypeNames } from "./column-type.ts";
 
-const MAX_CHECK_BYTES = 63;
-
 function refuseCheckName(check: string, where: string): void {
   if (check === "") throw new Error(`${where} has an empty check name`);
-  if (new TextEncoder().encode(check).length > MAX_CHECK_BYTES) {
+  if (nameByteLength(check) > MAX_NAME_BYTES) {
     throw new Error(
-      `${where} has the check ${JSON.stringify(check)}, which is over ${MAX_CHECK_BYTES} bytes; Postgres would truncate it`,
+      `${where} has the check ${JSON.stringify(check)}, which is over ${MAX_NAME_BYTES} bytes; Postgres would truncate it`,
     );
   }
 }

@@ -1,10 +1,9 @@
 import type { ParsedMigration } from "./migration-file.ts";
 import type { Queryable } from "../ports/index.ts";
+import { MAX_NAME_BYTES, nameByteLength } from "./name-bytes.ts";
 import { quoteIdentifier } from "./quote-identifier.ts";
 
 export const DEFAULT_TRACKING_SCHEMA = "smonn_db";
-
-const MAX_IDENTIFIER_BYTES = 63;
 
 export type RecordedMigration = {
   readonly filename: string;
@@ -228,8 +227,8 @@ function quoteTrackingSchema(name: string): string {
   if (name.includes("\0")) {
     throw new Error("trackingSchema must not contain a NUL byte");
   }
-  if (new TextEncoder().encode(name).length > MAX_IDENTIFIER_BYTES) {
-    throw new Error(`trackingSchema must be at most ${MAX_IDENTIFIER_BYTES} bytes in UTF-8`);
+  if (nameByteLength(name) > MAX_NAME_BYTES) {
+    throw new Error(`trackingSchema must be at most ${MAX_NAME_BYTES} bytes in UTF-8`);
   }
   if (name.startsWith("pg_")) {
     throw new Error('trackingSchema must not start with "pg_", which Postgres reserves');
