@@ -1,16 +1,18 @@
 import type { Queryable } from "../../runtime/ports/index.ts";
 import type { Blocker } from "./blockers.ts";
-import { replayEffect, type DevTriggers } from "./replay-sql.ts";
+import { replayEffect, type ReplayContext } from "./replay-sql.ts";
 
-// A Dev CHECK or index can reuse a file's name with a different definition.
+// The sequence's relation OID is local to its database, so omit it from the definition.
 // Comments and grants have no pg_depend edge (ADR-0025).
 const OBJECTS = `
   select i.type || ' ' || i.identity as blocker,
     case when k.oid is not null then pg_get_constraintdef(k.oid)
-         when j.indexrelid is not null then pg_get_indexdef(j.indexrelid) end as signature
+         when j.indexrelid is not null then pg_get_indexdef(j.indexrelid)
+         when s.seqrelid is not null then (to_jsonb(s) - 'seqrelid')::text end as signature
   from pg_depend d
     left join pg_constraint k on d.classid = 'pg_constraint'::regclass and k.oid = d.objid
     left join pg_index j on d.classid = 'pg_class'::regclass and j.indexrelid = d.objid
+    left join pg_sequence s on d.classid = 'pg_class'::regclass and s.seqrelid = d.objid
     left join pg_depend o on o.classid = d.classid and o.objid = d.objid and o.deptype = 'i'
     cross join lateral pg_identify_object(coalesce(o.refclassid,d.classid),
       coalesce(o.refobjid,d.objid),coalesce(o.refobjsubid,d.objsubid)) i
@@ -28,13 +30,45 @@ const OBJECTS = `
     format('%s %s', x.grantor, x.is_grantable)
   from aclexplode(a.attacl) x where x.grantee <> c.relowner`;
 
+// Even identical multi-schema paths can resolve a name differently when Dev has extra tables.
+const PUBLIC_PATH = "current_schemas(true) = array['pg_catalog', 'public']::name[]";
+
+// A literal assignment can evaluate a Dev CHECK or index expression. Check UPDATE hooks
+// database-wide because earlier files can rename the table. Marker writes have fixed targets.
 const CANDIDATES = `
+with hooks(relid, inserts, updates, deletes) as (
+  select tgrelid, tgtype & 4 <> 0, tgtype & 16 <> 0, tgtype & 8 <> 0
+  from pg_trigger where not tgisinternal and tgenabled <> 'D'
+  union all
+  select ev_class, ev_type = '3', ev_type = '2', ev_type = '4'
+  from pg_rewrite where ev_enabled <> 'D' and ev_class <> 'pg_catalog.pg_settings'::regclass
+  union all
+  select a.attrelid, true, true, false
+  from pg_attribute a join pg_type t on t.oid = a.atttypid
+    join pg_class c on c.oid = a.attrelid
+  where c.relkind in ('r','p') and t.typtype = 'd' and t.typdefaultbin is not null
+  union all
+  select coalesce(k.conrelid, f.adrelid, j.indrelid, p.polrelid), true, true, p.oid is not null
+  from pg_depend d
+    left join pg_constraint k on d.classid = 'pg_constraint'::regclass and k.oid = d.objid
+    left join pg_attrdef f on d.classid = 'pg_attrdef'::regclass and f.oid = d.objid
+    left join pg_index j on d.classid = 'pg_class'::regclass and j.indexrelid = d.objid
+    left join pg_policy p on d.classid = 'pg_policy'::regclass and p.oid = d.objid
+  where d.refclassid in ('pg_proc'::regclass, 'pg_operator'::regclass)
+    and coalesce(k.conrelid, f.adrelid, j.indrelid, p.polrelid) is not null
+), markers as (
+  select c.relname, h.inserts, h.deletes
+  from hooks h join pg_class c on c.oid = h.relid join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = $1
+)
 select n.nspname, c.relname, a.attname, format_type(a.atttypid,a.atttypmod) as datatype,
   format('%I.%I.%I',n.nspname,c.relname,a.attname) as original,
+  ${PUBLIC_PATH} as public_path,
   exists(select from pg_event_trigger where evtenabled <> 'D') as ddl,
-  exists(select from pg_trigger where not tgisinternal and tgenabled <> 'D' and tgtype & 16 <> 0
-         union all select from pg_rewrite where ev_type = '2' and ev_enabled <> 'D'
-           and ev_class <> 'pg_catalog.pg_settings'::regclass) as updates,
+  exists(select from hooks where updates) as updates,
+  exists(select from markers where relname = 'migrations' and inserts) as record_migration,
+  exists(select from markers where relname = 'current' and deletes) as clear_current,
+  exists(select from markers where relname = 'current' and inserts) as record_current,
   jsonb_agg(distinct to_jsonb(b)) as blockers
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   join pg_attribute a on a.attrelid = c.oid
@@ -44,9 +78,10 @@ where c.relkind in ('r','p') and a.attnum > 0 and not a.attisdropped
 group by n.nspname,c.relname,a.attname,a.atttypid,a.atttypmod`;
 
 const PREFIX = `
-select d.original, a.attrelid, a.attnum, b.value ->> 'blocker' as blocker
+select d.original, a.attrelid, a.attnum, b.value ->> 'blocker' as blocker,
+  d.public_path and ${PUBLIC_PATH} as public_path
 from jsonb_to_recordset($1::text::jsonb)
-  as d(nspname name, relname name, attname name, datatype text, original text, blockers jsonb)
+  as d(nspname name, relname name, attname name, datatype text, original text, blockers jsonb, public_path boolean)
   left join pg_namespace n on n.nspname = d.nspname
   left join pg_class c on c.relnamespace = n.oid and c.relname = d.relname and c.relkind in ('r','p')
   left join pg_attribute a on a.attrelid = c.oid and a.attname = d.attname
@@ -71,7 +106,13 @@ type Column = {
   last: string;
 };
 
-type Protection = { readonly columns: Column[]; readonly triggers: DevTriggers };
+type Protection = {
+  readonly columns: Column[];
+  readonly context: ReplayContext;
+  readonly recordMigration: boolean;
+  readonly clearCurrent: boolean;
+  readonly recordCurrent: boolean;
+};
 
 export async function protectedColumns(
   dev: Queryable,
@@ -98,8 +139,18 @@ export async function protectedColumns(
     column.blockers.push(String(row["blocker"]));
     columns.set(original, column);
   }
-  const triggers = { ddl: first["ddl"] === true, updates: first["updates"] === true };
-  return { columns: [...columns.values()], triggers };
+  const context = {
+    ddl: first["ddl"] === true,
+    updates: first["updates"] === true,
+    publicPath: rows[0]?.["public_path"] === true,
+  };
+  return {
+    columns: [...columns.values()],
+    context,
+    recordMigration: first["record_migration"] === true,
+    clearCurrent: first["clear_current"] === true,
+    recordCurrent: first["record_current"] === true,
+  };
 }
 
 async function liveNames(shadow: Queryable, columns: readonly Column[]) {
@@ -125,23 +176,42 @@ function reasonFor(
   return undefined;
 }
 
-function describe({ original, last }: Column): string {
-  return original === last ? original : `${original} (last seen as ${last})`;
+export type ReplayBlocker = Blocker & { readonly original: string };
+
+function refusal({ original, last, blockers }: Column, reason: string): ReplayBlocker[] {
+  const address = original === last ? original : `${original} (last seen as ${last})`;
+  const target = `table column ${address}, ${reason}`;
+  return blockers.map((blocker) => ({ original, target, blocker }));
+}
+
+export function markerBlockers(
+  protection: Protection,
+  pending: string | undefined,
+  current: boolean,
+): ReplayBlocker[] {
+  let write: string;
+  if (pending !== undefined && protection.recordMigration) write = `recording ${pending}`;
+  else if (protection.clearCurrent) write = "clearing the Current marker";
+  else if (current && protection.recordCurrent) write = "recording current.sql";
+  else return [];
+  return protection.columns.flatMap((column) =>
+    refusal(column, `cannot prove it survives ${write} on Dev`),
+  );
 }
 
 export async function checkpoint(
   shadow: Queryable,
   protection: Protection | undefined,
   file: File,
-  blocked: Blocker[],
+  blocked: ReplayBlocker[],
 ): Promise<void> {
   if (protection === undefined) return;
-  const { columns, triggers } = protection;
+  const { columns, context } = protection;
   if (columns.length === 0) return;
   const names = await liveNames(shadow, columns);
-  const effect = replayEffect(file.body, triggers);
+  const effect = replayEffect(file.body, context);
   for (const column of columns.splice(0)) {
-    const { original, last, blockers } = column;
+    const { original, last } = column;
     const name = names.get(original);
     const reason = reasonFor(column, name, effect, file.filename);
     if (reason === undefined) {
@@ -149,7 +219,6 @@ export async function checkpoint(
       columns.push(column);
       continue;
     }
-    const target = `table column ${describe(column)}, ${reason}`;
-    blocked.push(...blockers.map((blocker) => ({ target, blocker })));
+    blocked.push(...refusal(column, reason));
   }
 }

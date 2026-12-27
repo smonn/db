@@ -21,7 +21,7 @@ it("creates no Shadow when nothing on the Dev database blocks its own diff", asy
         return Promise.reject(new Error("unexpected connection"));
       },
       shadowOptions: {},
-      replayBlockers: undefined,
+      replayBlockers: [],
       shadow: new Map(),
       declared: [],
       tracking: trackingSchema(DEFAULT_TRACKING_SCHEMA),

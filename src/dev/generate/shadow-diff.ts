@@ -5,7 +5,7 @@ import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { unmodeledBlockers } from "./blockers.ts";
-import { replayInShadow, type ShadowPlan } from "./replay-in-shadow.ts";
+import { replayInShadow, type ReplayBlockers, type ShadowPlan } from "./replay-in-shadow.ts";
 import { renameInShadow, withRenames } from "./shadow-renames.ts";
 import { leftoverAfter, verifyInShadow } from "./verify.ts";
 
@@ -23,7 +23,7 @@ export type ShadowDiffOptions = {
 };
 
 export type ShadowDiff = Diff & {
-  readonly replayBlockers: string | undefined;
+  readonly replayBlockers: ReplayBlockers;
   /** With `edited`, the differences from the Definition that the edit leaves, as a message. */
   readonly leftover?: string | undefined;
   /**

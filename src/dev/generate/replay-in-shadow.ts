@@ -7,13 +7,19 @@ import {
 } from "../../runtime/internal/index.ts";
 import { applyMigration } from "../../runtime/migrator/index.ts";
 import type { Driver, Session } from "../../runtime/ports/index.ts";
-import { blockerMessage, DEV_WORDING, type Blocker } from "./blockers.ts";
-import { checkpoint, protectedColumns } from "./replay-columns.ts";
+import {
+  checkpoint,
+  markerBlockers,
+  protectedColumns,
+  type ReplayBlocker,
+} from "./replay-columns.ts";
 
 export type ShadowPlan = {
   readonly chain: readonly ParsedMigration[];
   readonly prefix: number | undefined;
 };
+
+export type ReplayBlockers = readonly ReplayBlocker[];
 
 async function apply(
   session: Session,
@@ -35,8 +41,8 @@ export async function replayInShadow(
   dev: Driver,
   tracking: TrackingSchema,
   { chain, prefix }: ShadowPlan,
-): Promise<(current: string) => Promise<string | undefined>> {
-  const blocked: Blocker[] = [];
+): Promise<(current: string) => Promise<ReplayBlockers>> {
+  const blocked: ReplayBlocker[] = [];
   const columns = await shadow.session(async (session) => {
     await acquireMigrationLock(session);
     await tracking.ensureMigrationsTable(session);
@@ -51,8 +57,9 @@ export async function replayInShadow(
     }, start);
   });
   return async (current) => {
+    if (columns === undefined || prefix === undefined) return [];
     if (current !== "")
       await checkpoint(shadow, columns, { filename: CURRENT_FILENAME, body: current }, blocked);
-    return blockerMessage(blocked, DEV_WORDING);
+    return [...blocked, ...markerBlockers(columns, chain[prefix]?.filename, current !== "")];
   };
 }
