@@ -141,7 +141,7 @@ describe("retypeHazards branches", () => {
   ];
 
   it.each(LOSSY)("%s to %s loses data: %s", (before, after, loses) => {
-    expect(retypeHazards(before, after).includes("data_loss")).toBe(loses);
+    expect(retypeHazards(before, after).some((kind) => kind === "data_loss")).toBe(loses);
   });
 
   const REWRITING: readonly (readonly [before: string, after: string, rewrites: boolean])[] = [
@@ -167,7 +167,7 @@ describe("retypeHazards branches", () => {
   ];
 
   it.each(REWRITING)("%s to %s rewrites: %s", (before, after, rewrites) => {
-    expect(retypeHazards(before, after).includes("rewrite")).toBe(rewrites);
+    expect(retypeHazards(before, after).some((kind) => kind === "rewrite")).toBe(rewrites);
   });
 });
 
