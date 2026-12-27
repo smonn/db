@@ -36,6 +36,7 @@ const config: ViteUserConfig = defineConfig({
   test: {
     env: testEnv(),
     execArgv,
+    globalSetup: ["./scripts/require-isolation.ts"],
     setupFiles: ["./scripts/strict-throws.test-helper.ts"],
     ...(underStryker ? { sequence: { sequencer: FastestFirst } } : {}),
     coverage: {
