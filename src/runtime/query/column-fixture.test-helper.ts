@@ -13,6 +13,28 @@ type Id = ReturnType<ReturnType<BaseFactories["integer"]>["primaryKey"]>;
 type Named = ReturnType<Case["column"]["name"]>;
 export type SampleTable = Table<{ id: Id; a: Named; b: Named }, "id", readonly ["id", false]>;
 
+type Pair = { left: Case; right: Case; assign: boolean; refused: boolean };
+
+export const pairs: readonly Pair[] = cases.flatMap((left) =>
+  cases
+    .filter((right) => left.group === right.group)
+    .map((right) => ({
+      left,
+      right,
+      assign: left.family === right.family,
+      refused: left.group.endsWith("[]") && left.type !== right.type,
+    })),
+);
+
+export function expectedRightsByLeft(): Map<string, string[]> {
+  const expected = new Map<string, string[]>();
+  for (const members of Map.groupBy(cases, ({ group }) => group).values()) {
+    const keys = members.map(({ key }) => key).toSorted();
+    for (const left of members) expected.set(left.key, keys);
+  }
+  return expected;
+}
+
 // Expose just the two columns under test. Each has a twin so even a same-kind pair reads two columns.
 export function tables(left: Case, right: Case): { samples: SampleTable; writes: SampleTable } {
   const table = () =>
@@ -34,7 +56,7 @@ const ddl = [
   ...["samples", "writes"].map(
     (name) => `create table public.${name} (id integer primary key, ${columns.join(", ")})`,
   ),
-  "insert into public.samples (id) values (1), (2), (3)",
+  "insert into public.samples (id) values (1), (2), (3), (4)",
 ].join("; ");
 
 export function useColumnFixture(database: TestDatabase): { mode: string; client: Client }[] {
@@ -63,6 +85,11 @@ export function useColumnFixture(database: TestDatabase): { mode: string; client
           update(samples)
             .set({ a: kind.low, b: kind.high })
             .where((r) => r.id.eq(2)),
+        );
+        await seed.run(
+          update(samples)
+            .set({ a: kind.high, b: kind.low })
+            .where((r) => r.id.eq(4)),
         );
       }),
     );
