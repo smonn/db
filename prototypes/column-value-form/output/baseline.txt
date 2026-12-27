@@ -1,0 +1,3582 @@
+## Every statement, with its first operand
+
+text insert: ok
+  insert into "public"."w" ("id", "text") values ($1, $2)
+  [1,""]
+text updateSet: ok
+  update "public"."w" set "text" = $1 where "id" = $2
+  ["",1]
+text doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "text" = $2
+  [1,""]
+text doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "text" = "public"."w"."text_twin"
+  [1]
+text eq: ok
+  select "id" from "public"."t" where "text" = $1 order by "t"."id" asc
+  [""]
+text lt: ok
+  select "id" from "public"."t" where "text" < $1 order by "t"."id" asc
+  [""]
+text eqColumn: ok
+  select "id" from "public"."t" where "text" = "text_twin" order by "t"."id" asc
+  []
+text ltColumn: ok
+  select "id" from "public"."t" where "text" < "text_twin" order by "t"."id" asc
+  []
+text joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."text" = "u"."text" order by "t"."id" asc, "u"."id" asc
+  []
+text in: ok
+  select "id" from "public"."t" where "text" = any($1) order by "t"."id" asc
+  ["{\"\",\"NULL\",\"a \\\"b\\\", {c}\\\\\",\"true\"}"]
+text notIn: ok
+  select "id" from "public"."t" where "text" <> all($1) order by "t"."id" asc
+  ["{\"\",\"NULL\",\"a \\\"b\\\", {c}\\\\\",\"true\"}"]
+text like: ok
+  select "id" from "public"."t" where "text" like $1 order by "t"."id" asc
+  ["%a%"]
+text ilike: ok
+  select "id" from "public"."t" where "text" ilike $1 order by "t"."id" asc
+  ["%a%"]
+text isNull: ok
+  select "id" from "public"."t" where "text" is null order by "t"."id" asc
+  []
+text orderBy: ok
+  select "id" from "public"."t" order by "t"."text" asc, "t"."id" asc
+  []
+text select: ok
+  select "text" as "v" from "public"."t" where "id" = $1
+  [1]
+text returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "text" as "v"
+  [1,1]
+textArray insert: ok
+  insert into "public"."w" ("id", "text_array") values ($1, $2)
+  [1,"{}"]
+textArray updateSet: ok
+  update "public"."w" set "text_array" = $1 where "id" = $2
+  ["{}",1]
+textArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "text_array" = $2
+  [1,"{}"]
+textArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "text_array" = "public"."w"."text_array_twin"
+  [1]
+textArray eq: ok
+  select "id" from "public"."t" where "text_array" = $1 order by "t"."id" asc
+  ["{}"]
+textArray lt: ok
+  select "id" from "public"."t" where "text_array" < $1 order by "t"."id" asc
+  ["{}"]
+textArray eqColumn: ok
+  select "id" from "public"."t" where "text_array" = "text_array_twin" order by "t"."id" asc
+  []
+textArray ltColumn: ok
+  select "id" from "public"."t" where "text_array" < "text_array_twin" order by "t"."id" asc
+  []
+textArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."text_array" = "u"."text_array" order by "t"."id" asc, "u"."id" asc
+  []
+textArray includes: ok
+  select "id" from "public"."t" where $1 = any("text_array") order by "t"."id" asc
+  [""]
+textArray isNull: ok
+  select "id" from "public"."t" where "text_array" is null order by "t"."id" asc
+  []
+textArray orderBy: ok
+  select "id" from "public"."t" order by "t"."text_array" asc, "t"."id" asc
+  []
+textArray select: ok
+  select "text_array" as "v" from "public"."t" where "id" = $1
+  [1]
+textArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "text_array" as "v"
+  [1,1]
+domText insert: ok
+  insert into "public"."w" ("id", "dom_text") values ($1, $2)
+  [1,""]
+domText updateSet: ok
+  update "public"."w" set "dom_text" = $1 where "id" = $2
+  ["",1]
+domText doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_text" = $2
+  [1,""]
+domText doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_text" = "public"."w"."dom_text_twin"
+  [1]
+domText eq: ok
+  select "id" from "public"."t" where "dom_text" = $1 order by "t"."id" asc
+  [""]
+domText lt: ok
+  select "id" from "public"."t" where "dom_text" < $1 order by "t"."id" asc
+  [""]
+domText eqColumn: ok
+  select "id" from "public"."t" where "dom_text" = "dom_text_twin" order by "t"."id" asc
+  []
+domText ltColumn: ok
+  select "id" from "public"."t" where "dom_text" < "dom_text_twin" order by "t"."id" asc
+  []
+domText joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_text" = "u"."dom_text" order by "t"."id" asc, "u"."id" asc
+  []
+domText in: ok
+  select "id" from "public"."t" where "dom_text" = any($1) order by "t"."id" asc
+  ["{\"\",\"NULL\",\"a \\\"b\\\", {c}\\\\\",\"true\"}"]
+domText notIn: ok
+  select "id" from "public"."t" where "dom_text" <> all($1) order by "t"."id" asc
+  ["{\"\",\"NULL\",\"a \\\"b\\\", {c}\\\\\",\"true\"}"]
+domText like: ok
+  select "id" from "public"."t" where "dom_text" like $1 order by "t"."id" asc
+  ["%a%"]
+domText ilike: ok
+  select "id" from "public"."t" where "dom_text" ilike $1 order by "t"."id" asc
+  ["%a%"]
+domText isNull: ok
+  select "id" from "public"."t" where "dom_text" is null order by "t"."id" asc
+  []
+domText orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_text" asc, "t"."id" asc
+  []
+domText select: ok
+  select "dom_text" as "v" from "public"."t" where "id" = $1
+  [1]
+domText returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_text" as "v"
+  [1,1]
+domTextArray insert: ok
+  insert into "public"."w" ("id", "dom_text_array") values ($1, $2)
+  [1,"{}"]
+domTextArray updateSet: ok
+  update "public"."w" set "dom_text_array" = $1 where "id" = $2
+  ["{}",1]
+domTextArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_text_array" = $2
+  [1,"{}"]
+domTextArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_text_array" = "public"."w"."dom_text_array_twin"
+  [1]
+domTextArray eq: ok
+  select "id" from "public"."t" where "dom_text_array" = $1 order by "t"."id" asc
+  ["{}"]
+domTextArray lt: ok
+  select "id" from "public"."t" where "dom_text_array" < $1 order by "t"."id" asc
+  ["{}"]
+domTextArray eqColumn: ok
+  select "id" from "public"."t" where "dom_text_array" = "dom_text_array_twin" order by "t"."id" asc
+  []
+domTextArray ltColumn: ok
+  select "id" from "public"."t" where "dom_text_array" < "dom_text_array_twin" order by "t"."id" asc
+  []
+domTextArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_text_array" = "u"."dom_text_array" order by "t"."id" asc, "u"."id" asc
+  []
+domTextArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_text_array") order by "t"."id" asc
+  [""]
+domTextArray isNull: ok
+  select "id" from "public"."t" where "dom_text_array" is null order by "t"."id" asc
+  []
+domTextArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_text_array" asc, "t"."id" asc
+  []
+domTextArray select: ok
+  select "dom_text_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domTextArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_text_array"::text as "v"
+  [1,1]
+varchar insert: ok
+  insert into "public"."w" ("id", "varchar") values ($1, $2)
+  [1,""]
+varchar updateSet: ok
+  update "public"."w" set "varchar" = $1 where "id" = $2
+  ["",1]
+varchar doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "varchar" = $2
+  [1,""]
+varchar doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "varchar" = "public"."w"."varchar_twin"
+  [1]
+varchar eq: ok
+  select "id" from "public"."t" where "varchar" = $1 order by "t"."id" asc
+  [""]
+varchar lt: ok
+  select "id" from "public"."t" where "varchar" < $1 order by "t"."id" asc
+  [""]
+varchar eqColumn: ok
+  select "id" from "public"."t" where "varchar" = "varchar_twin" order by "t"."id" asc
+  []
+varchar ltColumn: ok
+  select "id" from "public"."t" where "varchar" < "varchar_twin" order by "t"."id" asc
+  []
+varchar joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."varchar" = "u"."varchar" order by "t"."id" asc, "u"."id" asc
+  []
+varchar in: ok
+  select "id" from "public"."t" where "varchar" = any($1) order by "t"."id" asc
+  ["{\"\",\"it's a\",\" pad \"}"]
+varchar notIn: ok
+  select "id" from "public"."t" where "varchar" <> all($1) order by "t"."id" asc
+  ["{\"\",\"it's a\",\" pad \"}"]
+varchar like: ok
+  select "id" from "public"."t" where "varchar" like $1 order by "t"."id" asc
+  ["%a%"]
+varchar ilike: ok
+  select "id" from "public"."t" where "varchar" ilike $1 order by "t"."id" asc
+  ["%a%"]
+varchar isNull: ok
+  select "id" from "public"."t" where "varchar" is null order by "t"."id" asc
+  []
+varchar orderBy: ok
+  select "id" from "public"."t" order by "t"."varchar" asc, "t"."id" asc
+  []
+varchar select: ok
+  select "varchar" as "v" from "public"."t" where "id" = $1
+  [1]
+varchar returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "varchar" as "v"
+  [1,1]
+varcharArray insert: ok
+  insert into "public"."w" ("id", "varchar_array") values ($1, $2)
+  [1,"{}"]
+varcharArray updateSet: ok
+  update "public"."w" set "varchar_array" = $1 where "id" = $2
+  ["{}",1]
+varcharArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "varchar_array" = $2
+  [1,"{}"]
+varcharArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "varchar_array" = "public"."w"."varchar_array_twin"
+  [1]
+varcharArray eq: ok
+  select "id" from "public"."t" where "varchar_array" = $1 order by "t"."id" asc
+  ["{}"]
+varcharArray lt: ok
+  select "id" from "public"."t" where "varchar_array" < $1 order by "t"."id" asc
+  ["{}"]
+varcharArray eqColumn: ok
+  select "id" from "public"."t" where "varchar_array" = "varchar_array_twin" order by "t"."id" asc
+  []
+varcharArray ltColumn: ok
+  select "id" from "public"."t" where "varchar_array" < "varchar_array_twin" order by "t"."id" asc
+  []
+varcharArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."varchar_array" = "u"."varchar_array" order by "t"."id" asc, "u"."id" asc
+  []
+varcharArray includes: ok
+  select "id" from "public"."t" where $1 = any("varchar_array") order by "t"."id" asc
+  [""]
+varcharArray isNull: ok
+  select "id" from "public"."t" where "varchar_array" is null order by "t"."id" asc
+  []
+varcharArray orderBy: ok
+  select "id" from "public"."t" order by "t"."varchar_array" asc, "t"."id" asc
+  []
+varcharArray select: ok
+  select "varchar_array" as "v" from "public"."t" where "id" = $1
+  [1]
+varcharArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "varchar_array" as "v"
+  [1,1]
+domVarchar insert: ok
+  insert into "public"."w" ("id", "dom_varchar") values ($1, $2)
+  [1,""]
+domVarchar updateSet: ok
+  update "public"."w" set "dom_varchar" = $1 where "id" = $2
+  ["",1]
+domVarchar doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_varchar" = $2
+  [1,""]
+domVarchar doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_varchar" = "public"."w"."dom_varchar_twin"
+  [1]
+domVarchar eq: ok
+  select "id" from "public"."t" where "dom_varchar" = $1 order by "t"."id" asc
+  [""]
+domVarchar lt: ok
+  select "id" from "public"."t" where "dom_varchar" < $1 order by "t"."id" asc
+  [""]
+domVarchar eqColumn: ok
+  select "id" from "public"."t" where "dom_varchar" = "dom_varchar_twin" order by "t"."id" asc
+  []
+domVarchar ltColumn: ok
+  select "id" from "public"."t" where "dom_varchar" < "dom_varchar_twin" order by "t"."id" asc
+  []
+domVarchar joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_varchar" = "u"."dom_varchar" order by "t"."id" asc, "u"."id" asc
+  []
+domVarchar in: ok
+  select "id" from "public"."t" where "dom_varchar" = any($1) order by "t"."id" asc
+  ["{\"\",\"it's a\",\" pad \"}"]
+domVarchar notIn: ok
+  select "id" from "public"."t" where "dom_varchar" <> all($1) order by "t"."id" asc
+  ["{\"\",\"it's a\",\" pad \"}"]
+domVarchar like: ok
+  select "id" from "public"."t" where "dom_varchar" like $1 order by "t"."id" asc
+  ["%a%"]
+domVarchar ilike: ok
+  select "id" from "public"."t" where "dom_varchar" ilike $1 order by "t"."id" asc
+  ["%a%"]
+domVarchar isNull: ok
+  select "id" from "public"."t" where "dom_varchar" is null order by "t"."id" asc
+  []
+domVarchar orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_varchar" asc, "t"."id" asc
+  []
+domVarchar select: ok
+  select "dom_varchar" as "v" from "public"."t" where "id" = $1
+  [1]
+domVarchar returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_varchar" as "v"
+  [1,1]
+domVarcharArray insert: ok
+  insert into "public"."w" ("id", "dom_varchar_array") values ($1, $2)
+  [1,"{}"]
+domVarcharArray updateSet: ok
+  update "public"."w" set "dom_varchar_array" = $1 where "id" = $2
+  ["{}",1]
+domVarcharArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_varchar_array" = $2
+  [1,"{}"]
+domVarcharArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_varchar_array" = "public"."w"."dom_varchar_array_twin"
+  [1]
+domVarcharArray eq: ok
+  select "id" from "public"."t" where "dom_varchar_array" = $1 order by "t"."id" asc
+  ["{}"]
+domVarcharArray lt: ok
+  select "id" from "public"."t" where "dom_varchar_array" < $1 order by "t"."id" asc
+  ["{}"]
+domVarcharArray eqColumn: ok
+  select "id" from "public"."t" where "dom_varchar_array" = "dom_varchar_array_twin" order by "t"."id" asc
+  []
+domVarcharArray ltColumn: ok
+  select "id" from "public"."t" where "dom_varchar_array" < "dom_varchar_array_twin" order by "t"."id" asc
+  []
+domVarcharArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_varchar_array" = "u"."dom_varchar_array" order by "t"."id" asc, "u"."id" asc
+  []
+domVarcharArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_varchar_array") order by "t"."id" asc
+  [""]
+domVarcharArray isNull: ok
+  select "id" from "public"."t" where "dom_varchar_array" is null order by "t"."id" asc
+  []
+domVarcharArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_varchar_array" asc, "t"."id" asc
+  []
+domVarcharArray select: ok
+  select "dom_varchar_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domVarcharArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_varchar_array"::text as "v"
+  [1,1]
+smallint insert: ok
+  insert into "public"."w" ("id", "smallint") values ($1, $2)
+  [1,-3]
+smallint updateSet: ok
+  update "public"."w" set "smallint" = $1 where "id" = $2
+  [-3,1]
+smallint doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "smallint" = $2
+  [1,-3]
+smallint doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "smallint" = "public"."w"."smallint_twin"
+  [1]
+smallint eq: ok
+  select "id" from "public"."t" where "smallint" = $1 order by "t"."id" asc
+  [-3]
+smallint lt: ok
+  select "id" from "public"."t" where "smallint" < $1 order by "t"."id" asc
+  [-3]
+smallint eqColumn: ok
+  select "id" from "public"."t" where "smallint" = "smallint_twin" order by "t"."id" asc
+  []
+smallint ltColumn: ok
+  select "id" from "public"."t" where "smallint" < "smallint_twin" order by "t"."id" asc
+  []
+smallint joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."smallint" = "u"."smallint" order by "t"."id" asc, "u"."id" asc
+  []
+smallint in: ok
+  select "id" from "public"."t" where "smallint" = any($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"7\"}"]
+smallint notIn: ok
+  select "id" from "public"."t" where "smallint" <> all($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"7\"}"]
+smallint isNull: ok
+  select "id" from "public"."t" where "smallint" is null order by "t"."id" asc
+  []
+smallint orderBy: ok
+  select "id" from "public"."t" order by "t"."smallint" asc, "t"."id" asc
+  []
+smallint select: ok
+  select "smallint" as "v" from "public"."t" where "id" = $1
+  [1]
+smallint returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "smallint" as "v"
+  [1,1]
+smallintArray insert: ok
+  insert into "public"."w" ("id", "smallint_array") values ($1, $2)
+  [1,"{}"]
+smallintArray updateSet: ok
+  update "public"."w" set "smallint_array" = $1 where "id" = $2
+  ["{}",1]
+smallintArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "smallint_array" = $2
+  [1,"{}"]
+smallintArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "smallint_array" = "public"."w"."smallint_array_twin"
+  [1]
+smallintArray eq: ok
+  select "id" from "public"."t" where "smallint_array" = $1 order by "t"."id" asc
+  ["{}"]
+smallintArray lt: ok
+  select "id" from "public"."t" where "smallint_array" < $1 order by "t"."id" asc
+  ["{}"]
+smallintArray eqColumn: ok
+  select "id" from "public"."t" where "smallint_array" = "smallint_array_twin" order by "t"."id" asc
+  []
+smallintArray ltColumn: ok
+  select "id" from "public"."t" where "smallint_array" < "smallint_array_twin" order by "t"."id" asc
+  []
+smallintArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."smallint_array" = "u"."smallint_array" order by "t"."id" asc, "u"."id" asc
+  []
+smallintArray includes: ok
+  select "id" from "public"."t" where $1 = any("smallint_array") order by "t"."id" asc
+  [-3]
+smallintArray isNull: ok
+  select "id" from "public"."t" where "smallint_array" is null order by "t"."id" asc
+  []
+smallintArray orderBy: ok
+  select "id" from "public"."t" order by "t"."smallint_array" asc, "t"."id" asc
+  []
+smallintArray select: ok
+  select "smallint_array" as "v" from "public"."t" where "id" = $1
+  [1]
+smallintArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "smallint_array" as "v"
+  [1,1]
+domSmallint insert: ok
+  insert into "public"."w" ("id", "dom_smallint") values ($1, $2)
+  [1,-3]
+domSmallint updateSet: ok
+  update "public"."w" set "dom_smallint" = $1 where "id" = $2
+  [-3,1]
+domSmallint doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_smallint" = $2
+  [1,-3]
+domSmallint doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_smallint" = "public"."w"."dom_smallint_twin"
+  [1]
+domSmallint eq: ok
+  select "id" from "public"."t" where "dom_smallint" = $1 order by "t"."id" asc
+  [-3]
+domSmallint lt: ok
+  select "id" from "public"."t" where "dom_smallint" < $1 order by "t"."id" asc
+  [-3]
+domSmallint eqColumn: ok
+  select "id" from "public"."t" where "dom_smallint" = "dom_smallint_twin" order by "t"."id" asc
+  []
+domSmallint ltColumn: ok
+  select "id" from "public"."t" where "dom_smallint" < "dom_smallint_twin" order by "t"."id" asc
+  []
+domSmallint joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_smallint" = "u"."dom_smallint" order by "t"."id" asc, "u"."id" asc
+  []
+domSmallint in: ok
+  select "id" from "public"."t" where "dom_smallint" = any($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"7\"}"]
+domSmallint notIn: ok
+  select "id" from "public"."t" where "dom_smallint" <> all($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"7\"}"]
+domSmallint isNull: ok
+  select "id" from "public"."t" where "dom_smallint" is null order by "t"."id" asc
+  []
+domSmallint orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_smallint" asc, "t"."id" asc
+  []
+domSmallint select: ok
+  select "dom_smallint" as "v" from "public"."t" where "id" = $1
+  [1]
+domSmallint returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_smallint" as "v"
+  [1,1]
+domSmallintArray insert: ok
+  insert into "public"."w" ("id", "dom_smallint_array") values ($1, $2)
+  [1,"{}"]
+domSmallintArray updateSet: ok
+  update "public"."w" set "dom_smallint_array" = $1 where "id" = $2
+  ["{}",1]
+domSmallintArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_smallint_array" = $2
+  [1,"{}"]
+domSmallintArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_smallint_array" = "public"."w"."dom_smallint_array_twin"
+  [1]
+domSmallintArray eq: ok
+  select "id" from "public"."t" where "dom_smallint_array" = $1 order by "t"."id" asc
+  ["{}"]
+domSmallintArray lt: ok
+  select "id" from "public"."t" where "dom_smallint_array" < $1 order by "t"."id" asc
+  ["{}"]
+domSmallintArray eqColumn: ok
+  select "id" from "public"."t" where "dom_smallint_array" = "dom_smallint_array_twin" order by "t"."id" asc
+  []
+domSmallintArray ltColumn: ok
+  select "id" from "public"."t" where "dom_smallint_array" < "dom_smallint_array_twin" order by "t"."id" asc
+  []
+domSmallintArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_smallint_array" = "u"."dom_smallint_array" order by "t"."id" asc, "u"."id" asc
+  []
+domSmallintArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_smallint_array") order by "t"."id" asc
+  [-3]
+domSmallintArray isNull: ok
+  select "id" from "public"."t" where "dom_smallint_array" is null order by "t"."id" asc
+  []
+domSmallintArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_smallint_array" asc, "t"."id" asc
+  []
+domSmallintArray select: ok
+  select "dom_smallint_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domSmallintArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_smallint_array"::text as "v"
+  [1,1]
+integer insert: ok
+  insert into "public"."w" ("id", "integer") values ($1, $2)
+  [1,-3]
+integer updateSet: ok
+  update "public"."w" set "integer" = $1 where "id" = $2
+  [-3,1]
+integer doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer" = $2
+  [1,-3]
+integer doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer" = "public"."w"."integer_twin"
+  [1]
+integer eq: ok
+  select "id" from "public"."t" where "integer" = $1 order by "t"."id" asc
+  [-3]
+integer lt: ok
+  select "id" from "public"."t" where "integer" < $1 order by "t"."id" asc
+  [-3]
+integer eqColumn: ok
+  select "id" from "public"."t" where "integer" = "integer_twin" order by "t"."id" asc
+  []
+integer ltColumn: ok
+  select "id" from "public"."t" where "integer" < "integer_twin" order by "t"."id" asc
+  []
+integer joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."integer" = "u"."integer" order by "t"."id" asc, "u"."id" asc
+  []
+integer in: ok
+  select "id" from "public"."t" where "integer" = any($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+integer notIn: ok
+  select "id" from "public"."t" where "integer" <> all($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+integer isNull: ok
+  select "id" from "public"."t" where "integer" is null order by "t"."id" asc
+  []
+integer orderBy: ok
+  select "id" from "public"."t" order by "t"."integer" asc, "t"."id" asc
+  []
+integer select: ok
+  select "integer" as "v" from "public"."t" where "id" = $1
+  [1]
+integer returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "integer" as "v"
+  [1,1]
+integerArray insert: ok
+  insert into "public"."w" ("id", "integer_array") values ($1, $2)
+  [1,"{}"]
+integerArray updateSet: ok
+  update "public"."w" set "integer_array" = $1 where "id" = $2
+  ["{}",1]
+integerArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_array" = $2
+  [1,"{}"]
+integerArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_array" = "public"."w"."integer_array_twin"
+  [1]
+integerArray eq: ok
+  select "id" from "public"."t" where "integer_array" = $1 order by "t"."id" asc
+  ["{}"]
+integerArray lt: ok
+  select "id" from "public"."t" where "integer_array" < $1 order by "t"."id" asc
+  ["{}"]
+integerArray eqColumn: ok
+  select "id" from "public"."t" where "integer_array" = "integer_array_twin" order by "t"."id" asc
+  []
+integerArray ltColumn: ok
+  select "id" from "public"."t" where "integer_array" < "integer_array_twin" order by "t"."id" asc
+  []
+integerArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."integer_array" = "u"."integer_array" order by "t"."id" asc, "u"."id" asc
+  []
+integerArray includes: ok
+  select "id" from "public"."t" where $1 = any("integer_array") order by "t"."id" asc
+  [-3]
+integerArray isNull: ok
+  select "id" from "public"."t" where "integer_array" is null order by "t"."id" asc
+  []
+integerArray orderBy: ok
+  select "id" from "public"."t" order by "t"."integer_array" asc, "t"."id" asc
+  []
+integerArray select: ok
+  select "integer_array" as "v" from "public"."t" where "id" = $1
+  [1]
+integerArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "integer_array" as "v"
+  [1,1]
+domInteger insert: ok
+  insert into "public"."w" ("id", "dom_integer") values ($1, $2)
+  [1,-3]
+domInteger updateSet: ok
+  update "public"."w" set "dom_integer" = $1 where "id" = $2
+  [-3,1]
+domInteger doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_integer" = $2
+  [1,-3]
+domInteger doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_integer" = "public"."w"."dom_integer_twin"
+  [1]
+domInteger eq: ok
+  select "id" from "public"."t" where "dom_integer" = $1 order by "t"."id" asc
+  [-3]
+domInteger lt: ok
+  select "id" from "public"."t" where "dom_integer" < $1 order by "t"."id" asc
+  [-3]
+domInteger eqColumn: ok
+  select "id" from "public"."t" where "dom_integer" = "dom_integer_twin" order by "t"."id" asc
+  []
+domInteger ltColumn: ok
+  select "id" from "public"."t" where "dom_integer" < "dom_integer_twin" order by "t"."id" asc
+  []
+domInteger joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_integer" = "u"."dom_integer" order by "t"."id" asc, "u"."id" asc
+  []
+domInteger in: ok
+  select "id" from "public"."t" where "dom_integer" = any($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+domInteger notIn: ok
+  select "id" from "public"."t" where "dom_integer" <> all($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+domInteger isNull: ok
+  select "id" from "public"."t" where "dom_integer" is null order by "t"."id" asc
+  []
+domInteger orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_integer" asc, "t"."id" asc
+  []
+domInteger select: ok
+  select "dom_integer" as "v" from "public"."t" where "id" = $1
+  [1]
+domInteger returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_integer" as "v"
+  [1,1]
+domIntegerArray insert: ok
+  insert into "public"."w" ("id", "dom_integer_array") values ($1, $2)
+  [1,"{}"]
+domIntegerArray updateSet: ok
+  update "public"."w" set "dom_integer_array" = $1 where "id" = $2
+  ["{}",1]
+domIntegerArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_integer_array" = $2
+  [1,"{}"]
+domIntegerArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_integer_array" = "public"."w"."dom_integer_array_twin"
+  [1]
+domIntegerArray eq: ok
+  select "id" from "public"."t" where "dom_integer_array" = $1 order by "t"."id" asc
+  ["{}"]
+domIntegerArray lt: ok
+  select "id" from "public"."t" where "dom_integer_array" < $1 order by "t"."id" asc
+  ["{}"]
+domIntegerArray eqColumn: ok
+  select "id" from "public"."t" where "dom_integer_array" = "dom_integer_array_twin" order by "t"."id" asc
+  []
+domIntegerArray ltColumn: ok
+  select "id" from "public"."t" where "dom_integer_array" < "dom_integer_array_twin" order by "t"."id" asc
+  []
+domIntegerArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_integer_array" = "u"."dom_integer_array" order by "t"."id" asc, "u"."id" asc
+  []
+domIntegerArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_integer_array") order by "t"."id" asc
+  [-3]
+domIntegerArray isNull: ok
+  select "id" from "public"."t" where "dom_integer_array" is null order by "t"."id" asc
+  []
+domIntegerArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_integer_array" asc, "t"."id" asc
+  []
+domIntegerArray select: ok
+  select "dom_integer_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domIntegerArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_integer_array"::text as "v"
+  [1,1]
+bigint insert: ok
+  insert into "public"."w" ("id", "bigint") values ($1, $2)
+  [1,"9n"]
+bigint updateSet: ok
+  update "public"."w" set "bigint" = $1 where "id" = $2
+  ["9n",1]
+bigint doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bigint" = $2
+  [1,"9n"]
+bigint doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bigint" = "public"."w"."bigint_twin"
+  [1]
+bigint eq: ok
+  select "id" from "public"."t" where "bigint" = $1 order by "t"."id" asc
+  ["9n"]
+bigint lt: ok
+  select "id" from "public"."t" where "bigint" < $1 order by "t"."id" asc
+  ["9n"]
+bigint eqColumn: ok
+  select "id" from "public"."t" where "bigint" = "bigint_twin" order by "t"."id" asc
+  []
+bigint ltColumn: ok
+  select "id" from "public"."t" where "bigint" < "bigint_twin" order by "t"."id" asc
+  []
+bigint joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."bigint" = "u"."bigint" order by "t"."id" asc, "u"."id" asc
+  []
+bigint in: ok
+  select "id" from "public"."t" where "bigint" = any($1) order by "t"."id" asc
+  ["{\"9\",\"10\",\"9007199254740993\"}"]
+bigint notIn: ok
+  select "id" from "public"."t" where "bigint" <> all($1) order by "t"."id" asc
+  ["{\"9\",\"10\",\"9007199254740993\"}"]
+bigint isNull: ok
+  select "id" from "public"."t" where "bigint" is null order by "t"."id" asc
+  []
+bigint orderBy: ok
+  select "id" from "public"."t" order by "t"."bigint" asc, "t"."id" asc
+  []
+bigint select: ok
+  select "bigint" as "v" from "public"."t" where "id" = $1
+  [1]
+bigint returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "bigint" as "v"
+  [1,1]
+bigintArray insert: ok
+  insert into "public"."w" ("id", "bigint_array") values ($1, $2)
+  [1,"{}"]
+bigintArray updateSet: ok
+  update "public"."w" set "bigint_array" = $1 where "id" = $2
+  ["{}",1]
+bigintArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bigint_array" = $2
+  [1,"{}"]
+bigintArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bigint_array" = "public"."w"."bigint_array_twin"
+  [1]
+bigintArray eq: ok
+  select "id" from "public"."t" where "bigint_array" = $1 order by "t"."id" asc
+  ["{}"]
+bigintArray lt: ok
+  select "id" from "public"."t" where "bigint_array" < $1 order by "t"."id" asc
+  ["{}"]
+bigintArray eqColumn: ok
+  select "id" from "public"."t" where "bigint_array" = "bigint_array_twin" order by "t"."id" asc
+  []
+bigintArray ltColumn: ok
+  select "id" from "public"."t" where "bigint_array" < "bigint_array_twin" order by "t"."id" asc
+  []
+bigintArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."bigint_array" = "u"."bigint_array" order by "t"."id" asc, "u"."id" asc
+  []
+bigintArray includes: ok
+  select "id" from "public"."t" where $1 = any("bigint_array") order by "t"."id" asc
+  ["9n"]
+bigintArray isNull: ok
+  select "id" from "public"."t" where "bigint_array" is null order by "t"."id" asc
+  []
+bigintArray orderBy: ok
+  select "id" from "public"."t" order by "t"."bigint_array" asc, "t"."id" asc
+  []
+bigintArray select: ok
+  select "bigint_array" as "v" from "public"."t" where "id" = $1
+  [1]
+bigintArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "bigint_array" as "v"
+  [1,1]
+domBigint insert: ok
+  insert into "public"."w" ("id", "dom_bigint") values ($1, $2)
+  [1,"9n"]
+domBigint updateSet: ok
+  update "public"."w" set "dom_bigint" = $1 where "id" = $2
+  ["9n",1]
+domBigint doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bigint" = $2
+  [1,"9n"]
+domBigint doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bigint" = "public"."w"."dom_bigint_twin"
+  [1]
+domBigint eq: ok
+  select "id" from "public"."t" where "dom_bigint" = $1 order by "t"."id" asc
+  ["9n"]
+domBigint lt: ok
+  select "id" from "public"."t" where "dom_bigint" < $1 order by "t"."id" asc
+  ["9n"]
+domBigint eqColumn: ok
+  select "id" from "public"."t" where "dom_bigint" = "dom_bigint_twin" order by "t"."id" asc
+  []
+domBigint ltColumn: ok
+  select "id" from "public"."t" where "dom_bigint" < "dom_bigint_twin" order by "t"."id" asc
+  []
+domBigint joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bigint" = "u"."dom_bigint" order by "t"."id" asc, "u"."id" asc
+  []
+domBigint in: ok
+  select "id" from "public"."t" where "dom_bigint" = any($1) order by "t"."id" asc
+  ["{\"9\",\"10\",\"9007199254740993\"}"]
+domBigint notIn: ok
+  select "id" from "public"."t" where "dom_bigint" <> all($1) order by "t"."id" asc
+  ["{\"9\",\"10\",\"9007199254740993\"}"]
+domBigint isNull: ok
+  select "id" from "public"."t" where "dom_bigint" is null order by "t"."id" asc
+  []
+domBigint orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bigint" asc, "t"."id" asc
+  []
+domBigint select: ok
+  select "dom_bigint" as "v" from "public"."t" where "id" = $1
+  [1]
+domBigint returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bigint" as "v"
+  [1,1]
+domBigintArray insert: ok
+  insert into "public"."w" ("id", "dom_bigint_array") values ($1, $2)
+  [1,"{}"]
+domBigintArray updateSet: ok
+  update "public"."w" set "dom_bigint_array" = $1 where "id" = $2
+  ["{}",1]
+domBigintArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bigint_array" = $2
+  [1,"{}"]
+domBigintArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bigint_array" = "public"."w"."dom_bigint_array_twin"
+  [1]
+domBigintArray eq: ok
+  select "id" from "public"."t" where "dom_bigint_array" = $1 order by "t"."id" asc
+  ["{}"]
+domBigintArray lt: ok
+  select "id" from "public"."t" where "dom_bigint_array" < $1 order by "t"."id" asc
+  ["{}"]
+domBigintArray eqColumn: ok
+  select "id" from "public"."t" where "dom_bigint_array" = "dom_bigint_array_twin" order by "t"."id" asc
+  []
+domBigintArray ltColumn: ok
+  select "id" from "public"."t" where "dom_bigint_array" < "dom_bigint_array_twin" order by "t"."id" asc
+  []
+domBigintArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bigint_array" = "u"."dom_bigint_array" order by "t"."id" asc, "u"."id" asc
+  []
+domBigintArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_bigint_array") order by "t"."id" asc
+  ["9n"]
+domBigintArray isNull: ok
+  select "id" from "public"."t" where "dom_bigint_array" is null order by "t"."id" asc
+  []
+domBigintArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bigint_array" asc, "t"."id" asc
+  []
+domBigintArray select: ok
+  select "dom_bigint_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domBigintArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bigint_array"::text as "v"
+  [1,1]
+numeric insert: ok
+  insert into "public"."w" ("id", "numeric") values ($1, $2)
+  [1,"-1.50"]
+numeric updateSet: ok
+  update "public"."w" set "numeric" = $1 where "id" = $2
+  ["-1.50",1]
+numeric doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "numeric" = $2
+  [1,"-1.50"]
+numeric doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "numeric" = "public"."w"."numeric_twin"
+  [1]
+numeric eq: ok
+  select "id" from "public"."t" where "numeric" = $1 order by "t"."id" asc
+  ["-1.50"]
+numeric lt: ok
+  select "id" from "public"."t" where "numeric" < $1 order by "t"."id" asc
+  ["-1.50"]
+numeric eqColumn: ok
+  select "id" from "public"."t" where "numeric" = "numeric_twin" order by "t"."id" asc
+  []
+numeric ltColumn: ok
+  select "id" from "public"."t" where "numeric" < "numeric_twin" order by "t"."id" asc
+  []
+numeric joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."numeric" = "u"."numeric" order by "t"."id" asc, "u"."id" asc
+  []
+numeric in: ok
+  select "id" from "public"."t" where "numeric" = any($1) order by "t"."id" asc
+  ["{\"-1.50\",\"9.00\",\"10.25\"}"]
+numeric notIn: ok
+  select "id" from "public"."t" where "numeric" <> all($1) order by "t"."id" asc
+  ["{\"-1.50\",\"9.00\",\"10.25\"}"]
+numeric isNull: ok
+  select "id" from "public"."t" where "numeric" is null order by "t"."id" asc
+  []
+numeric orderBy: ok
+  select "id" from "public"."t" order by "t"."numeric" asc, "t"."id" asc
+  []
+numeric select: ok
+  select "numeric" as "v" from "public"."t" where "id" = $1
+  [1]
+numeric returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "numeric" as "v"
+  [1,1]
+numericArray insert: ok
+  insert into "public"."w" ("id", "numeric_array") values ($1, $2)
+  [1,"{}"]
+numericArray updateSet: ok
+  update "public"."w" set "numeric_array" = $1 where "id" = $2
+  ["{}",1]
+numericArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "numeric_array" = $2
+  [1,"{}"]
+numericArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "numeric_array" = "public"."w"."numeric_array_twin"
+  [1]
+numericArray eq: ok
+  select "id" from "public"."t" where "numeric_array" = $1 order by "t"."id" asc
+  ["{}"]
+numericArray lt: ok
+  select "id" from "public"."t" where "numeric_array" < $1 order by "t"."id" asc
+  ["{}"]
+numericArray eqColumn: ok
+  select "id" from "public"."t" where "numeric_array" = "numeric_array_twin" order by "t"."id" asc
+  []
+numericArray ltColumn: ok
+  select "id" from "public"."t" where "numeric_array" < "numeric_array_twin" order by "t"."id" asc
+  []
+numericArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."numeric_array" = "u"."numeric_array" order by "t"."id" asc, "u"."id" asc
+  []
+numericArray includes: ok
+  select "id" from "public"."t" where $1 = any("numeric_array") order by "t"."id" asc
+  ["-1.50"]
+numericArray isNull: ok
+  select "id" from "public"."t" where "numeric_array" is null order by "t"."id" asc
+  []
+numericArray orderBy: ok
+  select "id" from "public"."t" order by "t"."numeric_array" asc, "t"."id" asc
+  []
+numericArray select: ok
+  select "numeric_array" as "v" from "public"."t" where "id" = $1
+  [1]
+numericArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "numeric_array" as "v"
+  [1,1]
+domNumeric insert: ok
+  insert into "public"."w" ("id", "dom_numeric") values ($1, $2)
+  [1,"-1.50"]
+domNumeric updateSet: ok
+  update "public"."w" set "dom_numeric" = $1 where "id" = $2
+  ["-1.50",1]
+domNumeric doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_numeric" = $2
+  [1,"-1.50"]
+domNumeric doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_numeric" = "public"."w"."dom_numeric_twin"
+  [1]
+domNumeric eq: ok
+  select "id" from "public"."t" where "dom_numeric" = $1 order by "t"."id" asc
+  ["-1.50"]
+domNumeric lt: ok
+  select "id" from "public"."t" where "dom_numeric" < $1 order by "t"."id" asc
+  ["-1.50"]
+domNumeric eqColumn: ok
+  select "id" from "public"."t" where "dom_numeric" = "dom_numeric_twin" order by "t"."id" asc
+  []
+domNumeric ltColumn: ok
+  select "id" from "public"."t" where "dom_numeric" < "dom_numeric_twin" order by "t"."id" asc
+  []
+domNumeric joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_numeric" = "u"."dom_numeric" order by "t"."id" asc, "u"."id" asc
+  []
+domNumeric in: ok
+  select "id" from "public"."t" where "dom_numeric" = any($1) order by "t"."id" asc
+  ["{\"-1.50\",\"9.00\",\"10.25\"}"]
+domNumeric notIn: ok
+  select "id" from "public"."t" where "dom_numeric" <> all($1) order by "t"."id" asc
+  ["{\"-1.50\",\"9.00\",\"10.25\"}"]
+domNumeric isNull: ok
+  select "id" from "public"."t" where "dom_numeric" is null order by "t"."id" asc
+  []
+domNumeric orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_numeric" asc, "t"."id" asc
+  []
+domNumeric select: ok
+  select "dom_numeric" as "v" from "public"."t" where "id" = $1
+  [1]
+domNumeric returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_numeric" as "v"
+  [1,1]
+domNumericArray insert: ok
+  insert into "public"."w" ("id", "dom_numeric_array") values ($1, $2)
+  [1,"{}"]
+domNumericArray updateSet: ok
+  update "public"."w" set "dom_numeric_array" = $1 where "id" = $2
+  ["{}",1]
+domNumericArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_numeric_array" = $2
+  [1,"{}"]
+domNumericArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_numeric_array" = "public"."w"."dom_numeric_array_twin"
+  [1]
+domNumericArray eq: ok
+  select "id" from "public"."t" where "dom_numeric_array" = $1 order by "t"."id" asc
+  ["{}"]
+domNumericArray lt: ok
+  select "id" from "public"."t" where "dom_numeric_array" < $1 order by "t"."id" asc
+  ["{}"]
+domNumericArray eqColumn: ok
+  select "id" from "public"."t" where "dom_numeric_array" = "dom_numeric_array_twin" order by "t"."id" asc
+  []
+domNumericArray ltColumn: ok
+  select "id" from "public"."t" where "dom_numeric_array" < "dom_numeric_array_twin" order by "t"."id" asc
+  []
+domNumericArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_numeric_array" = "u"."dom_numeric_array" order by "t"."id" asc, "u"."id" asc
+  []
+domNumericArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_numeric_array") order by "t"."id" asc
+  ["-1.50"]
+domNumericArray isNull: ok
+  select "id" from "public"."t" where "dom_numeric_array" is null order by "t"."id" asc
+  []
+domNumericArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_numeric_array" asc, "t"."id" asc
+  []
+domNumericArray select: ok
+  select "dom_numeric_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domNumericArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_numeric_array"::text as "v"
+  [1,1]
+real insert: ok
+  insert into "public"."w" ("id", "real") values ($1, $2)
+  [1,-0.5]
+real updateSet: ok
+  update "public"."w" set "real" = $1 where "id" = $2
+  [-0.5,1]
+real doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "real" = $2
+  [1,-0.5]
+real doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "real" = "public"."w"."real_twin"
+  [1]
+real eq: ok
+  select "id" from "public"."t" where "real" = $1 order by "t"."id" asc
+  [-0.5]
+real lt: ok
+  select "id" from "public"."t" where "real" < $1 order by "t"."id" asc
+  [-0.5]
+real eqColumn: ok
+  select "id" from "public"."t" where "real" = "real_twin" order by "t"."id" asc
+  []
+real ltColumn: ok
+  select "id" from "public"."t" where "real" < "real_twin" order by "t"."id" asc
+  []
+real joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."real" = "u"."real" order by "t"."id" asc, "u"."id" asc
+  []
+real in: ok
+  select "id" from "public"."t" where "real" = any($1) order by "t"."id" asc
+  ["{\"-0.5\",\"1.5\",\"10000000000\"}"]
+real notIn: ok
+  select "id" from "public"."t" where "real" <> all($1) order by "t"."id" asc
+  ["{\"-0.5\",\"1.5\",\"10000000000\"}"]
+real isNull: ok
+  select "id" from "public"."t" where "real" is null order by "t"."id" asc
+  []
+real orderBy: ok
+  select "id" from "public"."t" order by "t"."real" asc, "t"."id" asc
+  []
+real select: ok
+  select "real" as "v" from "public"."t" where "id" = $1
+  [1]
+real returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "real" as "v"
+  [1,1]
+realArray insert: ok
+  insert into "public"."w" ("id", "real_array") values ($1, $2)
+  [1,"{}"]
+realArray updateSet: ok
+  update "public"."w" set "real_array" = $1 where "id" = $2
+  ["{}",1]
+realArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "real_array" = $2
+  [1,"{}"]
+realArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "real_array" = "public"."w"."real_array_twin"
+  [1]
+realArray eq: ok
+  select "id" from "public"."t" where "real_array" = $1 order by "t"."id" asc
+  ["{}"]
+realArray lt: ok
+  select "id" from "public"."t" where "real_array" < $1 order by "t"."id" asc
+  ["{}"]
+realArray eqColumn: ok
+  select "id" from "public"."t" where "real_array" = "real_array_twin" order by "t"."id" asc
+  []
+realArray ltColumn: ok
+  select "id" from "public"."t" where "real_array" < "real_array_twin" order by "t"."id" asc
+  []
+realArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."real_array" = "u"."real_array" order by "t"."id" asc, "u"."id" asc
+  []
+realArray includes: ok
+  select "id" from "public"."t" where $1 = any("real_array") order by "t"."id" asc
+  [-0.5]
+realArray isNull: ok
+  select "id" from "public"."t" where "real_array" is null order by "t"."id" asc
+  []
+realArray orderBy: ok
+  select "id" from "public"."t" order by "t"."real_array" asc, "t"."id" asc
+  []
+realArray select: ok
+  select "real_array" as "v" from "public"."t" where "id" = $1
+  [1]
+realArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "real_array" as "v"
+  [1,1]
+domReal insert: ok
+  insert into "public"."w" ("id", "dom_real") values ($1, $2)
+  [1,-0.5]
+domReal updateSet: ok
+  update "public"."w" set "dom_real" = $1 where "id" = $2
+  [-0.5,1]
+domReal doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_real" = $2
+  [1,-0.5]
+domReal doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_real" = "public"."w"."dom_real_twin"
+  [1]
+domReal eq: ok
+  select "id" from "public"."t" where "dom_real" = $1 order by "t"."id" asc
+  [-0.5]
+domReal lt: ok
+  select "id" from "public"."t" where "dom_real" < $1 order by "t"."id" asc
+  [-0.5]
+domReal eqColumn: ok
+  select "id" from "public"."t" where "dom_real" = "dom_real_twin" order by "t"."id" asc
+  []
+domReal ltColumn: ok
+  select "id" from "public"."t" where "dom_real" < "dom_real_twin" order by "t"."id" asc
+  []
+domReal joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_real" = "u"."dom_real" order by "t"."id" asc, "u"."id" asc
+  []
+domReal in: ok
+  select "id" from "public"."t" where "dom_real" = any($1) order by "t"."id" asc
+  ["{\"-0.5\",\"1.5\",\"10000000000\"}"]
+domReal notIn: ok
+  select "id" from "public"."t" where "dom_real" <> all($1) order by "t"."id" asc
+  ["{\"-0.5\",\"1.5\",\"10000000000\"}"]
+domReal isNull: ok
+  select "id" from "public"."t" where "dom_real" is null order by "t"."id" asc
+  []
+domReal orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_real" asc, "t"."id" asc
+  []
+domReal select: ok
+  select "dom_real" as "v" from "public"."t" where "id" = $1
+  [1]
+domReal returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_real" as "v"
+  [1,1]
+domRealArray insert: ok
+  insert into "public"."w" ("id", "dom_real_array") values ($1, $2)
+  [1,"{}"]
+domRealArray updateSet: ok
+  update "public"."w" set "dom_real_array" = $1 where "id" = $2
+  ["{}",1]
+domRealArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_real_array" = $2
+  [1,"{}"]
+domRealArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_real_array" = "public"."w"."dom_real_array_twin"
+  [1]
+domRealArray eq: ok
+  select "id" from "public"."t" where "dom_real_array" = $1 order by "t"."id" asc
+  ["{}"]
+domRealArray lt: ok
+  select "id" from "public"."t" where "dom_real_array" < $1 order by "t"."id" asc
+  ["{}"]
+domRealArray eqColumn: ok
+  select "id" from "public"."t" where "dom_real_array" = "dom_real_array_twin" order by "t"."id" asc
+  []
+domRealArray ltColumn: ok
+  select "id" from "public"."t" where "dom_real_array" < "dom_real_array_twin" order by "t"."id" asc
+  []
+domRealArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_real_array" = "u"."dom_real_array" order by "t"."id" asc, "u"."id" asc
+  []
+domRealArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_real_array") order by "t"."id" asc
+  [-0.5]
+domRealArray isNull: ok
+  select "id" from "public"."t" where "dom_real_array" is null order by "t"."id" asc
+  []
+domRealArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_real_array" asc, "t"."id" asc
+  []
+domRealArray select: ok
+  select "dom_real_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domRealArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_real_array"::text as "v"
+  [1,1]
+doublePrecision insert: ok
+  insert into "public"."w" ("id", "double_precision") values ($1, $2)
+  [1,-0.1]
+doublePrecision updateSet: ok
+  update "public"."w" set "double_precision" = $1 where "id" = $2
+  [-0.1,1]
+doublePrecision doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "double_precision" = $2
+  [1,-0.1]
+doublePrecision doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "double_precision" = "public"."w"."double_precision_twin"
+  [1]
+doublePrecision eq: ok
+  select "id" from "public"."t" where "double_precision" = $1 order by "t"."id" asc
+  [-0.1]
+doublePrecision lt: ok
+  select "id" from "public"."t" where "double_precision" < $1 order by "t"."id" asc
+  [-0.1]
+doublePrecision eqColumn: ok
+  select "id" from "public"."t" where "double_precision" = "double_precision_twin" order by "t"."id" asc
+  []
+doublePrecision ltColumn: ok
+  select "id" from "public"."t" where "double_precision" < "double_precision_twin" order by "t"."id" asc
+  []
+doublePrecision joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."double_precision" = "u"."double_precision" order by "t"."id" asc, "u"."id" asc
+  []
+doublePrecision in: ok
+  select "id" from "public"."t" where "double_precision" = any($1) order by "t"."id" asc
+  ["{\"-0.1\",\"9\",\"10.5\"}"]
+doublePrecision notIn: ok
+  select "id" from "public"."t" where "double_precision" <> all($1) order by "t"."id" asc
+  ["{\"-0.1\",\"9\",\"10.5\"}"]
+doublePrecision isNull: ok
+  select "id" from "public"."t" where "double_precision" is null order by "t"."id" asc
+  []
+doublePrecision orderBy: ok
+  select "id" from "public"."t" order by "t"."double_precision" asc, "t"."id" asc
+  []
+doublePrecision select: ok
+  select "double_precision" as "v" from "public"."t" where "id" = $1
+  [1]
+doublePrecision returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "double_precision" as "v"
+  [1,1]
+doublePrecisionArray insert: ok
+  insert into "public"."w" ("id", "double_precision_array") values ($1, $2)
+  [1,"{}"]
+doublePrecisionArray updateSet: ok
+  update "public"."w" set "double_precision_array" = $1 where "id" = $2
+  ["{}",1]
+doublePrecisionArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "double_precision_array" = $2
+  [1,"{}"]
+doublePrecisionArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "double_precision_array" = "public"."w"."double_precision_array_twin"
+  [1]
+doublePrecisionArray eq: ok
+  select "id" from "public"."t" where "double_precision_array" = $1 order by "t"."id" asc
+  ["{}"]
+doublePrecisionArray lt: ok
+  select "id" from "public"."t" where "double_precision_array" < $1 order by "t"."id" asc
+  ["{}"]
+doublePrecisionArray eqColumn: ok
+  select "id" from "public"."t" where "double_precision_array" = "double_precision_array_twin" order by "t"."id" asc
+  []
+doublePrecisionArray ltColumn: ok
+  select "id" from "public"."t" where "double_precision_array" < "double_precision_array_twin" order by "t"."id" asc
+  []
+doublePrecisionArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."double_precision_array" = "u"."double_precision_array" order by "t"."id" asc, "u"."id" asc
+  []
+doublePrecisionArray includes: ok
+  select "id" from "public"."t" where $1 = any("double_precision_array") order by "t"."id" asc
+  [-0.1]
+doublePrecisionArray isNull: ok
+  select "id" from "public"."t" where "double_precision_array" is null order by "t"."id" asc
+  []
+doublePrecisionArray orderBy: ok
+  select "id" from "public"."t" order by "t"."double_precision_array" asc, "t"."id" asc
+  []
+doublePrecisionArray select: ok
+  select "double_precision_array" as "v" from "public"."t" where "id" = $1
+  [1]
+doublePrecisionArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "double_precision_array" as "v"
+  [1,1]
+domDoublePrecision insert: ok
+  insert into "public"."w" ("id", "dom_double_precision") values ($1, $2)
+  [1,-0.1]
+domDoublePrecision updateSet: ok
+  update "public"."w" set "dom_double_precision" = $1 where "id" = $2
+  [-0.1,1]
+domDoublePrecision doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_double_precision" = $2
+  [1,-0.1]
+domDoublePrecision doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_double_precision" = "public"."w"."dom_double_precision_twin"
+  [1]
+domDoublePrecision eq: ok
+  select "id" from "public"."t" where "dom_double_precision" = $1 order by "t"."id" asc
+  [-0.1]
+domDoublePrecision lt: ok
+  select "id" from "public"."t" where "dom_double_precision" < $1 order by "t"."id" asc
+  [-0.1]
+domDoublePrecision eqColumn: ok
+  select "id" from "public"."t" where "dom_double_precision" = "dom_double_precision_twin" order by "t"."id" asc
+  []
+domDoublePrecision ltColumn: ok
+  select "id" from "public"."t" where "dom_double_precision" < "dom_double_precision_twin" order by "t"."id" asc
+  []
+domDoublePrecision joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_double_precision" = "u"."dom_double_precision" order by "t"."id" asc, "u"."id" asc
+  []
+domDoublePrecision in: ok
+  select "id" from "public"."t" where "dom_double_precision" = any($1) order by "t"."id" asc
+  ["{\"-0.1\",\"9\",\"10.5\"}"]
+domDoublePrecision notIn: ok
+  select "id" from "public"."t" where "dom_double_precision" <> all($1) order by "t"."id" asc
+  ["{\"-0.1\",\"9\",\"10.5\"}"]
+domDoublePrecision isNull: ok
+  select "id" from "public"."t" where "dom_double_precision" is null order by "t"."id" asc
+  []
+domDoublePrecision orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_double_precision" asc, "t"."id" asc
+  []
+domDoublePrecision select: ok
+  select "dom_double_precision" as "v" from "public"."t" where "id" = $1
+  [1]
+domDoublePrecision returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_double_precision" as "v"
+  [1,1]
+domDoublePrecisionArray insert: ok
+  insert into "public"."w" ("id", "dom_double_precision_array") values ($1, $2)
+  [1,"{}"]
+domDoublePrecisionArray updateSet: ok
+  update "public"."w" set "dom_double_precision_array" = $1 where "id" = $2
+  ["{}",1]
+domDoublePrecisionArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_double_precision_array" = $2
+  [1,"{}"]
+domDoublePrecisionArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_double_precision_array" = "public"."w"."dom_double_precision_array_twin"
+  [1]
+domDoublePrecisionArray eq: ok
+  select "id" from "public"."t" where "dom_double_precision_array" = $1 order by "t"."id" asc
+  ["{}"]
+domDoublePrecisionArray lt: ok
+  select "id" from "public"."t" where "dom_double_precision_array" < $1 order by "t"."id" asc
+  ["{}"]
+domDoublePrecisionArray eqColumn: ok
+  select "id" from "public"."t" where "dom_double_precision_array" = "dom_double_precision_array_twin" order by "t"."id" asc
+  []
+domDoublePrecisionArray ltColumn: ok
+  select "id" from "public"."t" where "dom_double_precision_array" < "dom_double_precision_array_twin" order by "t"."id" asc
+  []
+domDoublePrecisionArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_double_precision_array" = "u"."dom_double_precision_array" order by "t"."id" asc, "u"."id" asc
+  []
+domDoublePrecisionArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_double_precision_array") order by "t"."id" asc
+  [-0.1]
+domDoublePrecisionArray isNull: ok
+  select "id" from "public"."t" where "dom_double_precision_array" is null order by "t"."id" asc
+  []
+domDoublePrecisionArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_double_precision_array" asc, "t"."id" asc
+  []
+domDoublePrecisionArray select: ok
+  select "dom_double_precision_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domDoublePrecisionArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_double_precision_array"::text as "v"
+  [1,1]
+boolean insert: ok
+  insert into "public"."w" ("id", "boolean") values ($1, $2)
+  [1,false]
+boolean updateSet: ok
+  update "public"."w" set "boolean" = $1 where "id" = $2
+  [false,1]
+boolean doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "boolean" = $2
+  [1,false]
+boolean doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "boolean" = "public"."w"."boolean_twin"
+  [1]
+boolean eq: ok
+  select "id" from "public"."t" where "boolean" = $1 order by "t"."id" asc
+  [false]
+boolean lt: ok
+  select "id" from "public"."t" where "boolean" < $1 order by "t"."id" asc
+  [false]
+boolean eqColumn: ok
+  select "id" from "public"."t" where "boolean" = "boolean_twin" order by "t"."id" asc
+  []
+boolean ltColumn: ok
+  select "id" from "public"."t" where "boolean" < "boolean_twin" order by "t"."id" asc
+  []
+boolean joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."boolean" = "u"."boolean" order by "t"."id" asc, "u"."id" asc
+  []
+boolean in: ok
+  select "id" from "public"."t" where "boolean" = any($1) order by "t"."id" asc
+  ["{\"f\",\"t\"}"]
+boolean notIn: ok
+  select "id" from "public"."t" where "boolean" <> all($1) order by "t"."id" asc
+  ["{\"f\",\"t\"}"]
+boolean isNull: ok
+  select "id" from "public"."t" where "boolean" is null order by "t"."id" asc
+  []
+boolean orderBy: ok
+  select "id" from "public"."t" order by "t"."boolean" asc, "t"."id" asc
+  []
+boolean select: ok
+  select "boolean" as "v" from "public"."t" where "id" = $1
+  [1]
+boolean returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "boolean" as "v"
+  [1,1]
+booleanArray insert: ok
+  insert into "public"."w" ("id", "boolean_array") values ($1, $2)
+  [1,"{}"]
+booleanArray updateSet: ok
+  update "public"."w" set "boolean_array" = $1 where "id" = $2
+  ["{}",1]
+booleanArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "boolean_array" = $2
+  [1,"{}"]
+booleanArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "boolean_array" = "public"."w"."boolean_array_twin"
+  [1]
+booleanArray eq: ok
+  select "id" from "public"."t" where "boolean_array" = $1 order by "t"."id" asc
+  ["{}"]
+booleanArray lt: ok
+  select "id" from "public"."t" where "boolean_array" < $1 order by "t"."id" asc
+  ["{}"]
+booleanArray eqColumn: ok
+  select "id" from "public"."t" where "boolean_array" = "boolean_array_twin" order by "t"."id" asc
+  []
+booleanArray ltColumn: ok
+  select "id" from "public"."t" where "boolean_array" < "boolean_array_twin" order by "t"."id" asc
+  []
+booleanArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."boolean_array" = "u"."boolean_array" order by "t"."id" asc, "u"."id" asc
+  []
+booleanArray includes: ok
+  select "id" from "public"."t" where $1 = any("boolean_array") order by "t"."id" asc
+  [false]
+booleanArray isNull: ok
+  select "id" from "public"."t" where "boolean_array" is null order by "t"."id" asc
+  []
+booleanArray orderBy: ok
+  select "id" from "public"."t" order by "t"."boolean_array" asc, "t"."id" asc
+  []
+booleanArray select: ok
+  select "boolean_array" as "v" from "public"."t" where "id" = $1
+  [1]
+booleanArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "boolean_array" as "v"
+  [1,1]
+domBoolean insert: ok
+  insert into "public"."w" ("id", "dom_boolean") values ($1, $2)
+  [1,false]
+domBoolean updateSet: ok
+  update "public"."w" set "dom_boolean" = $1 where "id" = $2
+  [false,1]
+domBoolean doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_boolean" = $2
+  [1,false]
+domBoolean doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_boolean" = "public"."w"."dom_boolean_twin"
+  [1]
+domBoolean eq: ok
+  select "id" from "public"."t" where "dom_boolean" = $1 order by "t"."id" asc
+  [false]
+domBoolean lt: ok
+  select "id" from "public"."t" where "dom_boolean" < $1 order by "t"."id" asc
+  [false]
+domBoolean eqColumn: ok
+  select "id" from "public"."t" where "dom_boolean" = "dom_boolean_twin" order by "t"."id" asc
+  []
+domBoolean ltColumn: ok
+  select "id" from "public"."t" where "dom_boolean" < "dom_boolean_twin" order by "t"."id" asc
+  []
+domBoolean joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_boolean" = "u"."dom_boolean" order by "t"."id" asc, "u"."id" asc
+  []
+domBoolean in: ok
+  select "id" from "public"."t" where "dom_boolean" = any($1) order by "t"."id" asc
+  ["{\"f\",\"t\"}"]
+domBoolean notIn: ok
+  select "id" from "public"."t" where "dom_boolean" <> all($1) order by "t"."id" asc
+  ["{\"f\",\"t\"}"]
+domBoolean isNull: ok
+  select "id" from "public"."t" where "dom_boolean" is null order by "t"."id" asc
+  []
+domBoolean orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_boolean" asc, "t"."id" asc
+  []
+domBoolean select: ok
+  select "dom_boolean" as "v" from "public"."t" where "id" = $1
+  [1]
+domBoolean returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_boolean" as "v"
+  [1,1]
+domBooleanArray insert: ok
+  insert into "public"."w" ("id", "dom_boolean_array") values ($1, $2::text::boolean[])
+  [1,"{}"]
+domBooleanArray updateSet: ok
+  update "public"."w" set "dom_boolean_array" = $1::text::boolean[] where "id" = $2
+  ["{}",1]
+domBooleanArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_boolean_array" = $2::text::boolean[]
+  [1,"{}"]
+domBooleanArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_boolean_array" = "public"."w"."dom_boolean_array_twin"
+  [1]
+domBooleanArray eq: ok
+  select "id" from "public"."t" where "dom_boolean_array" = $1::text::"type_lib"."dom_boolean"[] order by "t"."id" asc
+  ["{}"]
+domBooleanArray lt: ok
+  select "id" from "public"."t" where "dom_boolean_array" < $1::text::"type_lib"."dom_boolean"[] order by "t"."id" asc
+  ["{}"]
+domBooleanArray eqColumn: ok
+  select "id" from "public"."t" where "dom_boolean_array" = "dom_boolean_array_twin" order by "t"."id" asc
+  []
+domBooleanArray ltColumn: ok
+  select "id" from "public"."t" where "dom_boolean_array" < "dom_boolean_array_twin" order by "t"."id" asc
+  []
+domBooleanArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_boolean_array" = "u"."dom_boolean_array" order by "t"."id" asc, "u"."id" asc
+  []
+domBooleanArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_boolean_array") order by "t"."id" asc
+  [false]
+domBooleanArray isNull: ok
+  select "id" from "public"."t" where "dom_boolean_array" is null order by "t"."id" asc
+  []
+domBooleanArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_boolean_array" asc, "t"."id" asc
+  []
+domBooleanArray select: ok
+  select "dom_boolean_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domBooleanArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_boolean_array"::text as "v"
+  [1,1]
+uuid insert: ok
+  insert into "public"."w" ("id", "uuid") values ($1, $2)
+  [1,"00000000-0000-4000-8000-000000000001"]
+uuid updateSet: ok
+  update "public"."w" set "uuid" = $1 where "id" = $2
+  ["00000000-0000-4000-8000-000000000001",1]
+uuid doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "uuid" = $2
+  [1,"00000000-0000-4000-8000-000000000001"]
+uuid doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "uuid" = "public"."w"."uuid_twin"
+  [1]
+uuid eq: ok
+  select "id" from "public"."t" where "uuid" = $1 order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+uuid lt: ok
+  select "id" from "public"."t" where "uuid" < $1 order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+uuid eqColumn: ok
+  select "id" from "public"."t" where "uuid" = "uuid_twin" order by "t"."id" asc
+  []
+uuid ltColumn: ok
+  select "id" from "public"."t" where "uuid" < "uuid_twin" order by "t"."id" asc
+  []
+uuid joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."uuid" = "u"."uuid" order by "t"."id" asc, "u"."id" asc
+  []
+uuid in: ok
+  select "id" from "public"."t" where "uuid" = any($1) order by "t"."id" asc
+  ["{\"00000000-0000-4000-8000-000000000001\",\"ffffffff-0000-4000-8000-000000000001\"}"]
+uuid notIn: ok
+  select "id" from "public"."t" where "uuid" <> all($1) order by "t"."id" asc
+  ["{\"00000000-0000-4000-8000-000000000001\",\"ffffffff-0000-4000-8000-000000000001\"}"]
+uuid isNull: ok
+  select "id" from "public"."t" where "uuid" is null order by "t"."id" asc
+  []
+uuid orderBy: ok
+  select "id" from "public"."t" order by "t"."uuid" asc, "t"."id" asc
+  []
+uuid select: ok
+  select "uuid" as "v" from "public"."t" where "id" = $1
+  [1]
+uuid returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "uuid" as "v"
+  [1,1]
+uuidArray insert: ok
+  insert into "public"."w" ("id", "uuid_array") values ($1, $2)
+  [1,"{}"]
+uuidArray updateSet: ok
+  update "public"."w" set "uuid_array" = $1 where "id" = $2
+  ["{}",1]
+uuidArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "uuid_array" = $2
+  [1,"{}"]
+uuidArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "uuid_array" = "public"."w"."uuid_array_twin"
+  [1]
+uuidArray eq: ok
+  select "id" from "public"."t" where "uuid_array" = $1 order by "t"."id" asc
+  ["{}"]
+uuidArray lt: ok
+  select "id" from "public"."t" where "uuid_array" < $1 order by "t"."id" asc
+  ["{}"]
+uuidArray eqColumn: ok
+  select "id" from "public"."t" where "uuid_array" = "uuid_array_twin" order by "t"."id" asc
+  []
+uuidArray ltColumn: ok
+  select "id" from "public"."t" where "uuid_array" < "uuid_array_twin" order by "t"."id" asc
+  []
+uuidArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."uuid_array" = "u"."uuid_array" order by "t"."id" asc, "u"."id" asc
+  []
+uuidArray includes: ok
+  select "id" from "public"."t" where $1 = any("uuid_array") order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+uuidArray isNull: ok
+  select "id" from "public"."t" where "uuid_array" is null order by "t"."id" asc
+  []
+uuidArray orderBy: ok
+  select "id" from "public"."t" order by "t"."uuid_array" asc, "t"."id" asc
+  []
+uuidArray select: ok
+  select "uuid_array" as "v" from "public"."t" where "id" = $1
+  [1]
+uuidArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "uuid_array" as "v"
+  [1,1]
+domUuid insert: ok
+  insert into "public"."w" ("id", "dom_uuid") values ($1, $2)
+  [1,"00000000-0000-4000-8000-000000000001"]
+domUuid updateSet: ok
+  update "public"."w" set "dom_uuid" = $1 where "id" = $2
+  ["00000000-0000-4000-8000-000000000001",1]
+domUuid doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_uuid" = $2
+  [1,"00000000-0000-4000-8000-000000000001"]
+domUuid doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_uuid" = "public"."w"."dom_uuid_twin"
+  [1]
+domUuid eq: ok
+  select "id" from "public"."t" where "dom_uuid" = $1 order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+domUuid lt: ok
+  select "id" from "public"."t" where "dom_uuid" < $1 order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+domUuid eqColumn: ok
+  select "id" from "public"."t" where "dom_uuid" = "dom_uuid_twin" order by "t"."id" asc
+  []
+domUuid ltColumn: ok
+  select "id" from "public"."t" where "dom_uuid" < "dom_uuid_twin" order by "t"."id" asc
+  []
+domUuid joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_uuid" = "u"."dom_uuid" order by "t"."id" asc, "u"."id" asc
+  []
+domUuid in: ok
+  select "id" from "public"."t" where "dom_uuid" = any($1) order by "t"."id" asc
+  ["{\"00000000-0000-4000-8000-000000000001\",\"ffffffff-0000-4000-8000-000000000001\"}"]
+domUuid notIn: ok
+  select "id" from "public"."t" where "dom_uuid" <> all($1) order by "t"."id" asc
+  ["{\"00000000-0000-4000-8000-000000000001\",\"ffffffff-0000-4000-8000-000000000001\"}"]
+domUuid isNull: ok
+  select "id" from "public"."t" where "dom_uuid" is null order by "t"."id" asc
+  []
+domUuid orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_uuid" asc, "t"."id" asc
+  []
+domUuid select: ok
+  select "dom_uuid" as "v" from "public"."t" where "id" = $1
+  [1]
+domUuid returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_uuid" as "v"
+  [1,1]
+domUuidArray insert: ok
+  insert into "public"."w" ("id", "dom_uuid_array") values ($1, $2)
+  [1,"{}"]
+domUuidArray updateSet: ok
+  update "public"."w" set "dom_uuid_array" = $1 where "id" = $2
+  ["{}",1]
+domUuidArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_uuid_array" = $2
+  [1,"{}"]
+domUuidArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_uuid_array" = "public"."w"."dom_uuid_array_twin"
+  [1]
+domUuidArray eq: ok
+  select "id" from "public"."t" where "dom_uuid_array" = $1 order by "t"."id" asc
+  ["{}"]
+domUuidArray lt: ok
+  select "id" from "public"."t" where "dom_uuid_array" < $1 order by "t"."id" asc
+  ["{}"]
+domUuidArray eqColumn: ok
+  select "id" from "public"."t" where "dom_uuid_array" = "dom_uuid_array_twin" order by "t"."id" asc
+  []
+domUuidArray ltColumn: ok
+  select "id" from "public"."t" where "dom_uuid_array" < "dom_uuid_array_twin" order by "t"."id" asc
+  []
+domUuidArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_uuid_array" = "u"."dom_uuid_array" order by "t"."id" asc, "u"."id" asc
+  []
+domUuidArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_uuid_array") order by "t"."id" asc
+  ["00000000-0000-4000-8000-000000000001"]
+domUuidArray isNull: ok
+  select "id" from "public"."t" where "dom_uuid_array" is null order by "t"."id" asc
+  []
+domUuidArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_uuid_array" asc, "t"."id" asc
+  []
+domUuidArray select: ok
+  select "dom_uuid_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domUuidArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_uuid_array"::text as "v"
+  [1,1]
+date insert: ok
+  insert into "public"."w" ("id", "date") values ($1, $2)
+  [1,"1999-12-31"]
+date updateSet: ok
+  update "public"."w" set "date" = $1 where "id" = $2
+  ["1999-12-31",1]
+date doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "date" = $2
+  [1,"1999-12-31"]
+date doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "date" = "public"."w"."date_twin"
+  [1]
+date eq: ok
+  select "id" from "public"."t" where "date" = $1 order by "t"."id" asc
+  ["1999-12-31"]
+date lt: ok
+  select "id" from "public"."t" where "date" < $1 order by "t"."id" asc
+  ["1999-12-31"]
+date eqColumn: ok
+  select "id" from "public"."t" where "date" = "date_twin" order by "t"."id" asc
+  []
+date ltColumn: ok
+  select "id" from "public"."t" where "date" < "date_twin" order by "t"."id" asc
+  []
+date joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."date" = "u"."date" order by "t"."id" asc, "u"."id" asc
+  []
+date in: ok
+  select "id" from "public"."t" where "date" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31\",\"2024-02-29\"}"]
+date notIn: ok
+  select "id" from "public"."t" where "date" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31\",\"2024-02-29\"}"]
+date isNull: ok
+  select "id" from "public"."t" where "date" is null order by "t"."id" asc
+  []
+date orderBy: ok
+  select "id" from "public"."t" order by "t"."date" asc, "t"."id" asc
+  []
+date select: ok
+  select "date" as "v" from "public"."t" where "id" = $1
+  [1]
+date returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "date" as "v"
+  [1,1]
+dateArray insert: ok
+  insert into "public"."w" ("id", "date_array") values ($1, $2)
+  [1,"{}"]
+dateArray updateSet: ok
+  update "public"."w" set "date_array" = $1 where "id" = $2
+  ["{}",1]
+dateArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "date_array" = $2
+  [1,"{}"]
+dateArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "date_array" = "public"."w"."date_array_twin"
+  [1]
+dateArray eq: ok
+  select "id" from "public"."t" where "date_array" = $1 order by "t"."id" asc
+  ["{}"]
+dateArray lt: ok
+  select "id" from "public"."t" where "date_array" < $1 order by "t"."id" asc
+  ["{}"]
+dateArray eqColumn: ok
+  select "id" from "public"."t" where "date_array" = "date_array_twin" order by "t"."id" asc
+  []
+dateArray ltColumn: ok
+  select "id" from "public"."t" where "date_array" < "date_array_twin" order by "t"."id" asc
+  []
+dateArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."date_array" = "u"."date_array" order by "t"."id" asc, "u"."id" asc
+  []
+dateArray includes: ok
+  select "id" from "public"."t" where $1 = any("date_array") order by "t"."id" asc
+  ["1999-12-31"]
+dateArray isNull: ok
+  select "id" from "public"."t" where "date_array" is null order by "t"."id" asc
+  []
+dateArray orderBy: ok
+  select "id" from "public"."t" order by "t"."date_array" asc, "t"."id" asc
+  []
+dateArray select: ok
+  select "date_array" as "v" from "public"."t" where "id" = $1
+  [1]
+dateArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "date_array" as "v"
+  [1,1]
+domDate insert: ok
+  insert into "public"."w" ("id", "dom_date") values ($1, $2)
+  [1,"1999-12-31"]
+domDate updateSet: ok
+  update "public"."w" set "dom_date" = $1 where "id" = $2
+  ["1999-12-31",1]
+domDate doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_date" = $2
+  [1,"1999-12-31"]
+domDate doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_date" = "public"."w"."dom_date_twin"
+  [1]
+domDate eq: ok
+  select "id" from "public"."t" where "dom_date" = $1 order by "t"."id" asc
+  ["1999-12-31"]
+domDate lt: ok
+  select "id" from "public"."t" where "dom_date" < $1 order by "t"."id" asc
+  ["1999-12-31"]
+domDate eqColumn: ok
+  select "id" from "public"."t" where "dom_date" = "dom_date_twin" order by "t"."id" asc
+  []
+domDate ltColumn: ok
+  select "id" from "public"."t" where "dom_date" < "dom_date_twin" order by "t"."id" asc
+  []
+domDate joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_date" = "u"."dom_date" order by "t"."id" asc, "u"."id" asc
+  []
+domDate in: ok
+  select "id" from "public"."t" where "dom_date" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31\",\"2024-02-29\"}"]
+domDate notIn: ok
+  select "id" from "public"."t" where "dom_date" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31\",\"2024-02-29\"}"]
+domDate isNull: ok
+  select "id" from "public"."t" where "dom_date" is null order by "t"."id" asc
+  []
+domDate orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_date" asc, "t"."id" asc
+  []
+domDate select: ok
+  select "dom_date" as "v" from "public"."t" where "id" = $1
+  [1]
+domDate returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_date" as "v"
+  [1,1]
+domDateArray insert: ok
+  insert into "public"."w" ("id", "dom_date_array") values ($1, $2)
+  [1,"{}"]
+domDateArray updateSet: ok
+  update "public"."w" set "dom_date_array" = $1 where "id" = $2
+  ["{}",1]
+domDateArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_date_array" = $2
+  [1,"{}"]
+domDateArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_date_array" = "public"."w"."dom_date_array_twin"
+  [1]
+domDateArray eq: ok
+  select "id" from "public"."t" where "dom_date_array" = $1 order by "t"."id" asc
+  ["{}"]
+domDateArray lt: ok
+  select "id" from "public"."t" where "dom_date_array" < $1 order by "t"."id" asc
+  ["{}"]
+domDateArray eqColumn: ok
+  select "id" from "public"."t" where "dom_date_array" = "dom_date_array_twin" order by "t"."id" asc
+  []
+domDateArray ltColumn: ok
+  select "id" from "public"."t" where "dom_date_array" < "dom_date_array_twin" order by "t"."id" asc
+  []
+domDateArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_date_array" = "u"."dom_date_array" order by "t"."id" asc, "u"."id" asc
+  []
+domDateArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_date_array") order by "t"."id" asc
+  ["1999-12-31"]
+domDateArray isNull: ok
+  select "id" from "public"."t" where "dom_date_array" is null order by "t"."id" asc
+  []
+domDateArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_date_array" asc, "t"."id" asc
+  []
+domDateArray select: ok
+  select "dom_date_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domDateArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_date_array"::text as "v"
+  [1,1]
+timestamp insert: ok
+  insert into "public"."w" ("id", "timestamp") values ($1, $2)
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamp updateSet: ok
+  update "public"."w" set "timestamp" = $1 where "id" = $2
+  ["1999-12-31T23:59:59.123Z",1]
+timestamp doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamp" = $2
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamp doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamp" = "public"."w"."timestamp_twin"
+  [1]
+timestamp eq: ok
+  select "id" from "public"."t" where "timestamp" = $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamp lt: ok
+  select "id" from "public"."t" where "timestamp" < $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamp eqColumn: ok
+  select "id" from "public"."t" where "timestamp" = "timestamp_twin" order by "t"."id" asc
+  []
+timestamp ltColumn: ok
+  select "id" from "public"."t" where "timestamp" < "timestamp_twin" order by "t"."id" asc
+  []
+timestamp joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamp" = "u"."timestamp" order by "t"."id" asc, "u"."id" asc
+  []
+timestamp in: ok
+  select "id" from "public"."t" where "timestamp" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamp notIn: ok
+  select "id" from "public"."t" where "timestamp" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamp isNull: ok
+  select "id" from "public"."t" where "timestamp" is null order by "t"."id" asc
+  []
+timestamp orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamp" asc, "t"."id" asc
+  []
+timestamp select: ok
+  select "timestamp" as "v" from "public"."t" where "id" = $1
+  [1]
+timestamp returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamp" as "v"
+  [1,1]
+timestampArray insert: ok
+  insert into "public"."w" ("id", "timestamp_array") values ($1, $2)
+  [1,"{}"]
+timestampArray updateSet: ok
+  update "public"."w" set "timestamp_array" = $1 where "id" = $2
+  ["{}",1]
+timestampArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamp_array" = $2
+  [1,"{}"]
+timestampArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamp_array" = "public"."w"."timestamp_array_twin"
+  [1]
+timestampArray eq: ok
+  select "id" from "public"."t" where "timestamp_array" = $1 order by "t"."id" asc
+  ["{}"]
+timestampArray lt: ok
+  select "id" from "public"."t" where "timestamp_array" < $1 order by "t"."id" asc
+  ["{}"]
+timestampArray eqColumn: ok
+  select "id" from "public"."t" where "timestamp_array" = "timestamp_array_twin" order by "t"."id" asc
+  []
+timestampArray ltColumn: ok
+  select "id" from "public"."t" where "timestamp_array" < "timestamp_array_twin" order by "t"."id" asc
+  []
+timestampArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamp_array" = "u"."timestamp_array" order by "t"."id" asc, "u"."id" asc
+  []
+timestampArray includes: ok
+  select "id" from "public"."t" where $1 = any("timestamp_array") order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestampArray isNull: ok
+  select "id" from "public"."t" where "timestamp_array" is null order by "t"."id" asc
+  []
+timestampArray orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamp_array" asc, "t"."id" asc
+  []
+timestampArray select: ok
+  select "timestamp_array" as "v" from "public"."t" where "id" = $1
+  [1]
+timestampArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamp_array" as "v"
+  [1,1]
+domTimestamp insert: ok
+  insert into "public"."w" ("id", "dom_timestamp") values ($1, $2)
+  [1,"1999-12-31T23:59:59.123Z"]
+domTimestamp updateSet: ok
+  update "public"."w" set "dom_timestamp" = $1 where "id" = $2
+  ["1999-12-31T23:59:59.123Z",1]
+domTimestamp doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamp" = $2
+  [1,"1999-12-31T23:59:59.123Z"]
+domTimestamp doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamp" = "public"."w"."dom_timestamp_twin"
+  [1]
+domTimestamp eq: ok
+  select "id" from "public"."t" where "dom_timestamp" = $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestamp lt: ok
+  select "id" from "public"."t" where "dom_timestamp" < $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestamp eqColumn: ok
+  select "id" from "public"."t" where "dom_timestamp" = "dom_timestamp_twin" order by "t"."id" asc
+  []
+domTimestamp ltColumn: ok
+  select "id" from "public"."t" where "dom_timestamp" < "dom_timestamp_twin" order by "t"."id" asc
+  []
+domTimestamp joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_timestamp" = "u"."dom_timestamp" order by "t"."id" asc, "u"."id" asc
+  []
+domTimestamp in: ok
+  select "id" from "public"."t" where "dom_timestamp" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+domTimestamp notIn: ok
+  select "id" from "public"."t" where "dom_timestamp" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+domTimestamp isNull: ok
+  select "id" from "public"."t" where "dom_timestamp" is null order by "t"."id" asc
+  []
+domTimestamp orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_timestamp" asc, "t"."id" asc
+  []
+domTimestamp select: ok
+  select "dom_timestamp" as "v" from "public"."t" where "id" = $1
+  [1]
+domTimestamp returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_timestamp" as "v"
+  [1,1]
+domTimestampArray insert: ok
+  insert into "public"."w" ("id", "dom_timestamp_array") values ($1, $2)
+  [1,"{}"]
+domTimestampArray updateSet: ok
+  update "public"."w" set "dom_timestamp_array" = $1 where "id" = $2
+  ["{}",1]
+domTimestampArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamp_array" = $2
+  [1,"{}"]
+domTimestampArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamp_array" = "public"."w"."dom_timestamp_array_twin"
+  [1]
+domTimestampArray eq: ok
+  select "id" from "public"."t" where "dom_timestamp_array" = $1 order by "t"."id" asc
+  ["{}"]
+domTimestampArray lt: ok
+  select "id" from "public"."t" where "dom_timestamp_array" < $1 order by "t"."id" asc
+  ["{}"]
+domTimestampArray eqColumn: ok
+  select "id" from "public"."t" where "dom_timestamp_array" = "dom_timestamp_array_twin" order by "t"."id" asc
+  []
+domTimestampArray ltColumn: ok
+  select "id" from "public"."t" where "dom_timestamp_array" < "dom_timestamp_array_twin" order by "t"."id" asc
+  []
+domTimestampArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_timestamp_array" = "u"."dom_timestamp_array" order by "t"."id" asc, "u"."id" asc
+  []
+domTimestampArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_timestamp_array") order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestampArray isNull: ok
+  select "id" from "public"."t" where "dom_timestamp_array" is null order by "t"."id" asc
+  []
+domTimestampArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_timestamp_array" asc, "t"."id" asc
+  []
+domTimestampArray select: ok
+  select "dom_timestamp_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domTimestampArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_timestamp_array"::text as "v"
+  [1,1]
+timestamptz insert: ok
+  insert into "public"."w" ("id", "timestamptz") values ($1, $2)
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamptz updateSet: ok
+  update "public"."w" set "timestamptz" = $1 where "id" = $2
+  ["1999-12-31T23:59:59.123Z",1]
+timestamptz doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz" = $2
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamptz doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz" = "public"."w"."timestamptz_twin"
+  [1]
+timestamptz eq: ok
+  select "id" from "public"."t" where "timestamptz" = $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptz lt: ok
+  select "id" from "public"."t" where "timestamptz" < $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptz eqColumn: ok
+  select "id" from "public"."t" where "timestamptz" = "timestamptz_twin" order by "t"."id" asc
+  []
+timestamptz ltColumn: ok
+  select "id" from "public"."t" where "timestamptz" < "timestamptz_twin" order by "t"."id" asc
+  []
+timestamptz joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamptz" = "u"."timestamptz" order by "t"."id" asc, "u"."id" asc
+  []
+timestamptz in: ok
+  select "id" from "public"."t" where "timestamptz" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamptz notIn: ok
+  select "id" from "public"."t" where "timestamptz" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamptz isNull: ok
+  select "id" from "public"."t" where "timestamptz" is null order by "t"."id" asc
+  []
+timestamptz orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamptz" asc, "t"."id" asc
+  []
+timestamptz select: ok
+  select "timestamptz" as "v" from "public"."t" where "id" = $1
+  [1]
+timestamptz returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamptz" as "v"
+  [1,1]
+timestamptzArray insert: ok
+  insert into "public"."w" ("id", "timestamptz_array") values ($1, $2)
+  [1,"{}"]
+timestamptzArray updateSet: ok
+  update "public"."w" set "timestamptz_array" = $1 where "id" = $2
+  ["{}",1]
+timestamptzArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_array" = $2
+  [1,"{}"]
+timestamptzArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_array" = "public"."w"."timestamptz_array_twin"
+  [1]
+timestamptzArray eq: ok
+  select "id" from "public"."t" where "timestamptz_array" = $1 order by "t"."id" asc
+  ["{}"]
+timestamptzArray lt: ok
+  select "id" from "public"."t" where "timestamptz_array" < $1 order by "t"."id" asc
+  ["{}"]
+timestamptzArray eqColumn: ok
+  select "id" from "public"."t" where "timestamptz_array" = "timestamptz_array_twin" order by "t"."id" asc
+  []
+timestamptzArray ltColumn: ok
+  select "id" from "public"."t" where "timestamptz_array" < "timestamptz_array_twin" order by "t"."id" asc
+  []
+timestamptzArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamptz_array" = "u"."timestamptz_array" order by "t"."id" asc, "u"."id" asc
+  []
+timestamptzArray includes: ok
+  select "id" from "public"."t" where $1 = any("timestamptz_array") order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptzArray isNull: ok
+  select "id" from "public"."t" where "timestamptz_array" is null order by "t"."id" asc
+  []
+timestamptzArray orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamptz_array" asc, "t"."id" asc
+  []
+timestamptzArray select: ok
+  select "timestamptz_array" as "v" from "public"."t" where "id" = $1
+  [1]
+timestamptzArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamptz_array" as "v"
+  [1,1]
+domTimestamptz insert: ok
+  insert into "public"."w" ("id", "dom_timestamptz") values ($1, $2)
+  [1,"1999-12-31T23:59:59.123Z"]
+domTimestamptz updateSet: ok
+  update "public"."w" set "dom_timestamptz" = $1 where "id" = $2
+  ["1999-12-31T23:59:59.123Z",1]
+domTimestamptz doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamptz" = $2
+  [1,"1999-12-31T23:59:59.123Z"]
+domTimestamptz doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamptz" = "public"."w"."dom_timestamptz_twin"
+  [1]
+domTimestamptz eq: ok
+  select "id" from "public"."t" where "dom_timestamptz" = $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestamptz lt: ok
+  select "id" from "public"."t" where "dom_timestamptz" < $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestamptz eqColumn: ok
+  select "id" from "public"."t" where "dom_timestamptz" = "dom_timestamptz_twin" order by "t"."id" asc
+  []
+domTimestamptz ltColumn: ok
+  select "id" from "public"."t" where "dom_timestamptz" < "dom_timestamptz_twin" order by "t"."id" asc
+  []
+domTimestamptz joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_timestamptz" = "u"."dom_timestamptz" order by "t"."id" asc, "u"."id" asc
+  []
+domTimestamptz in: ok
+  select "id" from "public"."t" where "dom_timestamptz" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+domTimestamptz notIn: ok
+  select "id" from "public"."t" where "dom_timestamptz" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+domTimestamptz isNull: ok
+  select "id" from "public"."t" where "dom_timestamptz" is null order by "t"."id" asc
+  []
+domTimestamptz orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_timestamptz" asc, "t"."id" asc
+  []
+domTimestamptz select: ok
+  select "dom_timestamptz" as "v" from "public"."t" where "id" = $1
+  [1]
+domTimestamptz returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_timestamptz" as "v"
+  [1,1]
+domTimestamptzArray insert: ok
+  insert into "public"."w" ("id", "dom_timestamptz_array") values ($1, $2)
+  [1,"{}"]
+domTimestamptzArray updateSet: ok
+  update "public"."w" set "dom_timestamptz_array" = $1 where "id" = $2
+  ["{}",1]
+domTimestamptzArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamptz_array" = $2
+  [1,"{}"]
+domTimestamptzArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_timestamptz_array" = "public"."w"."dom_timestamptz_array_twin"
+  [1]
+domTimestamptzArray eq: ok
+  select "id" from "public"."t" where "dom_timestamptz_array" = $1 order by "t"."id" asc
+  ["{}"]
+domTimestamptzArray lt: ok
+  select "id" from "public"."t" where "dom_timestamptz_array" < $1 order by "t"."id" asc
+  ["{}"]
+domTimestamptzArray eqColumn: ok
+  select "id" from "public"."t" where "dom_timestamptz_array" = "dom_timestamptz_array_twin" order by "t"."id" asc
+  []
+domTimestamptzArray ltColumn: ok
+  select "id" from "public"."t" where "dom_timestamptz_array" < "dom_timestamptz_array_twin" order by "t"."id" asc
+  []
+domTimestamptzArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_timestamptz_array" = "u"."dom_timestamptz_array" order by "t"."id" asc, "u"."id" asc
+  []
+domTimestamptzArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_timestamptz_array") order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+domTimestamptzArray isNull: ok
+  select "id" from "public"."t" where "dom_timestamptz_array" is null order by "t"."id" asc
+  []
+domTimestamptzArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_timestamptz_array" asc, "t"."id" asc
+  []
+domTimestamptzArray select: ok
+  select "dom_timestamptz_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domTimestamptzArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_timestamptz_array"::text as "v"
+  [1,1]
+jsonb insert: ok
+  insert into "public"."w" ("id", "jsonb") values ($1, $2::text::jsonb)
+  [1,"\"a \\\"b\\\"\""]
+jsonb updateSet: ok
+  update "public"."w" set "jsonb" = $1::text::jsonb where "id" = $2
+  ["\"a \\\"b\\\"\"",1]
+jsonb doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb" = $2::text::jsonb
+  [1,"\"a \\\"b\\\"\""]
+jsonb doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb" = "public"."w"."jsonb_twin"
+  [1]
+jsonb eq: ok
+  select "id" from "public"."t" where "jsonb" = $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonb lt: ok
+  select "id" from "public"."t" where "jsonb" < $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonb eqColumn: ok
+  select "id" from "public"."t" where "jsonb" = "jsonb_twin" order by "t"."id" asc
+  []
+jsonb ltColumn: ok
+  select "id" from "public"."t" where "jsonb" < "jsonb_twin" order by "t"."id" asc
+  []
+jsonb joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."jsonb" = "u"."jsonb" order by "t"."id" asc, "u"."id" asc
+  []
+jsonb in: ok
+  select "id" from "public"."t" where "jsonb" = any($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+jsonb notIn: ok
+  select "id" from "public"."t" where "jsonb" <> all($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+jsonb isNull: ok
+  select "id" from "public"."t" where "jsonb" is null order by "t"."id" asc
+  []
+jsonb orderBy: ok
+  select "id" from "public"."t" order by "t"."jsonb" asc, "t"."id" asc
+  []
+jsonb select: ok
+  select "jsonb" as "v" from "public"."t" where "id" = $1
+  [1]
+jsonb returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "jsonb" as "v"
+  [1,1]
+jsonbArray insert: ok
+  insert into "public"."w" ("id", "jsonb_array") values ($1, $2)
+  [1,"{}"]
+jsonbArray updateSet: ok
+  update "public"."w" set "jsonb_array" = $1 where "id" = $2
+  ["{}",1]
+jsonbArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_array" = $2
+  [1,"{}"]
+jsonbArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_array" = "public"."w"."jsonb_array_twin"
+  [1]
+jsonbArray eq: ok
+  select "id" from "public"."t" where "jsonb_array" = $1 order by "t"."id" asc
+  ["{}"]
+jsonbArray lt: ok
+  select "id" from "public"."t" where "jsonb_array" < $1 order by "t"."id" asc
+  ["{}"]
+jsonbArray eqColumn: ok
+  select "id" from "public"."t" where "jsonb_array" = "jsonb_array_twin" order by "t"."id" asc
+  []
+jsonbArray ltColumn: ok
+  select "id" from "public"."t" where "jsonb_array" < "jsonb_array_twin" order by "t"."id" asc
+  []
+jsonbArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."jsonb_array" = "u"."jsonb_array" order by "t"."id" asc, "u"."id" asc
+  []
+jsonbArray includes: ok
+  select "id" from "public"."t" where $1::text::jsonb = any("jsonb_array") order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonbArray isNull: ok
+  select "id" from "public"."t" where "jsonb_array" is null order by "t"."id" asc
+  []
+jsonbArray orderBy: ok
+  select "id" from "public"."t" order by "t"."jsonb_array" asc, "t"."id" asc
+  []
+jsonbArray select: ok
+  select "jsonb_array" as "v" from "public"."t" where "id" = $1
+  [1]
+jsonbArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "jsonb_array" as "v"
+  [1,1]
+domJsonb insert: ok
+  insert into "public"."w" ("id", "dom_jsonb") values ($1, $2::text::jsonb)
+  [1,"\"a \\\"b\\\"\""]
+domJsonb updateSet: ok
+  update "public"."w" set "dom_jsonb" = $1::text::jsonb where "id" = $2
+  ["\"a \\\"b\\\"\"",1]
+domJsonb doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb" = $2::text::jsonb
+  [1,"\"a \\\"b\\\"\""]
+domJsonb doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb" = "public"."w"."dom_jsonb_twin"
+  [1]
+domJsonb eq: ok
+  select "id" from "public"."t" where "dom_jsonb" = $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonb lt: ok
+  select "id" from "public"."t" where "dom_jsonb" < $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonb eqColumn: ok
+  select "id" from "public"."t" where "dom_jsonb" = "dom_jsonb_twin" order by "t"."id" asc
+  []
+domJsonb ltColumn: ok
+  select "id" from "public"."t" where "dom_jsonb" < "dom_jsonb_twin" order by "t"."id" asc
+  []
+domJsonb joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_jsonb" = "u"."dom_jsonb" order by "t"."id" asc, "u"."id" asc
+  []
+domJsonb in: ok
+  select "id" from "public"."t" where "dom_jsonb" = any($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJsonb notIn: ok
+  select "id" from "public"."t" where "dom_jsonb" <> all($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJsonb isNull: ok
+  select "id" from "public"."t" where "dom_jsonb" is null order by "t"."id" asc
+  []
+domJsonb orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_jsonb" asc, "t"."id" asc
+  []
+domJsonb select: ok
+  select "dom_jsonb" as "v" from "public"."t" where "id" = $1
+  [1]
+domJsonb returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_jsonb" as "v"
+  [1,1]
+domJsonbArray insert: ok
+  insert into "public"."w" ("id", "dom_jsonb_array") values ($1, $2::text::jsonb[])
+  [1,"{}"]
+domJsonbArray updateSet: ok
+  update "public"."w" set "dom_jsonb_array" = $1::text::jsonb[] where "id" = $2
+  ["{}",1]
+domJsonbArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_array" = $2::text::jsonb[]
+  [1,"{}"]
+domJsonbArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_array" = "public"."w"."dom_jsonb_array_twin"
+  [1]
+domJsonbArray eq: ok
+  select "id" from "public"."t" where "dom_jsonb_array" = $1::text::"type_lib"."dom_jsonb"[] order by "t"."id" asc
+  ["{}"]
+domJsonbArray lt: ok
+  select "id" from "public"."t" where "dom_jsonb_array" < $1::text::"type_lib"."dom_jsonb"[] order by "t"."id" asc
+  ["{}"]
+domJsonbArray eqColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_array" = "dom_jsonb_array_twin" order by "t"."id" asc
+  []
+domJsonbArray ltColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_array" < "dom_jsonb_array_twin" order by "t"."id" asc
+  []
+domJsonbArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_jsonb_array" = "u"."dom_jsonb_array" order by "t"."id" asc, "u"."id" asc
+  []
+domJsonbArray includes: ok
+  select "id" from "public"."t" where $1::text::jsonb = any("dom_jsonb_array") order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonbArray isNull: ok
+  select "id" from "public"."t" where "dom_jsonb_array" is null order by "t"."id" asc
+  []
+domJsonbArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_jsonb_array" asc, "t"."id" asc
+  []
+domJsonbArray select: ok
+  select "dom_jsonb_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domJsonbArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_jsonb_array"::text as "v"
+  [1,1]
+bytea insert: ok
+  insert into "public"."w" ("id", "bytea") values ($1, $2)
+  [1,"bytes(0 255)"]
+bytea updateSet: ok
+  update "public"."w" set "bytea" = $1 where "id" = $2
+  ["bytes(0 255)",1]
+bytea doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bytea" = $2
+  [1,"bytes(0 255)"]
+bytea doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bytea" = "public"."w"."bytea_twin"
+  [1]
+bytea eq: ok
+  select "id" from "public"."t" where "bytea" = $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+bytea lt: ok
+  select "id" from "public"."t" where "bytea" < $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+bytea eqColumn: ok
+  select "id" from "public"."t" where "bytea" = "bytea_twin" order by "t"."id" asc
+  []
+bytea ltColumn: ok
+  select "id" from "public"."t" where "bytea" < "bytea_twin" order by "t"."id" asc
+  []
+bytea joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."bytea" = "u"."bytea" order by "t"."id" asc, "u"."id" asc
+  []
+bytea in: ok
+  select "id" from "public"."t" where "bytea" = any($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+bytea notIn: ok
+  select "id" from "public"."t" where "bytea" <> all($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+bytea isNull: ok
+  select "id" from "public"."t" where "bytea" is null order by "t"."id" asc
+  []
+bytea orderBy: ok
+  select "id" from "public"."t" order by "t"."bytea" asc, "t"."id" asc
+  []
+bytea select: ok
+  select "bytea" as "v" from "public"."t" where "id" = $1
+  [1]
+bytea returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "bytea" as "v"
+  [1,1]
+byteaArray insert: ok
+  insert into "public"."w" ("id", "bytea_array") values ($1, $2)
+  [1,"{}"]
+byteaArray updateSet: ok
+  update "public"."w" set "bytea_array" = $1 where "id" = $2
+  ["{}",1]
+byteaArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bytea_array" = $2
+  [1,"{}"]
+byteaArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "bytea_array" = "public"."w"."bytea_array_twin"
+  [1]
+byteaArray eq: ok
+  select "id" from "public"."t" where "bytea_array" = $1 order by "t"."id" asc
+  ["{}"]
+byteaArray lt: ok
+  select "id" from "public"."t" where "bytea_array" < $1 order by "t"."id" asc
+  ["{}"]
+byteaArray eqColumn: ok
+  select "id" from "public"."t" where "bytea_array" = "bytea_array_twin" order by "t"."id" asc
+  []
+byteaArray ltColumn: ok
+  select "id" from "public"."t" where "bytea_array" < "bytea_array_twin" order by "t"."id" asc
+  []
+byteaArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."bytea_array" = "u"."bytea_array" order by "t"."id" asc, "u"."id" asc
+  []
+byteaArray includes: ok
+  select "id" from "public"."t" where $1 = any("bytea_array") order by "t"."id" asc
+  ["bytes(0 255)"]
+byteaArray isNull: ok
+  select "id" from "public"."t" where "bytea_array" is null order by "t"."id" asc
+  []
+byteaArray orderBy: ok
+  select "id" from "public"."t" order by "t"."bytea_array" asc, "t"."id" asc
+  []
+byteaArray select: ok
+  select "bytea_array" as "v" from "public"."t" where "id" = $1
+  [1]
+byteaArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "bytea_array" as "v"
+  [1,1]
+domBytea insert: ok
+  insert into "public"."w" ("id", "dom_bytea") values ($1, $2)
+  [1,"bytes(0 255)"]
+domBytea updateSet: ok
+  update "public"."w" set "dom_bytea" = $1 where "id" = $2
+  ["bytes(0 255)",1]
+domBytea doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea" = $2
+  [1,"bytes(0 255)"]
+domBytea doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea" = "public"."w"."dom_bytea_twin"
+  [1]
+domBytea eq: ok
+  select "id" from "public"."t" where "dom_bytea" = $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+domBytea lt: ok
+  select "id" from "public"."t" where "dom_bytea" < $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+domBytea eqColumn: ok
+  select "id" from "public"."t" where "dom_bytea" = "dom_bytea_twin" order by "t"."id" asc
+  []
+domBytea ltColumn: ok
+  select "id" from "public"."t" where "dom_bytea" < "dom_bytea_twin" order by "t"."id" asc
+  []
+domBytea joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bytea" = "u"."dom_bytea" order by "t"."id" asc, "u"."id" asc
+  []
+domBytea in: ok
+  select "id" from "public"."t" where "dom_bytea" = any($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+domBytea notIn: ok
+  select "id" from "public"."t" where "dom_bytea" <> all($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+domBytea isNull: ok
+  select "id" from "public"."t" where "dom_bytea" is null order by "t"."id" asc
+  []
+domBytea orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bytea" asc, "t"."id" asc
+  []
+domBytea select: ok
+  select "dom_bytea" as "v" from "public"."t" where "id" = $1
+  [1]
+domBytea returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bytea" as "v"
+  [1,1]
+domByteaArray insert: ok
+  insert into "public"."w" ("id", "dom_bytea_array") values ($1, $2::text::bytea[])
+  [1,"{}"]
+domByteaArray updateSet: ok
+  update "public"."w" set "dom_bytea_array" = $1::text::bytea[] where "id" = $2
+  ["{}",1]
+domByteaArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_array" = $2::text::bytea[]
+  [1,"{}"]
+domByteaArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_array" = "public"."w"."dom_bytea_array_twin"
+  [1]
+domByteaArray eq: ok
+  select "id" from "public"."t" where "dom_bytea_array" = $1::text::"type_lib"."dom_bytea"[] order by "t"."id" asc
+  ["{}"]
+domByteaArray lt: ok
+  select "id" from "public"."t" where "dom_bytea_array" < $1::text::"type_lib"."dom_bytea"[] order by "t"."id" asc
+  ["{}"]
+domByteaArray eqColumn: ok
+  select "id" from "public"."t" where "dom_bytea_array" = "dom_bytea_array_twin" order by "t"."id" asc
+  []
+domByteaArray ltColumn: ok
+  select "id" from "public"."t" where "dom_bytea_array" < "dom_bytea_array_twin" order by "t"."id" asc
+  []
+domByteaArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bytea_array" = "u"."dom_bytea_array" order by "t"."id" asc, "u"."id" asc
+  []
+domByteaArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_bytea_array") order by "t"."id" asc
+  ["bytes(0 255)"]
+domByteaArray isNull: ok
+  select "id" from "public"."t" where "dom_bytea_array" is null order by "t"."id" asc
+  []
+domByteaArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bytea_array" asc, "t"."id" asc
+  []
+domByteaArray select: ok
+  select "dom_bytea_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domByteaArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bytea_array"::text as "v"
+  [1,1]
+enum insert: ok
+  insert into "public"."w" ("id", "enum") values ($1, $2)
+  [1,"sad"]
+enum updateSet: ok
+  update "public"."w" set "enum" = $1 where "id" = $2
+  ["sad",1]
+enum doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "enum" = $2
+  [1,"sad"]
+enum doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "enum" = "public"."w"."enum_twin"
+  [1]
+enum eq: ok
+  select "id" from "public"."t" where "enum" = $1 order by "t"."id" asc
+  ["sad"]
+enum lt: ok
+  select "id" from "public"."t" where "enum" < $1 order by "t"."id" asc
+  ["sad"]
+enum eqColumn: ok
+  select "id" from "public"."t" where "enum" = "enum_twin" order by "t"."id" asc
+  []
+enum ltColumn: ok
+  select "id" from "public"."t" where "enum" < "enum_twin" order by "t"."id" asc
+  []
+enum joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."enum" = "u"."enum" order by "t"."id" asc, "u"."id" asc
+  []
+enum in: ok
+  select "id" from "public"."t" where "enum" = any($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+enum notIn: ok
+  select "id" from "public"."t" where "enum" <> all($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+enum isNull: ok
+  select "id" from "public"."t" where "enum" is null order by "t"."id" asc
+  []
+enum orderBy: ok
+  select "id" from "public"."t" order by "t"."enum" asc, "t"."id" asc
+  []
+enum select: ok
+  select "enum" as "v" from "public"."t" where "id" = $1
+  [1]
+enum returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "enum" as "v"
+  [1,1]
+enumArray insert: ok
+  insert into "public"."w" ("id", "enum_array") values ($1, $2)
+  [1,"{}"]
+enumArray updateSet: ok
+  update "public"."w" set "enum_array" = $1 where "id" = $2
+  ["{}",1]
+enumArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "enum_array" = $2
+  [1,"{}"]
+enumArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "enum_array" = "public"."w"."enum_array_twin"
+  [1]
+enumArray eq: ok
+  select "id" from "public"."t" where "enum_array" = $1 order by "t"."id" asc
+  ["{}"]
+enumArray lt: ok
+  select "id" from "public"."t" where "enum_array" < $1 order by "t"."id" asc
+  ["{}"]
+enumArray eqColumn: ok
+  select "id" from "public"."t" where "enum_array" = "enum_array_twin" order by "t"."id" asc
+  []
+enumArray ltColumn: ok
+  select "id" from "public"."t" where "enum_array" < "enum_array_twin" order by "t"."id" asc
+  []
+enumArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."enum_array" = "u"."enum_array" order by "t"."id" asc, "u"."id" asc
+  []
+enumArray includes: ok
+  select "id" from "public"."t" where $1 = any("enum_array") order by "t"."id" asc
+  ["sad"]
+enumArray isNull: ok
+  select "id" from "public"."t" where "enum_array" is null order by "t"."id" asc
+  []
+enumArray orderBy: ok
+  select "id" from "public"."t" order by "t"."enum_array" asc, "t"."id" asc
+  []
+enumArray select: ok
+  select "enum_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+enumArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "enum_array"::text as "v"
+  [1,1]
+domEnum insert: ok
+  insert into "public"."w" ("id", "dom_enum") values ($1, $2)
+  [1,"sad"]
+domEnum updateSet: ok
+  update "public"."w" set "dom_enum" = $1 where "id" = $2
+  ["sad",1]
+domEnum doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum" = $2
+  [1,"sad"]
+domEnum doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum" = "public"."w"."dom_enum_twin"
+  [1]
+domEnum eq: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" = $1 order by "t"."id" asc
+  ["sad"]
+domEnum lt: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" < $1 order by "t"."id" asc
+  ["sad"]
+domEnum eqColumn: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" = "dom_enum_twin"::"type_lib"."mood" order by "t"."id" asc
+  []
+domEnum ltColumn: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" < "dom_enum_twin"::"type_lib"."mood" order by "t"."id" asc
+  []
+domEnum joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_enum"::"type_lib"."mood" = "u"."dom_enum"::"type_lib"."mood" order by "t"."id" asc, "u"."id" asc
+  []
+domEnum in: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" = any($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+domEnum notIn: ok
+  select "id" from "public"."t" where "dom_enum"::"type_lib"."mood" <> all($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+domEnum isNull: ok
+  select "id" from "public"."t" where "dom_enum" is null order by "t"."id" asc
+  []
+domEnum orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_enum" asc, "t"."id" asc
+  []
+domEnum select: ok
+  select "dom_enum" as "v" from "public"."t" where "id" = $1
+  [1]
+domEnum returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_enum" as "v"
+  [1,1]
+domEnumArray insert: ok
+  insert into "public"."w" ("id", "dom_enum_array") values ($1, $2)
+  [1,"{}"]
+domEnumArray updateSet: ok
+  update "public"."w" set "dom_enum_array" = $1 where "id" = $2
+  ["{}",1]
+domEnumArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_array" = $2
+  [1,"{}"]
+domEnumArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_array" = "public"."w"."dom_enum_array_twin"
+  [1]
+domEnumArray eq: ok
+  select "id" from "public"."t" where "dom_enum_array" = $1 order by "t"."id" asc
+  ["{}"]
+domEnumArray lt: ok
+  select "id" from "public"."t" where "dom_enum_array" < $1 order by "t"."id" asc
+  ["{}"]
+domEnumArray eqColumn: ok
+  select "id" from "public"."t" where "dom_enum_array" = "dom_enum_array_twin" order by "t"."id" asc
+  []
+domEnumArray ltColumn: ok
+  select "id" from "public"."t" where "dom_enum_array" < "dom_enum_array_twin" order by "t"."id" asc
+  []
+domEnumArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_enum_array" = "u"."dom_enum_array" order by "t"."id" asc, "u"."id" asc
+  []
+domEnumArray includes: REFUSED
+  select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc
+  ["sad"]
+domEnumArray isNull: ok
+  select "id" from "public"."t" where "dom_enum_array" is null order by "t"."id" asc
+  []
+domEnumArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_enum_array" asc, "t"."id" asc
+  []
+domEnumArray select: ok
+  select "dom_enum_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domEnumArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_enum_array"::text as "v"
+  [1,1]
+domJson insert: ok
+  insert into "public"."w" ("id", "dom_json") values ($1, $2::text::jsonb)
+  [1,"\"a \\\"b\\\"\""]
+domJson updateSet: ok
+  update "public"."w" set "dom_json" = $1::text::jsonb where "id" = $2
+  ["\"a \\\"b\\\"\"",1]
+domJson doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_json" = $2::text::jsonb
+  [1,"\"a \\\"b\\\"\""]
+domJson doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_json" = "public"."w"."dom_json_twin"
+  [1]
+domJson eq: refused*
+  select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc
+  ["a \"b\""]
+domJson lt: refused*
+  select "id" from "public"."t" where "dom_json" < $1 order by "t"."id" asc
+  ["a \"b\""]
+domJson eqColumn: refused*
+  select "id" from "public"."t" where "dom_json" = "dom_json_twin" order by "t"."id" asc
+  []
+domJson ltColumn: refused*
+  select "id" from "public"."t" where "dom_json" < "dom_json_twin" order by "t"."id" asc
+  []
+domJson joinOn: refused*
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json" = "u"."dom_json" order by "t"."id" asc, "u"."id" asc
+  []
+domJson in: refused*
+  select "id" from "public"."t" where "dom_json" = any($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJson notIn: refused*
+  select "id" from "public"."t" where "dom_json" <> all($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJson isNull: ok
+  select "id" from "public"."t" where "dom_json" is null order by "t"."id" asc
+  []
+domJson orderBy: refused*
+  select "id" from "public"."t" order by "t"."dom_json" asc, "t"."id" asc
+  []
+domJson select: ok
+  select "dom_json" as "v" from "public"."t" where "id" = $1
+  [1]
+domJson returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_json" as "v"
+  [1,1]
+domJsonArray insert: ok
+  insert into "public"."w" ("id", "dom_json_array") values ($1, $2::text::jsonb[])
+  [1,"{}"]
+domJsonArray updateSet: ok
+  update "public"."w" set "dom_json_array" = $1::text::jsonb[] where "id" = $2
+  ["{}",1]
+domJsonArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_json_array" = $2::text::jsonb[]
+  [1,"{}"]
+domJsonArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_json_array" = "public"."w"."dom_json_array_twin"
+  [1]
+domJsonArray eq: refused*
+  select "id" from "public"."t" where "dom_json_array" = $1::text::"type_lib"."dom_json"[] order by "t"."id" asc
+  ["{}"]
+domJsonArray lt: refused*
+  select "id" from "public"."t" where "dom_json_array" < $1::text::"type_lib"."dom_json"[] order by "t"."id" asc
+  ["{}"]
+domJsonArray eqColumn: refused*
+  select "id" from "public"."t" where "dom_json_array" = "dom_json_array_twin" order by "t"."id" asc
+  []
+domJsonArray ltColumn: refused*
+  select "id" from "public"."t" where "dom_json_array" < "dom_json_array_twin" order by "t"."id" asc
+  []
+domJsonArray joinOn: refused*
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json_array" = "u"."dom_json_array" order by "t"."id" asc, "u"."id" asc
+  []
+domJsonArray includes: refused*
+  select "id" from "public"."t" where $1 = any("dom_json_array") order by "t"."id" asc
+  ["a \"b\""]
+domJsonArray isNull: ok
+  select "id" from "public"."t" where "dom_json_array" is null order by "t"."id" asc
+  []
+domJsonArray orderBy: refused*
+  select "id" from "public"."t" order by "t"."dom_json_array" asc, "t"."id" asc
+  []
+domJsonArray select: WRONG
+  select "dom_json_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domJsonArray returning: WRONG
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_json_array"::text as "v"
+  [1,1]
+integerCodec insert: ok
+  insert into "public"."w" ("id", "integer_codec") values ($1, $2)
+  [1,-3]
+integerCodec updateSet: ok
+  update "public"."w" set "integer_codec" = $1 where "id" = $2
+  [-3,1]
+integerCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_codec" = $2
+  [1,-3]
+integerCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_codec" = "public"."w"."integer_codec_twin"
+  [1]
+integerCodec eq: ok
+  select "id" from "public"."t" where "integer_codec" = $1 order by "t"."id" asc
+  [-3]
+integerCodec lt: ok
+  select "id" from "public"."t" where "integer_codec" < $1 order by "t"."id" asc
+  [-3]
+integerCodec eqColumn: ok
+  select "id" from "public"."t" where "integer_codec" = "integer_codec_twin" order by "t"."id" asc
+  []
+integerCodec ltColumn: ok
+  select "id" from "public"."t" where "integer_codec" < "integer_codec_twin" order by "t"."id" asc
+  []
+integerCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."integer_codec" = "u"."integer_codec" order by "t"."id" asc, "u"."id" asc
+  []
+integerCodec in: ok
+  select "id" from "public"."t" where "integer_codec" = any($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+integerCodec notIn: ok
+  select "id" from "public"."t" where "integer_codec" <> all($1) order by "t"."id" asc
+  ["{\"-3\",\"0\",\"70000\"}"]
+integerCodec isNull: ok
+  select "id" from "public"."t" where "integer_codec" is null order by "t"."id" asc
+  []
+integerCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."integer_codec" asc, "t"."id" asc
+  []
+integerCodec select: ok
+  select "integer_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+integerCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "integer_codec" as "v"
+  [1,1]
+integerCodecArray insert: ok
+  insert into "public"."w" ("id", "integer_codec_array") values ($1, $2)
+  [1,"{}"]
+integerCodecArray updateSet: ok
+  update "public"."w" set "integer_codec_array" = $1 where "id" = $2
+  ["{}",1]
+integerCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_codec_array" = $2
+  [1,"{}"]
+integerCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "integer_codec_array" = "public"."w"."integer_codec_array_twin"
+  [1]
+integerCodecArray eq: ok
+  select "id" from "public"."t" where "integer_codec_array" = $1 order by "t"."id" asc
+  ["{}"]
+integerCodecArray lt: ok
+  select "id" from "public"."t" where "integer_codec_array" < $1 order by "t"."id" asc
+  ["{}"]
+integerCodecArray eqColumn: ok
+  select "id" from "public"."t" where "integer_codec_array" = "integer_codec_array_twin" order by "t"."id" asc
+  []
+integerCodecArray ltColumn: ok
+  select "id" from "public"."t" where "integer_codec_array" < "integer_codec_array_twin" order by "t"."id" asc
+  []
+integerCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."integer_codec_array" = "u"."integer_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+integerCodecArray includes: ok
+  select "id" from "public"."t" where $1 = any("integer_codec_array") order by "t"."id" asc
+  [-3]
+integerCodecArray isNull: ok
+  select "id" from "public"."t" where "integer_codec_array" is null order by "t"."id" asc
+  []
+integerCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."integer_codec_array" asc, "t"."id" asc
+  []
+integerCodecArray select: ok
+  select "integer_codec_array" as "v" from "public"."t" where "id" = $1
+  [1]
+integerCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "integer_codec_array" as "v"
+  [1,1]
+timestamptzCodec insert: ok
+  insert into "public"."w" ("id", "timestamptz_codec") values ($1, $2)
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamptzCodec updateSet: ok
+  update "public"."w" set "timestamptz_codec" = $1 where "id" = $2
+  ["1999-12-31T23:59:59.123Z",1]
+timestamptzCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_codec" = $2
+  [1,"1999-12-31T23:59:59.123Z"]
+timestamptzCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_codec" = "public"."w"."timestamptz_codec_twin"
+  [1]
+timestamptzCodec eq: ok
+  select "id" from "public"."t" where "timestamptz_codec" = $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptzCodec lt: ok
+  select "id" from "public"."t" where "timestamptz_codec" < $1 order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptzCodec eqColumn: ok
+  select "id" from "public"."t" where "timestamptz_codec" = "timestamptz_codec_twin" order by "t"."id" asc
+  []
+timestamptzCodec ltColumn: ok
+  select "id" from "public"."t" where "timestamptz_codec" < "timestamptz_codec_twin" order by "t"."id" asc
+  []
+timestamptzCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamptz_codec" = "u"."timestamptz_codec" order by "t"."id" asc, "u"."id" asc
+  []
+timestamptzCodec in: ok
+  select "id" from "public"."t" where "timestamptz_codec" = any($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamptzCodec notIn: ok
+  select "id" from "public"."t" where "timestamptz_codec" <> all($1) order by "t"."id" asc
+  ["{\"1999-12-31 23:59:59.123+00\",\"2024-02-29 12:00:00.000+00\"}"]
+timestamptzCodec isNull: ok
+  select "id" from "public"."t" where "timestamptz_codec" is null order by "t"."id" asc
+  []
+timestamptzCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamptz_codec" asc, "t"."id" asc
+  []
+timestamptzCodec select: ok
+  select "timestamptz_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+timestamptzCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamptz_codec" as "v"
+  [1,1]
+timestamptzCodecArray insert: ok
+  insert into "public"."w" ("id", "timestamptz_codec_array") values ($1, $2)
+  [1,"{}"]
+timestamptzCodecArray updateSet: ok
+  update "public"."w" set "timestamptz_codec_array" = $1 where "id" = $2
+  ["{}",1]
+timestamptzCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_codec_array" = $2
+  [1,"{}"]
+timestamptzCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "timestamptz_codec_array" = "public"."w"."timestamptz_codec_array_twin"
+  [1]
+timestamptzCodecArray eq: ok
+  select "id" from "public"."t" where "timestamptz_codec_array" = $1 order by "t"."id" asc
+  ["{}"]
+timestamptzCodecArray lt: ok
+  select "id" from "public"."t" where "timestamptz_codec_array" < $1 order by "t"."id" asc
+  ["{}"]
+timestamptzCodecArray eqColumn: ok
+  select "id" from "public"."t" where "timestamptz_codec_array" = "timestamptz_codec_array_twin" order by "t"."id" asc
+  []
+timestamptzCodecArray ltColumn: ok
+  select "id" from "public"."t" where "timestamptz_codec_array" < "timestamptz_codec_array_twin" order by "t"."id" asc
+  []
+timestamptzCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."timestamptz_codec_array" = "u"."timestamptz_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+timestamptzCodecArray includes: ok
+  select "id" from "public"."t" where $1 = any("timestamptz_codec_array") order by "t"."id" asc
+  ["1999-12-31T23:59:59.123Z"]
+timestamptzCodecArray isNull: ok
+  select "id" from "public"."t" where "timestamptz_codec_array" is null order by "t"."id" asc
+  []
+timestamptzCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."timestamptz_codec_array" asc, "t"."id" asc
+  []
+timestamptzCodecArray select: ok
+  select "timestamptz_codec_array" as "v" from "public"."t" where "id" = $1
+  [1]
+timestamptzCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "timestamptz_codec_array" as "v"
+  [1,1]
+jsonbCodec insert: ok
+  insert into "public"."w" ("id", "jsonb_codec") values ($1, $2::text::jsonb)
+  [1,"\"a \\\"b\\\"\""]
+jsonbCodec updateSet: ok
+  update "public"."w" set "jsonb_codec" = $1::text::jsonb where "id" = $2
+  ["\"a \\\"b\\\"\"",1]
+jsonbCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_codec" = $2::text::jsonb
+  [1,"\"a \\\"b\\\"\""]
+jsonbCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_codec" = "public"."w"."jsonb_codec_twin"
+  [1]
+jsonbCodec eq: ok
+  select "id" from "public"."t" where "jsonb_codec" = $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonbCodec lt: ok
+  select "id" from "public"."t" where "jsonb_codec" < $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonbCodec eqColumn: ok
+  select "id" from "public"."t" where "jsonb_codec" = "jsonb_codec_twin" order by "t"."id" asc
+  []
+jsonbCodec ltColumn: ok
+  select "id" from "public"."t" where "jsonb_codec" < "jsonb_codec_twin" order by "t"."id" asc
+  []
+jsonbCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."jsonb_codec" = "u"."jsonb_codec" order by "t"."id" asc, "u"."id" asc
+  []
+jsonbCodec in: ok
+  select "id" from "public"."t" where "jsonb_codec" = any($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+jsonbCodec notIn: ok
+  select "id" from "public"."t" where "jsonb_codec" <> all($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+jsonbCodec isNull: ok
+  select "id" from "public"."t" where "jsonb_codec" is null order by "t"."id" asc
+  []
+jsonbCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."jsonb_codec" asc, "t"."id" asc
+  []
+jsonbCodec select: ok
+  select "jsonb_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+jsonbCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "jsonb_codec" as "v"
+  [1,1]
+jsonbCodecArray insert: ok
+  insert into "public"."w" ("id", "jsonb_codec_array") values ($1, $2)
+  [1,"{}"]
+jsonbCodecArray updateSet: ok
+  update "public"."w" set "jsonb_codec_array" = $1 where "id" = $2
+  ["{}",1]
+jsonbCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_codec_array" = $2
+  [1,"{}"]
+jsonbCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "jsonb_codec_array" = "public"."w"."jsonb_codec_array_twin"
+  [1]
+jsonbCodecArray eq: ok
+  select "id" from "public"."t" where "jsonb_codec_array" = $1 order by "t"."id" asc
+  ["{}"]
+jsonbCodecArray lt: ok
+  select "id" from "public"."t" where "jsonb_codec_array" < $1 order by "t"."id" asc
+  ["{}"]
+jsonbCodecArray eqColumn: ok
+  select "id" from "public"."t" where "jsonb_codec_array" = "jsonb_codec_array_twin" order by "t"."id" asc
+  []
+jsonbCodecArray ltColumn: ok
+  select "id" from "public"."t" where "jsonb_codec_array" < "jsonb_codec_array_twin" order by "t"."id" asc
+  []
+jsonbCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."jsonb_codec_array" = "u"."jsonb_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+jsonbCodecArray includes: ok
+  select "id" from "public"."t" where $1::text::jsonb = any("jsonb_codec_array") order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+jsonbCodecArray isNull: ok
+  select "id" from "public"."t" where "jsonb_codec_array" is null order by "t"."id" asc
+  []
+jsonbCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."jsonb_codec_array" asc, "t"."id" asc
+  []
+jsonbCodecArray select: ok
+  select "jsonb_codec_array" as "v" from "public"."t" where "id" = $1
+  [1]
+jsonbCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "jsonb_codec_array" as "v"
+  [1,1]
+domJsonbCodec insert: ok
+  insert into "public"."w" ("id", "dom_jsonb_codec") values ($1, $2::text::jsonb)
+  [1,"\"a \\\"b\\\"\""]
+domJsonbCodec updateSet: ok
+  update "public"."w" set "dom_jsonb_codec" = $1::text::jsonb where "id" = $2
+  ["\"a \\\"b\\\"\"",1]
+domJsonbCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_codec" = $2::text::jsonb
+  [1,"\"a \\\"b\\\"\""]
+domJsonbCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_codec" = "public"."w"."dom_jsonb_codec_twin"
+  [1]
+domJsonbCodec eq: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" = $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonbCodec lt: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" < $1::text::jsonb order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonbCodec eqColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" = "dom_jsonb_codec_twin" order by "t"."id" asc
+  []
+domJsonbCodec ltColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" < "dom_jsonb_codec_twin" order by "t"."id" asc
+  []
+domJsonbCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_jsonb_codec" = "u"."dom_jsonb_codec" order by "t"."id" asc, "u"."id" asc
+  []
+domJsonbCodec in: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" = any($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJsonbCodec notIn: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" <> all($1) order by "t"."id" asc
+  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+domJsonbCodec isNull: ok
+  select "id" from "public"."t" where "dom_jsonb_codec" is null order by "t"."id" asc
+  []
+domJsonbCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_jsonb_codec" asc, "t"."id" asc
+  []
+domJsonbCodec select: ok
+  select "dom_jsonb_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+domJsonbCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_jsonb_codec" as "v"
+  [1,1]
+domJsonbCodecArray insert: ok
+  insert into "public"."w" ("id", "dom_jsonb_codec_array") values ($1, $2::text::jsonb[])
+  [1,"{}"]
+domJsonbCodecArray updateSet: ok
+  update "public"."w" set "dom_jsonb_codec_array" = $1::text::jsonb[] where "id" = $2
+  ["{}",1]
+domJsonbCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_codec_array" = $2::text::jsonb[]
+  [1,"{}"]
+domJsonbCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_jsonb_codec_array" = "public"."w"."dom_jsonb_codec_array_twin"
+  [1]
+domJsonbCodecArray eq: ok
+  select "id" from "public"."t" where "dom_jsonb_codec_array" = $1::text::"type_lib"."dom_jsonb"[] order by "t"."id" asc
+  ["{}"]
+domJsonbCodecArray lt: ok
+  select "id" from "public"."t" where "dom_jsonb_codec_array" < $1::text::"type_lib"."dom_jsonb"[] order by "t"."id" asc
+  ["{}"]
+domJsonbCodecArray eqColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_codec_array" = "dom_jsonb_codec_array_twin" order by "t"."id" asc
+  []
+domJsonbCodecArray ltColumn: ok
+  select "id" from "public"."t" where "dom_jsonb_codec_array" < "dom_jsonb_codec_array_twin" order by "t"."id" asc
+  []
+domJsonbCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_jsonb_codec_array" = "u"."dom_jsonb_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+domJsonbCodecArray includes: ok
+  select "id" from "public"."t" where $1::text::jsonb = any("dom_jsonb_codec_array") order by "t"."id" asc
+  ["\"a \\\"b\\\"\""]
+domJsonbCodecArray isNull: ok
+  select "id" from "public"."t" where "dom_jsonb_codec_array" is null order by "t"."id" asc
+  []
+domJsonbCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_jsonb_codec_array" asc, "t"."id" asc
+  []
+domJsonbCodecArray select: ok
+  select "dom_jsonb_codec_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domJsonbCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_jsonb_codec_array"::text as "v"
+  [1,1]
+domByteaCodec insert: ok
+  insert into "public"."w" ("id", "dom_bytea_codec") values ($1, $2)
+  [1,"bytes(0 255)"]
+domByteaCodec updateSet: ok
+  update "public"."w" set "dom_bytea_codec" = $1 where "id" = $2
+  ["bytes(0 255)",1]
+domByteaCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_codec" = $2
+  [1,"bytes(0 255)"]
+domByteaCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_codec" = "public"."w"."dom_bytea_codec_twin"
+  [1]
+domByteaCodec eq: ok
+  select "id" from "public"."t" where "dom_bytea_codec" = $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+domByteaCodec lt: ok
+  select "id" from "public"."t" where "dom_bytea_codec" < $1 order by "t"."id" asc
+  ["bytes(0 255)"]
+domByteaCodec eqColumn: ok
+  select "id" from "public"."t" where "dom_bytea_codec" = "dom_bytea_codec_twin" order by "t"."id" asc
+  []
+domByteaCodec ltColumn: ok
+  select "id" from "public"."t" where "dom_bytea_codec" < "dom_bytea_codec_twin" order by "t"."id" asc
+  []
+domByteaCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bytea_codec" = "u"."dom_bytea_codec" order by "t"."id" asc, "u"."id" asc
+  []
+domByteaCodec in: ok
+  select "id" from "public"."t" where "dom_bytea_codec" = any($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+domByteaCodec notIn: ok
+  select "id" from "public"."t" where "dom_bytea_codec" <> all($1) order by "t"."id" asc
+  ["{\"\\\\x00ff\",\"\\\\x5c22\"}"]
+domByteaCodec isNull: ok
+  select "id" from "public"."t" where "dom_bytea_codec" is null order by "t"."id" asc
+  []
+domByteaCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bytea_codec" asc, "t"."id" asc
+  []
+domByteaCodec select: ok
+  select "dom_bytea_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+domByteaCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bytea_codec" as "v"
+  [1,1]
+domByteaCodecArray insert: ok
+  insert into "public"."w" ("id", "dom_bytea_codec_array") values ($1, $2::text::bytea[])
+  [1,"{}"]
+domByteaCodecArray updateSet: ok
+  update "public"."w" set "dom_bytea_codec_array" = $1::text::bytea[] where "id" = $2
+  ["{}",1]
+domByteaCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_codec_array" = $2::text::bytea[]
+  [1,"{}"]
+domByteaCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_bytea_codec_array" = "public"."w"."dom_bytea_codec_array_twin"
+  [1]
+domByteaCodecArray eq: ok
+  select "id" from "public"."t" where "dom_bytea_codec_array" = $1::text::"type_lib"."dom_bytea"[] order by "t"."id" asc
+  ["{}"]
+domByteaCodecArray lt: ok
+  select "id" from "public"."t" where "dom_bytea_codec_array" < $1::text::"type_lib"."dom_bytea"[] order by "t"."id" asc
+  ["{}"]
+domByteaCodecArray eqColumn: ok
+  select "id" from "public"."t" where "dom_bytea_codec_array" = "dom_bytea_codec_array_twin" order by "t"."id" asc
+  []
+domByteaCodecArray ltColumn: ok
+  select "id" from "public"."t" where "dom_bytea_codec_array" < "dom_bytea_codec_array_twin" order by "t"."id" asc
+  []
+domByteaCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_bytea_codec_array" = "u"."dom_bytea_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+domByteaCodecArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_bytea_codec_array") order by "t"."id" asc
+  ["bytes(0 255)"]
+domByteaCodecArray isNull: ok
+  select "id" from "public"."t" where "dom_bytea_codec_array" is null order by "t"."id" asc
+  []
+domByteaCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_bytea_codec_array" asc, "t"."id" asc
+  []
+domByteaCodecArray select: ok
+  select "dom_bytea_codec_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domByteaCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_bytea_codec_array"::text as "v"
+  [1,1]
+domEnumCodec insert: ok
+  insert into "public"."w" ("id", "dom_enum_codec") values ($1, $2)
+  [1,"sad"]
+domEnumCodec updateSet: ok
+  update "public"."w" set "dom_enum_codec" = $1 where "id" = $2
+  ["sad",1]
+domEnumCodec doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_codec" = $2
+  [1,"sad"]
+domEnumCodec doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_codec" = "public"."w"."dom_enum_codec_twin"
+  [1]
+domEnumCodec eq: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" = $1 order by "t"."id" asc
+  ["sad"]
+domEnumCodec lt: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" < $1 order by "t"."id" asc
+  ["sad"]
+domEnumCodec eqColumn: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" = "dom_enum_codec_twin"::"type_lib"."mood" order by "t"."id" asc
+  []
+domEnumCodec ltColumn: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" < "dom_enum_codec_twin"::"type_lib"."mood" order by "t"."id" asc
+  []
+domEnumCodec joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_enum_codec"::"type_lib"."mood" = "u"."dom_enum_codec"::"type_lib"."mood" order by "t"."id" asc, "u"."id" asc
+  []
+domEnumCodec in: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" = any($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+domEnumCodec notIn: ok
+  select "id" from "public"."t" where "dom_enum_codec"::"type_lib"."mood" <> all($1) order by "t"."id" asc
+  ["{\"sad\",\"ok\",\"so, \\\"glad\\\"\"}"]
+domEnumCodec isNull: ok
+  select "id" from "public"."t" where "dom_enum_codec" is null order by "t"."id" asc
+  []
+domEnumCodec orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_enum_codec" asc, "t"."id" asc
+  []
+domEnumCodec select: ok
+  select "dom_enum_codec" as "v" from "public"."t" where "id" = $1
+  [1]
+domEnumCodec returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_enum_codec" as "v"
+  [1,1]
+domEnumCodecArray insert: ok
+  insert into "public"."w" ("id", "dom_enum_codec_array") values ($1, $2)
+  [1,"{}"]
+domEnumCodecArray updateSet: ok
+  update "public"."w" set "dom_enum_codec_array" = $1 where "id" = $2
+  ["{}",1]
+domEnumCodecArray doUpdate: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_codec_array" = $2
+  [1,"{}"]
+domEnumCodecArray doUpdateColumn: ok
+  insert into "public"."w" ("id") values ($1) on conflict ("id") do update set "dom_enum_codec_array" = "public"."w"."dom_enum_codec_array_twin"
+  [1]
+domEnumCodecArray eq: ok
+  select "id" from "public"."t" where "dom_enum_codec_array" = $1 order by "t"."id" asc
+  ["{}"]
+domEnumCodecArray lt: ok
+  select "id" from "public"."t" where "dom_enum_codec_array" < $1 order by "t"."id" asc
+  ["{}"]
+domEnumCodecArray eqColumn: ok
+  select "id" from "public"."t" where "dom_enum_codec_array" = "dom_enum_codec_array_twin" order by "t"."id" asc
+  []
+domEnumCodecArray ltColumn: ok
+  select "id" from "public"."t" where "dom_enum_codec_array" < "dom_enum_codec_array_twin" order by "t"."id" asc
+  []
+domEnumCodecArray joinOn: ok
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_enum_codec_array" = "u"."dom_enum_codec_array" order by "t"."id" asc, "u"."id" asc
+  []
+domEnumCodecArray includes: REFUSED
+  select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc
+  ["sad"]
+domEnumCodecArray isNull: ok
+  select "id" from "public"."t" where "dom_enum_codec_array" is null order by "t"."id" asc
+  []
+domEnumCodecArray orderBy: ok
+  select "id" from "public"."t" order by "t"."dom_enum_codec_array" asc, "t"."id" asc
+  []
+domEnumCodecArray select: ok
+  select "dom_enum_codec_array"::text as "v" from "public"."t" where "id" = $1
+  [1]
+domEnumCodecArray returning: ok
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_enum_codec_array"::text as "v"
+  [1,1]
+
+## Kind by use (refused*: Postgres refuses it by hand on the base type too)
+
+| kind                    | insert    | updateSet | doUpdate  | doUpdCol  | eq        | lt        | eqColumn  | ltColumn  | joinOn    | in        | notIn     | includes  | like      | ilike     | isNull    | orderBy   | select    | returning |
+|-------------------------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|-----------|
+| text                    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | ok        | ok        | ok        | ok        | ok        | ok        |
+| textArray               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domText                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | ok        | ok        | ok        | ok        | ok        | ok        |
+| domTextArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| varchar                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | ok        | ok        | ok        | ok        | ok        | ok        |
+| varcharArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domVarchar              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | ok        | ok        | ok        | ok        | ok        | ok        |
+| domVarcharArray         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| smallint                | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| smallintArray           | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domSmallint             | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domSmallintArray        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| integer                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| integerArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domInteger              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domIntegerArray         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| bigint                  | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| bigintArray             | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domBigint               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domBigintArray          | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| numeric                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| numericArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domNumeric              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domNumericArray         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| real                    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| realArray               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domReal                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domRealArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| doublePrecision         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| doublePrecisionArray    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domDoublePrecision      | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domDoublePrecisionArray | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| boolean                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| booleanArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domBoolean              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domBooleanArray         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| uuid                    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| uuidArray               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domUuid                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domUuidArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| date                    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| dateArray               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domDate                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domDateArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| timestamp               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| timestampArray          | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domTimestamp            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domTimestampArray       | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| timestamptz             | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| timestamptzArray        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domTimestamptz          | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domTimestamptzArray     | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| jsonb                   | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| jsonbArray              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domJsonb                | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domJsonbArray           | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| bytea                   | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| byteaArray              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domBytea                | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domByteaArray           | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| enum                    | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| enumArray               | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domEnum                 | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domEnumArray            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | REFUSED   | -         | -         | ok        | ok        | ok        | ok        |
+| domJson                 | ok        | ok        | ok        | ok        | refused*  | refused*  | refused*  | refused*  | refused*  | refused*  | refused*  | -         | -         | -         | ok        | refused*  | ok        | ok        |
+| domJsonArray            | ok        | ok        | ok        | ok        | refused*  | refused*  | refused*  | refused*  | refused*  | -         | -         | refused*  | -         | -         | ok        | refused*  | WRONG     | WRONG     |
+| integerCodec            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| integerCodecArray       | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| timestamptzCodec        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| timestamptzCodecArray   | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| jsonbCodec              | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| jsonbCodecArray         | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domJsonbCodec           | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domJsonbCodecArray      | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domByteaCodec           | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domByteaCodecArray      | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | ok        | -         | -         | ok        | ok        | ok        | ok        |
+| domEnumCodec            | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | -         | ok        | ok        | ok        | ok        |
+| domEnumCodecArray       | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | ok        | -         | -         | REFUSED   | -         | -         | ok        | ok        | ok        | ok        |
+
+## Failing cells
+
+- domEnumArray includes: refused by Postgres, 9 of 9 runs
+  select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  ["sad"]
+  stale+loaded+infer: operator does not exist: unknown = type_lib.dom_enum
+- domJson eq: refused by Postgres (by hand too, forged), 21 of 21 runs
+  select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  ["a \"b\""]
+  stale+loaded+infer: operator does not exist: type_lib.dom_json = unknown
+  stale+loaded+infer: operator does not exist: type_lib.dom_json = boolean
+- domJson lt: refused by Postgres (by hand too, forged), 21 of 21 runs
+  select "id" from "public"."t" where "dom_json" < $1 order by "t"."id" asc  ["a \"b\""]
+  stale+loaded+infer: operator does not exist: type_lib.dom_json < unknown
+  stale+loaded+infer: operator does not exist: type_lib.dom_json < boolean
+- domJson eqColumn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" where "dom_json" = "dom_json_twin" order by "t"."id" asc  []
+  stale+loaded+infer: operator does not exist: type_lib.dom_json = type_lib.dom_json
+- domJson ltColumn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" where "dom_json" < "dom_json_twin" order by "t"."id" asc  []
+  stale+loaded+infer: operator does not exist: type_lib.dom_json < type_lib.dom_json
+- domJson joinOn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json" = "u"."dom_json" order by "t"."id" asc, "u"."id" asc  []
+  stale+loaded+infer: operator does not exist: type_lib.dom_json = type_lib.dom_json
+- domJson in: refused by Postgres (by hand too, forged), 24 of 24 runs
+  select "id" from "public"."t" where "dom_json" = any($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+  stale+loaded+infer: operator does not exist: type_lib.dom_json = unknown
+- domJson notIn: refused by Postgres (by hand too, forged), 24 of 24 runs
+  select "id" from "public"."t" where "dom_json" <> all($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+  stale+loaded+infer: operator does not exist: type_lib.dom_json <> unknown
+- domJson orderBy: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" order by "t"."dom_json" asc, "t"."id" asc  []
+  stale+loaded+infer: could not identify an ordering operator for type type_lib.dom_json
+- domJsonArray eq: refused by Postgres (by hand too, forged), 15 of 15 runs
+  select "id" from "public"."t" where "dom_json_array" = $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+  stale+loaded+infer: could not identify an equality operator for type type_lib.dom_json
+- domJsonArray lt: refused by Postgres (by hand too, forged), 15 of 15 runs
+  select "id" from "public"."t" where "dom_json_array" < $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+  stale+loaded+infer: could not identify a comparison function for type type_lib.dom_json
+- domJsonArray eqColumn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" where "dom_json_array" = "dom_json_array_twin" order by "t"."id" asc  []
+  stale+loaded+infer: could not identify an equality operator for type type_lib.dom_json
+- domJsonArray ltColumn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" where "dom_json_array" < "dom_json_array_twin" order by "t"."id" asc  []
+  stale+loaded+infer: could not identify a comparison function for type type_lib.dom_json
+- domJsonArray joinOn: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json_array" = "u"."dom_json_array" order by "t"."id" asc, "u"."id" asc  []
+  stale+loaded+infer: could not identify an equality operator for type type_lib.dom_json
+- domJsonArray includes: refused by Postgres (by hand too, forged), 21 of 21 runs
+  select "id" from "public"."t" where $1 = any("dom_json_array") order by "t"."id" asc  ["a \"b\""]
+  stale+loaded+infer: operator does not exist: unknown = type_lib.dom_json
+  stale+loaded+infer: operator does not exist: boolean = type_lib.dom_json
+- domJsonArray orderBy: refused by Postgres (by hand too, forged), 3 of 3 runs
+  select "id" from "public"."t" order by "t"."dom_json_array" asc, "t"."id" asc  []
+  stale+loaded+infer: could not identify an ordering operator for type type_lib.dom_json[]
+- domJsonArray select: wrong value (forged), 9 of 18 runs
+  select "dom_json_array"::text as "v" from "public"."t" where "id" = $1  [1]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\""], not ["a \"b\""]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\"",null,"\"true\""], not ["a \"b\"",null,"true"]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\"","\"true\"","42","false","true","[1, \"two\", null]","{\"a\": [1, {\"b\": null}]}"], not ["a \"b\"","true",42,false,true,[1,"two",null],{"a":[1,{"b":null}]}]
+- domJsonArray returning: wrong value (forged), 9 of 18 runs
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_json_array"::text as "v"  [1,1]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\""], not ["a \"b\""]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\"",null,"\"true\""], not ["a \"b\"",null,"true"]
+  stale+loaded+infer: read ["\"a \\\"b\\\"\"","\"true\"","42","false","true","[1, \"two\", null]","{\"a\": [1, {\"b\": null}]}"], not ["a \"b\"","true",42,false,true,[1,"two",null],{"a":[1,{"b":null}]}]
+- domEnumCodecArray includes: refused by Postgres, 9 of 9 runs
+  select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc  ["sad"]
+  stale+loaded+infer: operator does not exist: unknown = type_lib.dom_enum
+
+## Columns of two kinds in one SQL class
+
+- 182 pairs: the builder runs it; Postgres accepts the bare pair
+  text=domText text=varchar text=domVarchar domText=text domText=varchar domText=domVarchar varchar=text varchar=domText varchar=domVarchar domVarchar=text domVarchar=domText domVarchar=varchar ...
+- 188 pairs: the builder refuses it; Postgres refuses the bare pair
+  textArray=domTextArray textArray=varcharArray textArray=domVarcharArray domTextArray=textArray domTextArray=varcharArray domTextArray=domVarcharArray varcharArray=textArray varcharArray=domTextArray varcharArray=domVarcharArray domVarcharArray=textArray domVarcharArray=domTextArray domVarcharArray=varcharArray ...
+- 4 pairs: the builder sends it and FAILS: "operator does not exist"; Postgres refuses the bare pair
+  jsonb=domJson domJsonb=domJson domJson=jsonb domJson=domJsonb
+- 2 pairs: the builder runs it; Postgres refuses the bare pair
+  enum=domEnum domEnum=enum
+
+1404 cells: 1120 ok; 265 not offered by the types; 19 failing, of which 17 on a forged json kind and 2 on a kind a user can write; 11709 statements run

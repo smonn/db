@@ -1,0 +1,10 @@
+{
+  "name": "prototype-column-value-form",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "baseline": "node --env-file-if-exists=../../.env.test baseline.ts",
+    "demo": "node --env-file-if-exists=../../.env.test demo.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

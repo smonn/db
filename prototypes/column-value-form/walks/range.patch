@@ -1,0 +1,205 @@
+diff --color -ruN -x node_modules -x .env.test a/prototypes/column-value-form/a-by-kind/classify.ts b/prototypes/column-value-form/a-by-kind/classify.ts
+--- a/prototypes/column-value-form/a-by-kind/classify.ts	2026-12-26 20:14:53
++++ b/prototypes/column-value-form/a-by-kind/classify.ts	2026-12-26 20:19:07
+@@ -2,7 +2,7 @@
+ import { elementSqlType, type Subject } from "../shared.ts";
+ 
+ /** A domain is its base's kind, so only the ones whose forms differ from their base's appear. */
+-export type ScalarKind = "plain" | "json" | "jsonDomain" | "enum" | "enumDomain";
++export type ScalarKind = "plain" | "range" | "json" | "jsonDomain" | "enum" | "enumDomain";
+ export type ArrayKind =
+   | "array"
+   | "jsonArray"
+@@ -14,7 +14,7 @@
+   | "enumDomainArray";
+ export type Kind = ScalarKind | ArrayKind;
+ 
+-type Family = "plain" | "rewritten" | "json";
++type Family = "plain" | "range" | "rewritten" | "json";
+ /** Every type a factory writes; one missing here throws the first time a column of it is used. */
+ const families: Readonly<Record<string, Family>> = {
+   text: "plain",
+@@ -26,6 +26,8 @@
+   real: "plain",
+   "double precision": "plain",
+   uuid: "plain",
++  int4range: "range",
++  int8range: "range",
+   date: "plain",
+   timestamp: "plain",
+   timestamptz: "plain",
+@@ -48,9 +50,9 @@
+   if (family === undefined) throw new Error(`No kind for a column of type ${sqlType}`);
+   if (domainType === undefined) {
+     if (family === "json") return array ? "jsonArray" : "json";
+-    return array ? "array" : "plain";
++    return array ? "array" : family === "range" ? "range" : "plain";
+   }
+   if (family === "json") return array ? "jsonDomainArray" : "jsonDomain";
+-  if (!array) return "plain";
++  if (!array) return family === "range" ? "range" : "plain";
+   return family === "rewritten" ? "rewrittenDomainArray" : "domainArray";
+ }
+diff --color -ruN -x node_modules -x .env.test a/prototypes/column-value-form/a-by-kind/forms.ts b/prototypes/column-value-form/a-by-kind/forms.ts
+--- a/prototypes/column-value-form/a-by-kind/forms.ts	2026-12-26 20:18:38
++++ b/prototypes/column-value-form/a-by-kind/forms.ts	2026-12-26 20:19:07
+@@ -110,6 +110,17 @@
+     orderBy: bare,
+     output: [bare, decode],
+   },
++  // Postgres compares a range only with the identical type.
++  range: {
++    assign: value,
++    compare: [bare, value],
++    compareColumn: [bare, ownType],
++    in: [bare, list(encode)],
++    pattern: [bare, pattern],
++    isNull: bare,
++    orderBy: bare,
++    output: [bare, decode],
++  },
+   json: {
+     assign: json,
+     compare: [bare, json],
+diff --color -ruN -x node_modules -x .env.test a/prototypes/column-value-form/b-by-rule/rules.ts b/prototypes/column-value-form/b-by-rule/rules.ts
+--- a/prototypes/column-value-form/b-by-rule/rules.ts	2026-12-26 20:18:38
++++ b/prototypes/column-value-form/b-by-rule/rules.ts	2026-12-26 20:19:07
+@@ -87,7 +87,9 @@
+         fragment`${column}::${namedType(subject, "enum")}${verbatim(array ? "[]" : "")}`,
+     };
+   }
+-  const type = array ? (domainType ?? enumType ?? elementSqlType(subject)) : enumType;
++  // Postgres compares a range only with the identical type.
++  const identical = array || elementSqlType(subject).endsWith("range");
++  const type = identical ? (domainType ?? enumType ?? elementSqlType(subject)) : enumType;
+   return { type, relabel: (column) => column };
+ }
+ 
+diff --color -ruN -x node_modules -x .env.test a/prototypes/column-value-form/kinds.ts b/prototypes/column-value-form/kinds.ts
+--- a/prototypes/column-value-form/kinds.ts	2026-12-26 20:18:38
++++ b/prototypes/column-value-form/kinds.ts	2026-12-26 20:19:05
+@@ -166,6 +166,24 @@
+       [new Uint8Array([92, 34]), "\\x5c22"],
+     ],
+   },
++  int4range: {
++    make: (c) => c.int4range(),
++    sqlClass: "range",
++    samples: [
++      ["empty", "empty"],
++      ["[1,5)", "[1,5)"],
++      ["[3,)", "[3,)"],
++    ],
++  },
++  int8range: {
++    make: (c) => c.int8range(),
++    sqlClass: "range",
++    samples: [
++      ["empty", "empty"],
++      ["[1,5)", "[1,5)"],
++      ["[3,)", "[3,)"],
++    ],
++  },
+   enum: {
+     make: (c) => c.enum(mood),
+     sqlClass: "enum",
+@@ -379,6 +397,7 @@
+   time: scalarOffer,
+   jsonb: scalarOffer,
+   bytea: scalarOffer,
++  range: scalarOffer,
+   enum: scalarOffer,
+   "text[]": arrayOffer,
+   "number[]": arrayOffer,
+@@ -387,6 +406,7 @@
+   "time[]": arrayOffer,
+   "jsonb[]": arrayOffer,
+   "bytea[]": arrayOffer,
++  "range[]": arrayOffer,
+   "enum[]": arrayOffer,
+ };
+ 
+diff --color -ruN -x node_modules -x .env.test a/prototypes/column-value-form/walk-range.ts b/prototypes/column-value-form/walk-range.ts
+--- a/prototypes/column-value-form/walk-range.ts	1969-12-31 19:00:00
++++ b/prototypes/column-value-form/walk-range.ts	2026-12-26 20:19:44
+@@ -0,0 +1,48 @@
++// PROTOTYPE, never merged. Runs only the range kinds, and every pair of them.
++import { caller as a } from "./a-by-kind/caller.ts";
++import { caller as b } from "./b-by-rule/caller.ts";
++import { runCell, withBench } from "./harness.ts";
++import { kinds, uses, tables } from "./kinds.ts";
++import { through, today } from "./statements.ts";
++import { identifier } from "../../src/runtime/sql/index.ts";
++const ranges = kinds.filter((k) => k.sqlClass.startsWith("range"));
++await withBench(async (bench) => {
++  for (const [name, build, caller] of [
++    ["today", today, undefined],
++    ["a", through(a), a],
++    ["b", through(b), b],
++  ] as const) {
++    const counts = new Map<string, number>();
++    for (const kind of ranges)
++      for (const use of uses) {
++        const cell = await runCell(bench, build, kind, use);
++        if (cell.status === "not offered") continue;
++        const why =
++          cell.status === "ok"
++            ? "ok"
++            : cell.status + ": " + kind.key + " " + use + " " + cell.failures[0];
++        counts.set(why, (counts.get(why) ?? 0) + 1);
++      }
++    console.log("##", name, [...counts].slice(0, 6), counts.size);
++    if (!caller) continue;
++    const bad: string[] = [];
++    for (const l of ranges)
++      for (const r of ranges) {
++        if (l.sqlClass !== r.sqlClass) continue;
++        const src = (key: string) => ({ table: tables.t, key, alias: "t" });
++        const sql = (key: string) => identifier(tables.t.columnNames[key]!);
++        let text;
++        try {
++          text = caller
++            .compareColumns(src(l.key), sql(l.key), "=", src(r.key), sql(r.key))
++            .toSql().text;
++        } catch {
++          continue;
++        }
++        await bench
++          .raw("select from public.t where " + text)
++          .catch(() => bad.push(l.key + "=" + r.key));
++      }
++    console.log("   accepted by the variant, refused by Postgres:", bad.join(" "));
++  }
++});
+diff --color -ruN -x node_modules -x .env.test a/src/runtime/definition/factories.ts b/src/runtime/definition/factories.ts
+--- a/src/runtime/definition/factories.ts	2026-12-26 20:06:51
++++ b/src/runtime/definition/factories.ts	2026-12-26 20:19:05
+@@ -38,6 +38,8 @@
+   readonly timestamptz: () => Column<Date, FreshClassFlags<"time">>;
+   readonly jsonb: <T = unknown>() => Column<T, FreshClassFlags<"jsonb">>;
+   readonly bytea: () => Column<Uint8Array, FreshClassFlags<"bytea">>;
++  readonly int4range: () => Column<string, FreshClassFlags<"range">>;
++  readonly int8range: () => Column<string, FreshClassFlags<"range">>;
+   /** An enum from the same Database, rolled up under a schema beside the tables. */
+   readonly enum: <L extends readonly string[]>(
+     type: Enum<L>,
+@@ -92,6 +94,8 @@
+   timestamptz: () => of("timestamptz"),
+   jsonb: () => of("jsonb"),
+   bytea: () => of("bytea"),
++  int4range: () => of("int4range"),
++  int8range: () => of("int8range"),
+   enum: (enumType) => of("", { enumType }),
+   domain: (domainType) => of("", { domainType }),
+ };
+diff --color -ruN -x node_modules -x .env.test a/src/runtime/definition/sql-class.ts b/src/runtime/definition/sql-class.ts
+--- a/src/runtime/definition/sql-class.ts	2026-12-26 20:06:51
++++ b/src/runtime/definition/sql-class.ts	2026-12-26 20:19:05
+@@ -10,6 +10,7 @@
+   | "time"
+   | "jsonb"
+   | "bytea"
++  | "range"
+   | "enum";
+ 
+ /** A column's SQL type class: its base's, with `[]` after `.array()`. */

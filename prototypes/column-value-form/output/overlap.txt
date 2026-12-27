@@ -1,0 +1,33 @@
+{ ok: 570, bad: 0 }
+'sad' = any(enum_array) [
+  'Seq Scan on t  (cost=0.00..50.18 rows=1 width=4)',
+  "  Filter: ('sad'::type_lib.mood = ANY (enum_array))"
+]
+enum_array && '{sad}' [
+  'Bitmap Heap Scan on t  (cost=8.52..12.53 rows=1 width=4)',
+  "  Recheck Cond: (enum_array && '{sad}'::type_lib.mood[])",
+  '  ->  Bitmap Index Scan on t_enum_array_idx  (cost=0.00..8.52 rows=1 width=0)',
+  "        Index Cond: (enum_array && '{sad}'::type_lib.mood[])"
+]
+'sad' = any(dom_enum_array::type_lib.mood[]) [
+  'Seq Scan on t  (cost=0.00..50.18 rows=1 width=4)',
+  "  Filter: ('sad'::type_lib.mood = ANY ((dom_enum_array)::type_lib.mood[]))"
+]
+gin on dom_enum[] ok
+btree on dom_enum[] ok
+no seqscan: 'sad' = any(enum_array) [
+  'Seq Scan on t  (cost=0.00..50.18 rows=1 width=4)',
+  '  Disabled: true',
+  "  Filter: ('sad'::type_lib.mood = ANY (enum_array))"
+]
+no seqscan: enum_array && '{sad}' [
+  'Bitmap Heap Scan on t  (cost=8.52..12.53 rows=1 width=4)',
+  "  Recheck Cond: (enum_array && '{sad}'::type_lib.mood[])",
+  '  ->  Bitmap Index Scan on t_enum_array_idx  (cost=0.00..8.52 rows=1 width=0)',
+  "        Index Cond: (enum_array && '{sad}'::type_lib.mood[])"
+]
+no seqscan: 'sad' = any(dom_enum_array::type_lib.mood[]) [
+  'Seq Scan on t  (cost=0.00..50.18 rows=1 width=4)',
+  '  Disabled: true',
+  "  Filter: ('sad'::type_lib.mood = ANY ((dom_enum_array)::type_lib.mood[]))"
+]

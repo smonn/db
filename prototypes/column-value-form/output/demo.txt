@@ -1,0 +1,186 @@
+## Cells whose statement differs from today's
+
+- domEnumArray includes, a-by-kind, operand "sad"
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  ["sad"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+- domEnumArray includes, b-by-rule, operand "sad"
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  ["sad"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+- domJson eq, a-by-kind, operand "a \"b\""
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson eq, b-by-rule, operand "a \"b\""
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson lt, a-by-kind, operand "a \"b\""
+  today    select "id" from "public"."t" where "dom_json" < $1 order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where "dom_json" < $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson lt, b-by-rule, operand "a \"b\""
+  today    select "id" from "public"."t" where "dom_json" < $1 order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where "dom_json" < $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJsonArray includes, a-by-kind, operand "a \"b\""
+  today    select "id" from "public"."t" where $1 = any("dom_json_array") order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where $1::text::jsonb = any("dom_json_array") order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJsonArray includes, b-by-rule, operand "a \"b\""
+  today    select "id" from "public"."t" where $1 = any("dom_json_array") order by "t"."id" asc  ["a \"b\""]
+  variant  select "id" from "public"."t" where $1::text::jsonb = any("dom_json_array") order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domEnumCodecArray includes, a-by-kind, operand {"box":"sad"}
+  today    select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc  ["sad"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+- domEnumCodecArray includes, b-by-rule, operand {"box":"sad"}
+  today    select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc  ["sad"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+
+3903 statements rendered three ways; 10 variant cells differ
+
+## Every pair of kinds as column operands: accepted or refused as today
+
+- a-by-kind: 6084 pairs, 1356 accepted today, 0 verdicts differ
+- b-by-rule: 6084 pairs, 1356 accepted today, 0 verdicts differ
+
+## Operands the types refuse, which plain JavaScript can still pass
+
+- in(["5n"]), a-by-kind: jsonb domJsonb domJson
+  today    throws: Can't write the array in column "jsonb" of "public"."t" <- Do not know how to serialize a BigInt
+  variant  throws: Can't write column "jsonb" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- in(["5n"]), b-by-rule: jsonb domJsonb domJson
+  today    throws: Can't write the array in column "jsonb" of "public"."t" <- Do not know how to serialize a BigInt
+  variant  throws: Can't write column "jsonb" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- includes(undefined), a-by-kind: domEnumArray integerCodecArray timestamptzCodecArray jsonbCodecArray domJsonbCodecArray domByteaCodecArray domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  [null]
+- includes(undefined), b-by-rule: domEnumArray integerCodecArray timestamptzCodecArray jsonbCodecArray domJsonbCodecArray domByteaCodecArray domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  [null]
+- includes(null), a-by-kind: domEnumArray domJsonArray integerCodecArray timestamptzCodecArray jsonbCodecArray domJsonbCodecArray domByteaCodecArray domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  [null]
+- includes(null), b-by-rule: domEnumArray domJsonArray integerCodecArray timestamptzCodecArray jsonbCodecArray domJsonbCodecArray domByteaCodecArray domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  [null]
+- includes("5n"), a-by-kind: domEnumArray domJsonArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  ["5n"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["5n"]
+- includes("5n"), b-by-rule: domEnumArray domJsonArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_array") order by "t"."id" asc  ["5n"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["5n"]
+- eq(null), a-by-kind: domJson
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  [null]
+- eq(null), b-by-rule: domJson
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  [null]
+  variant  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  [null]
+- eq("5n"), a-by-kind: domJson
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  ["5n"]
+  variant  throws: Can't write column "domJson" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- eq("5n"), b-by-rule: domJson
+  today    select "id" from "public"."t" where "dom_json" = $1 order by "t"."id" asc  ["5n"]
+  variant  throws: Can't write column "domJson" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- in([null]), a-by-kind: integerCodec integerCodec timestamptzCodec timestamptzCodec jsonbCodec jsonbCodec domJsonbCodec domJsonbCodec domByteaCodec domByteaCodec domEnumCodec domEnumCodec
+  today    throws: The codec of column "integerCodec" of "public"."t" threw while encoding a value <- codec encoded twice, or NULL
+  variant  throws: Can't write the array in column "integerCodec" of "public"."t" <- An array element is undefined
+- in([null]), b-by-rule: integerCodec integerCodec timestamptzCodec timestamptzCodec jsonbCodec jsonbCodec domJsonbCodec domJsonbCodec domByteaCodec domByteaCodec domEnumCodec domEnumCodec
+  today    throws: The codec of column "integerCodec" of "public"."t" threw while encoding a value <- codec encoded twice, or NULL
+  variant  throws: Can't write the array in column "integerCodec" of "public"."t" <- An array element is undefined
+- in([{"box":"5n"}]), a-by-kind: jsonbCodec domJsonbCodec
+  today    throws: Can't write the array in column "jsonbCodec" of "public"."t" <- Do not know how to serialize a BigInt
+  variant  throws: Can't write column "jsonbCodec" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- in([{"box":"5n"}]), b-by-rule: jsonbCodec domJsonbCodec
+  today    throws: Can't write the array in column "jsonbCodec" of "public"."t" <- Do not know how to serialize a BigInt
+  variant  throws: Can't write column "jsonbCodec" of "public"."t" as JSON <- Do not know how to serialize a BigInt
+- includes({"box":"5n"}), a-by-kind: domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc  ["5n"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["5n"]
+- includes({"box":"5n"}), b-by-rule: domEnumCodecArray
+  today    select "id" from "public"."t" where $1 = any("dom_enum_codec_array") order by "t"."id" asc  ["5n"]
+  variant  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["5n"]
+
+## a-by-kind on Postgres: the cells that fail today
+
+- domEnumArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+- domJson eq: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson lt: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" < $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson eqColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = "dom_json_twin" order by "t"."id" asc  []
+- domJson ltColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" < "dom_json_twin" order by "t"."id" asc  []
+- domJson joinOn: refused by Postgres (forged) (json has no such operator)
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json" = "u"."dom_json" order by "t"."id" asc, "u"."id" asc  []
+- domJson in: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = any($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+- domJson notIn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" <> all($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+- domJson orderBy: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" order by "t"."dom_json" asc, "t"."id" asc  []
+- domJsonArray eq: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" = $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+- domJsonArray lt: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" < $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+- domJsonArray eqColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" = "dom_json_array_twin" order by "t"."id" asc  []
+- domJsonArray ltColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" < "dom_json_array_twin" order by "t"."id" asc  []
+- domJsonArray joinOn: refused by Postgres (forged) (json has no such operator)
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json_array" = "u"."dom_json_array" order by "t"."id" asc, "u"."id" asc  []
+- domJsonArray includes: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where $1::text::jsonb = any("dom_json_array") order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJsonArray orderBy: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" order by "t"."dom_json_array" asc, "t"."id" asc  []
+- domJsonArray select: ok (forged)
+  select "dom_json_array"::text as "v" from "public"."t" where "id" = $1  [1]
+- domJsonArray returning: ok (forged)
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_json_array"::text as "v"  [1,1]
+- domEnumCodecArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+
+## a-by-kind on Postgres: every cell
+
+1404 cells: 1124 ok; 265 not offered by the types; 15 failing, of which 15 on a forged json kind and 0 on a kind a user can write; 11709 statements run
+
+## b-by-rule on Postgres: the cells that fail today
+
+- domEnumArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_enum_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+- domJson eq: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson lt: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" < $1::text::jsonb order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJson eqColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = "dom_json_twin" order by "t"."id" asc  []
+- domJson ltColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" < "dom_json_twin" order by "t"."id" asc  []
+- domJson joinOn: refused by Postgres (forged) (json has no such operator)
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json" = "u"."dom_json" order by "t"."id" asc, "u"."id" asc  []
+- domJson in: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" = any($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+- domJson notIn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json" <> all($1) order by "t"."id" asc  ["{\"\\\"a \\\\\\\"b\\\\\\\"\\\"\",\"\\\"true\\\"\",\"42\",\"false\",\"true\",\"[1,\\\"two\\\",null]\",\"{\\\"a\\\":[1,{\\\"b\\\":null}]}\"}"]
+- domJson orderBy: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" order by "t"."dom_json" asc, "t"."id" asc  []
+- domJsonArray eq: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" = $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+- domJsonArray lt: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" < $1::text::"type_lib"."dom_json"[] order by "t"."id" asc  ["{}"]
+- domJsonArray eqColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" = "dom_json_array_twin" order by "t"."id" asc  []
+- domJsonArray ltColumn: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where "dom_json_array" < "dom_json_array_twin" order by "t"."id" asc  []
+- domJsonArray joinOn: refused by Postgres (forged) (json has no such operator)
+  select "t"."id", "u"."id" as "other" from "public"."t" inner join "public"."u" on "t"."dom_json_array" = "u"."dom_json_array" order by "t"."id" asc, "u"."id" asc  []
+- domJsonArray includes: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" where $1::text::jsonb = any("dom_json_array") order by "t"."id" asc  ["\"a \\\"b\\\"\""]
+- domJsonArray orderBy: refused by Postgres (forged) (json has no such operator)
+  select "id" from "public"."t" order by "t"."dom_json_array" asc, "t"."id" asc  []
+- domJsonArray select: ok (forged)
+  select "dom_json_array"::text as "v" from "public"."t" where "id" = $1  [1]
+- domJsonArray returning: ok (forged)
+  update "public"."t" set "id" = $1 where "id" = $2 returning "dom_json_array"::text as "v"  [1,1]
+- domEnumCodecArray includes: ok
+  select "id" from "public"."t" where $1 = any("dom_enum_codec_array"::"type_lib"."mood"[]) order by "t"."id" asc  ["sad"]
+
+## b-by-rule on Postgres: every cell
+
+1404 cells: 1124 ok; 265 not offered by the types; 15 failing, of which 15 on a forged json kind and 0 on a kind a user can write; 11709 statements run
