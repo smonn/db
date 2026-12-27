@@ -17,23 +17,27 @@ export type ReplayContext = {
 };
 
 // Keep quoted identifiers distinct from keywords. In particular, "integer" can name a domain.
-function word(token: string): string {
+function word(token: string): string | undefined {
   const identifier = /"([a-z_][a-z_0-9]{0,62})"/u.exec(token);
   if (identifier?.[0] === token) return "@" + identifier[1];
   if (/^[A-Za-z_]\w{0,62}$/u.test(token)) return token.toLowerCase();
-  return /^[0-9.,=()]$/u.test(token) ? token : "?";
+  return token.length === 1 && "0123456789.,=()".includes(token) ? token : undefined;
 }
 
-function* statements(sql: string): Generator<string> {
-  const words: string[] = [];
+function* statements(sql: string): Generator<string | undefined> {
+  const words: (string | undefined)[] = [];
   for (const token of migrationSqlTokens(sql)) {
     if (/^(?:[ \t-\r]|--|\/\*)/u.test(token)) continue;
     if (token === ";") {
-      if (words.length > 0) yield words.join(" ");
+      if (words.length > 0) yield normalized(words);
       words.length = 0;
     } else words.push(word(token));
   }
-  if (words.length > 0) yield words.join(" ");
+  if (words.length > 0) yield normalized(words);
+}
+
+function normalized(words: readonly (string | undefined)[]) {
+  return words.includes(undefined) ? undefined : words.join(" ");
 }
 
 function changeColumn(context: ReplayContext, columns: ReplayTable["columns"], action: string) {
@@ -156,7 +160,8 @@ export async function survivesReplay(
   context: ReplayContext,
 ): Promise<(original: string) => boolean> {
   const safe = await Array.from(statements(sql)).reduce(
-    async (previous, statement) => (await previous) && proven(statement, context),
+    async (previous, statement) =>
+      (await previous) && statement !== undefined && proven(statement, context),
     Promise.resolve(true),
   );
   return (original) => safe && !context.dropped.has(original);
