@@ -27,6 +27,7 @@ it.each([
   ["set transaction read only; select 1", true],
   ["set transaction read write; reset default_transaction_read_only", true],
   ["explain select 1", false],
+  ["select 1 from audit", false],
   ['select 1 "row count"', false],
   ["select 1; select current_date", false],
 ])("checks the whole statement in %s", async (sql, expected) => {
@@ -64,6 +65,7 @@ it("records a new text table without reusing Dev metadata for it", async () => {
 it.each([
   "create schema archive create table archive.notes (body text)",
   "create table notes as select * from read_notes() as entries (body text)",
+  "create table notes as select body from read_notes() as entries (body text)",
   "create table notes (body text) tablespace pg_default",
   `create table ${"a".repeat(63)}1 (body text)`,
   'alter table audit add column score "integer"',
