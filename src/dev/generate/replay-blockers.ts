@@ -1,7 +1,7 @@
 import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
-import type { Connect, Driver, MigrationFile } from "../../runtime/ports/index.ts";
-import { diff } from "../diff/index.ts";
+import type { Connect, Driver, MigrationFile, Queryable } from "../../runtime/ports/index.ts";
+import { diff, renameSql, type Scan } from "../diff/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { blockerMessage, DEV_WORDING, type Blocker } from "./blockers.ts";
 import { blockersIn, diffToShadow, type DevDiffTarget } from "./dev-diff.ts";
@@ -27,11 +27,11 @@ export async function refuseReplayBlockers(
   applied: readonly MigrationFile[],
 ): Promise<void> {
   const { driver } = target;
-  const candidates = await driver.transaction(async (tx) => {
-    const { from, renames } = await diffToShadow(tx, target);
-    return blockersIn(tx, diff(from, target.shadow, renames).scans);
+  const dev = await driver.transaction(async (tx) => {
+    const { renames, scans } = await endpointScans(tx, target);
+    return { renames, candidates: await blockersIn(tx, [...renames, ...scans]) };
   });
-  if (candidates.length === 0) return;
+  if (dev.candidates.length === 0) return;
   const devOnly = await withShadowDatabases(
     driver,
     target.connect,
@@ -42,11 +42,10 @@ export async function refuseReplayBlockers(
         trackingSchema: target.tracking.name,
       });
       const { scans, owned } = await shadow.transaction(async (tx) => {
-        const { from, renames } = await diffToShadow(tx, target);
-        const filesScans = diff(from, target.shadow, renames).scans;
-        return { scans: filesScans, owned: await blockersIn(tx, filesScans) };
+        const plan = await endpointScans(tx, target);
+        return { scans: plan.scans, owned: await blockersIn(tx, [...plan.renames, ...plan.scans]) };
       });
-      const onDev = await driver.transaction((tx) => blockersIn(tx, scans));
+      const onDev = await driver.transaction((tx) => blockersIn(tx, [...dev.renames, ...scans]));
       const ownedKeys = new Set(owned.map((blocker) => key(blocker)));
       return onDev.filter((blocker) => !ownedKeys.has(key(blocker)));
     },
@@ -54,6 +53,15 @@ export async function refuseReplayBlockers(
   );
   const message = blockerMessage(devOnly, DEV_WORDING);
   if (message !== undefined) throw new UnmodeledBlockerError(message);
+}
+
+async function endpointScans(tx: Queryable, target: DevDiffTarget) {
+  const { from, renames } = await diffToShadow(tx, target);
+  // diffToShadow rolled the renames back, but the scan addresses use their new names.
+  return {
+    renames: renames.map((rename): Scan => ({ walk: "rename", sql: renameSql(rename) })),
+    scans: diff(from, target.shadow, renames).scans,
+  };
 }
 
 function key({ target, blocker }: Blocker): string {
