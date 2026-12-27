@@ -1,14 +1,7 @@
-import type { Domain, Table } from "../definition/index.ts";
-import { formatArrayLiteral, quoteIdentifier } from "../internal/index.ts";
+import type { Table } from "../definition/index.ts";
+import { quoteIdentifier } from "../internal/index.ts";
 import type { DriverRow } from "../ports/index.ts";
-import { fragment, identifier, type Fragment } from "../sql/index.ts";
-import { elementSqlType, isTextArray, parseTextArray } from "./array-text.ts";
-import {
-  assignedJsonbParam,
-  comparedJsonbParam,
-  isJsonbElement,
-  isJsonbScalar,
-} from "./json-params.ts";
+import { isTextArray, parseTextArray } from "./array-text.ts";
 
 type Column = Table["columns"][string];
 type RuntimeCodec = NonNullable<Column["~codec"]>;
@@ -38,13 +31,13 @@ function failure(table: Table, column: string, action: string, cause: unknown): 
 }
 
 /** Runs `step` on each element of a 1-D array; a NULL element skips it. */
-function mapElements(value: unknown, step: (element: unknown) => unknown): unknown {
+export function mapElements(value: unknown, step: (element: unknown) => unknown): unknown {
   if (!Array.isArray(value)) return step(value);
   return value.map((item: unknown) => (item === null || item === undefined ? item : step(item)));
 }
 
 /** Runs the column's codec on one value, or on one element of an array column. */
-function elementEncoder(
+export function elementEncoder(
   table: Table,
   column: string,
   definition: Column,
@@ -58,136 +51,6 @@ function elementEncoder(
       throw failure(table, column, "encoding a value", error);
     }
   };
-}
-
-function encode(table: Table, column: string, value: unknown): unknown {
-  const definition = table.columns[column];
-  if (definition === undefined) return value;
-  const run = elementEncoder(table, column, definition);
-  return definition.state.array ? mapElements(value, run) : run(value);
-}
-
-function arrayWriteFailure(table: Table, column: string, cause: unknown): Error {
-  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
-  return new Error(`Can't write the array in column ${quoteIdentifier(column)} of ${where}`, {
-    cause,
-  });
-}
-
-// Array text leaves no array for a driver to type by its first element, and Postgres types the
-// param from the column it meets, as ADR-0023 asks. Write jsonb elements as JSON text first so a
-// JS array inside an element does not become another dimension.
-function arrayText(
-  table: Table,
-  column: string,
-  definition: Column,
-  value: readonly unknown[],
-): string {
-  const jsonb = isJsonbElement(definition);
-  try {
-    return formatArrayLiteral(
-      jsonb ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
-    );
-  } catch (error) {
-    throw arrayWriteFailure(table, column, error);
-  }
-}
-
-/**
- * Runs the column's codec on a value headed for the driver, on each element of an array column,
- * then writes an array column's value as array text; NULL passes through. Use it for a
- * comparison operand; a value written to a column goes through `assignedParam`.
- */
-export function encodeValue(table: Table, column: string, value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  const encoded = encode(table, column, value);
-  const definition = table.columns[column];
-  return definition?.state.array === true && Array.isArray(encoded)
-    ? arrayText(table, column, definition, encoded)
-    : encoded;
-}
-
-// postgres.js v4 writes a domain's param with its base type's serializer once it has loaded the
-// domain, and as plain text before that. These bases' serializers rewrite text this layer has
-// already written (boolean's only under `infer: true`), so such a param goes out as `text` and
-// Postgres casts it.
-function domainArrayCast(
-  definition: Column,
-): { readonly domainType: Domain; readonly cast: Fragment } | undefined {
-  const { array, domainType } = definition.state;
-  if (!array || domainType === undefined) return undefined;
-  const base = elementSqlType(definition);
-  if (base === "jsonb") return { domainType, cast: fragment`jsonb[]` };
-  if (base === "bytea") return { domainType, cast: fragment`bytea[]` };
-  return base === "boolean" ? { domainType, cast: fragment`boolean[]` } : undefined;
-}
-
-/**
- * The param for a value written to a column: insert values, update `set`, upsert `doUpdate`.
- * NULL takes the same casts to keep the driver's statement cache independent of NULL values.
- */
-export function assignedParam(table: Table, column: string, value: unknown): Fragment {
-  const encoded = encodeValue(table, column, value);
-  const definition = table.columns[column];
-  if (definition === undefined) return fragment`${encoded}`;
-  if (isJsonbScalar(definition)) {
-    return assignedJsonbParam(table, column, definition, encoded);
-  }
-  const asText = domainArrayCast(definition);
-  return asText === undefined ? fragment`${encoded}` : fragment`${encoded}::text::${asText.cast}`;
-}
-
-function missingFromDatabase(table: Table, column: string, what: string): Error {
-  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
-  return new Error(
-    `Can't compare column ${quoteIdentifier(column)} of ${where}: its ${what} is not in the Database; roll it up beside the tables in a schema`,
-  );
-}
-
-/**
- * The param a comparison binds for `operand`. Arrays compare only with the identical type, so a
- * domain array's param is cast to the array of the domain, not of its base. Casting a domain array
- * column instead would keep Postgres from using an index on it.
- */
-export function comparedParam(
-  table: Table,
-  column: string,
-  definition: Column,
-  operand: unknown,
-): Fragment {
-  const encoded = encodeValue(table, column, operand);
-  if (isJsonbScalar(definition)) return comparedJsonbParam(table, column, definition, encoded);
-  const param = fragment`${encoded}`;
-  const asText = domainArrayCast(definition);
-  if (asText === undefined) return param;
-  const named = table.domainNames.get(asText.domainType);
-  if (named === undefined) throw missingFromDatabase(table, column, "domain");
-  return fragment`${param}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
-}
-
-function enumCastSuffix(array: boolean): Fragment {
-  return array ? fragment`[]` : fragment``;
-}
-
-/**
- * Postgres cannot compare enum domains directly. The scalar cast is a relabel, so the planner
- * still matches the column's index. For `includes`, cast the array so ANY sees enum elements.
- */
-export function comparedColumn(
-  table: Table,
-  column: string,
-  definition: Column,
-  { sql, cast }: { readonly sql: Fragment; readonly cast: "array" | undefined },
-): Fragment {
-  const { array, domainType } = definition.state;
-  if (array !== (cast === "array") || domainType === undefined) return sql;
-  const { enumType } = domainType.base;
-  if (enumType === undefined) return sql;
-  const domain = table.domainNames.get(domainType);
-  if (domain === undefined) throw missingFromDatabase(table, column, "domain");
-  const named = table.enumNames.get(enumType);
-  if (named === undefined) throw missingFromDatabase(table, column, "enum");
-  return fragment`${sql}::${identifier(named.schema)}.${identifier(named.name)}${enumCastSuffix(array)}`;
 }
 
 function readArray(table: Table, column: string, definition: Column, value: unknown): unknown {
@@ -252,38 +115,4 @@ export function decoderFor(
     }
     return next;
   };
-}
-
-/**
- * The param `includes` binds, through the codec that runs on each element. A jsonb array's element
- * goes out as JSON, like any jsonb param.
- */
-export function elementParam(
-  table: Table,
-  column: string,
-  definition: Column,
-  value: unknown,
-): Fragment {
-  const element = elementEncoder(table, column, definition)(value);
-  return isJsonbElement(definition)
-    ? comparedJsonbParam(table, column, definition, element)
-    : fragment`${element}`;
-}
-
-/**
- * The list `in` and `notIn` match: each value through the column's codec, written as array text so
- * Postgres types the param from the column, even for an enum created after the connection opened.
- */
-export function encodeList(
-  table: Table,
-  column: string,
-  definition: Column,
-  values: readonly unknown[],
-): string {
-  return arrayText(
-    table,
-    column,
-    definition,
-    values.map(elementEncoder(table, column, definition)),
-  );
 }

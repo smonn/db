@@ -1,9 +1,11 @@
 import type { Table } from "../definition/index.ts";
 import {
+  formatArrayLiteral,
   parseArrayLiteral,
   parseBytea,
   parseDate,
   parseTimestamp,
+  quoteIdentifier,
   type ArrayValue,
 } from "../internal/index.ts";
 
@@ -13,6 +15,31 @@ type Column = Table["columns"][string];
 export function elementSqlType(column: Column): string {
   const { sqlType, domainType } = column.state;
   return (domainType === undefined ? sqlType : domainType.base.sqlType).replace(/\(.*/u, "");
+}
+
+function arrayWriteFailure(table: Table, column: string, cause: unknown): Error {
+  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+  return new Error(`Can't write the array in column ${quoteIdentifier(column)} of ${where}`, {
+    cause,
+  });
+}
+
+// Postgres infers the array type from the column (ADR-0023). Stringify jsonb elements first
+// so a nested JS array stays one element.
+export function arrayText(
+  table: Table,
+  column: string,
+  definition: Column,
+  value: readonly unknown[],
+): string {
+  const jsonb = elementSqlType(definition) === "jsonb";
+  try {
+    return formatArrayLiteral(
+      jsonb ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+    );
+  } catch (error) {
+    throw arrayWriteFailure(table, column, error);
+  }
 }
 
 const asText = (text: string): string => text;
