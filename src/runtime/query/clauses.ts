@@ -1,20 +1,19 @@
 import type { Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { isTextArray } from "./array-text.ts";
-import { assignedParam, decoderFor, withDecoder, type Decode } from "./codecs.ts";
+import { decoderFor, withDecoder, type Decode } from "./codecs.ts";
 import { isExpr, isOrdering, termOf, type Expr } from "./expr.ts";
 import {
   columnSql,
   qualifiedColumn,
   refsOf,
   sourceOf,
-  type ColumnSource,
   type Orderable,
   type Refs,
   type Selected,
   type Selection,
 } from "./refs.ts";
 import { brand, type Query } from "./statement.ts";
+import { assignedParam, columnOutput, type ColumnSource } from "./value-forms.ts";
 
 /** An output reads a column or an Expr. */
 export type Output = readonly [alias: string, source: ColumnSource | Expr];
@@ -74,21 +73,9 @@ export function decodeOutputs(outputs: readonly Output[]): Decode | undefined {
   return (row) => rest.reduce((next, step) => step(next), first(row));
 }
 
-/**
- * An output aliases its column back to the key the row type names, unless the two are one. An
- * enum or domain array is cast to text, which `decoderFor` reads: its OID differs per database, so
- * the driver can't be relied on to parse it (ADR-0023). An Expr always takes its alias.
- */
 export function renderOutput([alias, source]: Output): Fragment {
   if (isExpr(source)) return fragment`${termOf(source)} as ${identifier(alias)}`;
-  const { table, key } = source;
-  const name = table.columnNames[key] ?? key;
-  const column = table.columns[key];
-  const sql = columnSql(source);
-  if (column === undefined || !isTextArray(column)) {
-    return alias === name ? sql : fragment`${sql} as ${identifier(alias)}`;
-  }
-  return fragment`${sql}::text as ${identifier(alias)}`;
+  return columnOutput(source, columnSql(source), alias);
 }
 
 /** Appends `returning` to the statement `body` builds, and decodes each row the picked columns return. */

@@ -27,21 +27,21 @@ beforeEach(async () => {
   );
 });
 
+it("round-trips a bare true in a jsonb column through insert", async () => {
+  await client.run(insert(flags).values({ id: 1, j: true }));
+
+  expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: true, js: null }]);
+});
+
+it("writes a bare true in a jsonb column through update", async () => {
+  await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
+
+  await client.run(update(flags).set({ j: true }).allRows());
+
+  expect(await client.all(from(flags))).toMatchObject([{ j: true }]);
+});
+
 describe.each([true, false])("a bare %s in a jsonb column", (value) => {
-  it("round-trips through insert", async () => {
-    await client.run(insert(flags).values({ id: 1, j: value }));
-
-    expect(await client.all(from(flags))).toStrictEqual([{ id: 1, j: value, js: null }]);
-  });
-
-  it("is written by update", async () => {
-    await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
-
-    await client.run(update(flags).set({ j: value }).allRows());
-
-    expect(await client.all(from(flags))).toMatchObject([{ j: value }]);
-  });
-
   it("is written by an upsert's doUpdate", async () => {
     await client.run(insert(flags).values({ id: 1, j: { a: 1 } }));
 

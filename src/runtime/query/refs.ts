@@ -1,8 +1,13 @@
 import type { ScalarClass, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { comparedColumn, comparedParam, elementParam, encodeList } from "./codecs.ts";
-import { assertComparable, type ComparedColumn } from "./comparable.ts";
 import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
+import {
+  assertComparable,
+  columnSides,
+  sides,
+  type ColumnSource,
+  type Side,
+} from "./value-forms.ts";
 
 type Column = Table["columns"][string];
 
@@ -84,32 +89,13 @@ export type Selected<S extends Selection> = {
   -readonly [K in keyof S]: SelectedValue<S[K]>;
 };
 
-/**
- * The column a ref reads: key `key` of `table`, which a joined query qualifies by `alias`, and an
- * upsert's existing row by `schema` too. On a table named `excluded`, Postgres calls an `excluded`
- * ref ambiguous, so such a table takes no `excluded` refs.
- */
-export type ColumnSource = {
-  readonly table: Table;
-  readonly key: string;
-  readonly alias: string;
-  readonly schema?: string | undefined;
-};
-
 /** What `orderBy` takes: an ordering, or a bare column or Expr, which sorts ascending. */
 export type Orderable = Ordering | SelectableColumn<unknown> | Expr;
 
 const predicate: (render: () => Fragment) => Predicate = expr;
 
-type RefEntry = {
-  readonly source: ColumnSource;
-  readonly compared: ComparedColumn;
-  /** The column as a comparison reads it. */
-  readonly comparable: () => Fragment;
-};
-
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
-const refEntries = new WeakMap<object, RefEntry>();
+const refEntries = new WeakMap<object, Side>();
 
 /**
  * What every ref carries at run time; `Refs` hides the calls a column's class can't take, and
@@ -146,33 +132,36 @@ export function columnSql(source: ColumnSource): Fragment {
   return qualifying ? qualifiedColumn(source) : columnIdentifier(source.table, source.key);
 }
 
-function entryOf(value: unknown): RefEntry | undefined {
+function entryOf(value: unknown): Side | undefined {
   // Stryker disable next-line ConditionalExpression, LogicalOperator: 4 survivors: WeakMap.get is undefined for a non-object, so the checks only narrow the type.
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
 }
 
 function refOf(source: ColumnSource, definition: Column): AnyRef {
-  const { table, key: name, alias } = source;
+  const { key: name } = source;
   const column = () => columnSql(source);
-  const element = (value: unknown) => elementParam(table, name, definition, value);
-  const comparable = (cast?: "array") =>
-    comparedColumn(table, name, definition, { sql: column(), cast });
-  const compared = {
-    alias,
-    column: table.columnNames[name] ?? name,
-    state: definition.state,
-  };
+  const side = { source, definition, sql: column };
   const compare = (operator: Fragment, operand: unknown) => {
     const other = entryOf(operand);
-    if (other === undefined) {
-      return predicate(
-        () =>
-          fragment`${comparable()} ${operator} ${comparedParam(table, name, definition, operand)}`,
-      );
-    }
-    assertComparable(compared, other.compared);
-    return predicate(() => fragment`${comparable()} ${operator} ${other.comparable()}`);
+    const render =
+      other === undefined
+        ? () => sides(side, { kind: "value", value: operand })
+        : columnSides(side, other);
+    return predicate(() => {
+      const [left, right] = render();
+      return fragment`${left} ${operator} ${right}`;
+    });
   };
+  const matches = (value: readonly unknown[], negated: boolean) =>
+    predicate(() => {
+      const [left, list] = sides(side, { kind: "list", value });
+      return negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`;
+    });
+  const pattern = (operator: Fragment, value: string) =>
+    predicate(() => {
+      const [left, right] = sides(side, { kind: "pattern", value });
+      return fragment`${left} ${operator} ${right}`;
+    });
   const ref: AnyRef = {
     name,
     eq: (value) => compare(fragment`=`, value),
@@ -181,22 +170,20 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     gte: (value) => compare(fragment`>=`, value),
     lt: (value) => compare(fragment`<`, value),
     lte: (value) => compare(fragment`<=`, value),
-    in: (values) =>
-      predicate(
-        () => fragment`${comparable()} = any(${encodeList(table, name, definition, values)})`,
-      ),
-    notIn: (values) =>
-      predicate(
-        () => fragment`${comparable()} <> all(${encodeList(table, name, definition, values)})`,
-      ),
-    includes: (value) => predicate(() => fragment`${element(value)} = any(${comparable("array")})`),
-    like: (pattern) => predicate(() => fragment`${column()} like ${pattern}`),
-    ilike: (pattern) => predicate(() => fragment`${column()} ilike ${pattern}`),
+    in: (values) => matches(values, false),
+    notIn: (values) => matches(values, true),
+    includes: (value) =>
+      predicate(() => {
+        const [array, element] = sides(side, { kind: "element", value });
+        return fragment`${element} = any(${array})`;
+      }),
+    like: (value) => pattern(fragment`like`, value),
+    ilike: (value) => pattern(fragment`ilike`, value),
     ...sortable(() => qualifiedColumn(source)),
     isNull: () => predicate(() => fragment`${column()} is null`),
     isNotNull: () => predicate(() => fragment`${column()} is not null`),
   };
-  refEntries.set(ref, { source, compared, comparable });
+  refEntries.set(ref, side);
   return ref;
 }
 
@@ -208,7 +195,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
 export function assertComparableRefs(left: unknown, right: unknown): void {
   const [first, second] = [entryOf(left), entryOf(right)];
   if (first !== undefined && second !== undefined) {
-    assertComparable(first.compared, second.compared);
+    assertComparable(first, second);
   }
 }
 
@@ -217,7 +204,7 @@ export function sourceOf(value: unknown): ColumnSource | undefined {
   return entryOf(value)?.source;
 }
 
-/** The SQL a ref renders inside a template, the same its comparisons render; `undefined` for a value that is no ref. */
+/** The bare column a ref renders inside a template; `undefined` for a value that is no ref. */
 export function refSql(value: unknown): Fragment | undefined {
   const source = sourceOf(value);
   return source === undefined ? undefined : columnSql(source);

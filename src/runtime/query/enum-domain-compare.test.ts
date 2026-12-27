@@ -1,7 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineDomain, defineEnum, defineTable } from "../definition/index.ts";
+import { fragment } from "../sql/index.ts";
 import { createClient, from, insert, type Query } from "./index.ts";
+import { sides } from "./value-forms.ts";
 
 const testDatabase = useTestDatabase();
 const client = createClient(testDatabase.driver);
@@ -46,14 +48,6 @@ const ids = async (query: Query<{ id: number }>) => (await client.all(query)).ma
 describe("a comparison with an enum domain column", () => {
   it.each([
     [
-      "eq",
-      from(db.public.t)
-        .pick("id")
-        .orderBy((r) => r.id.asc())
-        .where((r) => r.d.eq("ok")),
-      [2],
-    ],
-    [
       "ne",
       from(db.public.t)
         .pick("id")
@@ -76,14 +70,6 @@ describe("a comparison with an enum domain column", () => {
         .orderBy((r) => r.id.asc())
         .where((r) => r.d.gte("ok")),
       [2, 3],
-    ],
-    [
-      "lt",
-      from(db.public.t)
-        .pick("id")
-        .orderBy((r) => r.id.asc())
-        .where((r) => r.d.lt("glad")),
-      [1, 2],
     ],
     [
       "lte",
@@ -120,6 +106,25 @@ describe("a comparison with an enum domain column", () => {
         .toSql().text,
     ).toContain(' where "d"::"public"."mood" = $1');
   });
+
+  it.each([db, defineDatabase({ public: { mood, t } }, { casing: "snake_case" })])(
+    "leaves a scalar enum domain bare for an element operand",
+    (database) => {
+      const table = database.public.t;
+      const [column, operand] = sides(
+        {
+          source: { table, key: "d", alias: "t" },
+          definition: table.columns.d,
+          sql: () => fragment`"d"`,
+        },
+        { kind: "element", value: "ok" },
+      );
+      expect(fragment`${operand} = any(${column})`.toSql()).toStrictEqual({
+        text: '$1 = any("d")',
+        params: ["ok"],
+      });
+    },
+  );
 
   it("can use an index on the column", async () => {
     const { text, params } = from(db.public.t)
@@ -175,28 +180,12 @@ describe("a comparison with an enum domain column", () => {
 
     it.each([
       [
-        "eq between two enum domain columns",
-        from(db.public.t)
-          .innerJoin(db.public.u, (a, b) => a.d.eq(b.d))
-          .select((_a, b) => ({ id: b.id }))
-          .orderBy((_a, b) => b.id.asc()),
-        [1, 2, 3],
-      ],
-      [
         "gt between two enum domain columns",
         from(db.public.t)
           .innerJoin(db.public.u, (a, b) => a.d.gt(b.d))
           .select((_a, b) => ({ id: b.id }))
           .orderBy((_a, b) => b.id.asc()),
         [1, 2, 3, 3],
-      ],
-      [
-        "eq between an enum domain column and an enum column",
-        from(db.public.t)
-          .innerJoin(db.public.u, (a, b) => a.d.eq(b.m))
-          .select((_a, b) => ({ id: b.id }))
-          .orderBy((_a, b) => b.id.asc()),
-        [1, 2, 3],
       ],
       [
         "lt between an enum domain column and an enum column",

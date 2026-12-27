@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { defineDomain, defineEnum, defineTable } from "../definition/index.ts";
-import { assertComparable } from "./comparable.ts";
+import { defineDatabase, defineDomain, defineEnum, defineTable } from "../definition/index.ts";
+import { assertComparable } from "./value-forms.ts";
 
 const mood = defineEnum(["sad", "ok"]);
 const twin = defineEnum(["sad", "ok"]);
 const moodDomain = defineDomain((c) => c.enum(mood));
 const twinDomain = defineDomain((c) => c.enum(twin));
 const textDomain = defineDomain((c) => c.text());
-const { columns } = defineTable((c) => ({
+const t = defineTable((c) => ({
   mood: c.enum(mood),
   twin: c.enum(twin),
   moodDomain: c.domain(moodDomain),
@@ -28,12 +28,13 @@ const { columns } = defineTable((c) => ({
   textDomains: c.domain(textDomain).array(),
 }));
 
-type Key = keyof typeof columns;
+const { table } = defineDatabase({ public: { table: t } }).public;
+type Key = keyof typeof table.columns;
 
 const compare = (left: Key, right: Key) => () => {
   assertComparable(
-    { alias: "t", column: left, state: columns[left].state },
-    { alias: "u", column: right, state: columns[right].state },
+    { source: { table, alias: "t", key: left }, definition: table.columns[left] },
+    { source: { table, alias: "u", key: right }, definition: table.columns[right] },
   );
 };
 
