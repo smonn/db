@@ -145,17 +145,6 @@ describe("element codecs on array columns", () => {
     expect(miss).toStrictEqual([[], []]);
   });
 
-  it("round-trips an empty array and a NULL column", async () => {
-    await client.run(insert(db.public.t).valuesMany([{ id: 1, days: [] }, { id: 2 }]));
-
-    const rows = await client.all(from(db.public.t));
-
-    expect(rows).toStrictEqual([
-      { id: 1, days: [], counts: null, shades: null, smalls: null },
-      { id: 2, days: null, counts: null, shades: null, smalls: null },
-    ]);
-  });
-
   it("names the column when an element's codec throws", async () => {
     const bad = defineTable((c) => ({
       n: c

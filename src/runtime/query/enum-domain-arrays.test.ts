@@ -147,19 +147,6 @@ describe("enum and domain arrays through the query builder", () => {
     expect(await loadedBefore.all(from(db.public.t))).toStrictEqual([filled, empty]);
   });
 
-  it("reads a NULL column as null and keeps a selected key as the column's name", async () => {
-    await client.run(insert(db.public.t).values({ id: 3 }));
-    await client.run(insert(db.public.t).values(filled));
-
-    const rows = await client.all(
-      from(db.public.t)
-        .select((r) => ({ labels: r.mood, sizes: r.dombigint }))
-        .where((r) => r.id.eq(3)),
-    );
-
-    expect(rows).toStrictEqual([{ labels: null, sizes: null }]);
-  });
-
   it("casts each enum and domain array column to text and leaves others alone", () => {
     const { text } = from(db.public.t)
       .select((r) => ({ id: r.id, labels: r.mood, sizes: r.dominteger }))

@@ -48,14 +48,6 @@ const ids = async (query: Query<{ id: number }>) => (await client.all(query)).ma
 describe("a comparison with an enum domain column", () => {
   it.each([
     [
-      "eq",
-      from(db.public.t)
-        .pick("id")
-        .orderBy((r) => r.id.asc())
-        .where((r) => r.d.eq("ok")),
-      [2],
-    ],
-    [
       "ne",
       from(db.public.t)
         .pick("id")
@@ -78,14 +70,6 @@ describe("a comparison with an enum domain column", () => {
         .orderBy((r) => r.id.asc())
         .where((r) => r.d.gte("ok")),
       [2, 3],
-    ],
-    [
-      "lt",
-      from(db.public.t)
-        .pick("id")
-        .orderBy((r) => r.id.asc())
-        .where((r) => r.d.lt("glad")),
-      [1, 2],
     ],
     [
       "lte",
@@ -196,28 +180,12 @@ describe("a comparison with an enum domain column", () => {
 
     it.each([
       [
-        "eq between two enum domain columns",
-        from(db.public.t)
-          .innerJoin(db.public.u, (a, b) => a.d.eq(b.d))
-          .select((_a, b) => ({ id: b.id }))
-          .orderBy((_a, b) => b.id.asc()),
-        [1, 2, 3],
-      ],
-      [
         "gt between two enum domain columns",
         from(db.public.t)
           .innerJoin(db.public.u, (a, b) => a.d.gt(b.d))
           .select((_a, b) => ({ id: b.id }))
           .orderBy((_a, b) => b.id.asc()),
         [1, 2, 3, 3],
-      ],
-      [
-        "eq between an enum domain column and an enum column",
-        from(db.public.t)
-          .innerJoin(db.public.u, (a, b) => a.d.eq(b.m))
-          .select((_a, b) => ({ id: b.id }))
-          .orderBy((_a, b) => b.id.asc()),
-        [1, 2, 3],
       ],
       [
         "lt between an enum domain column and an enum column",

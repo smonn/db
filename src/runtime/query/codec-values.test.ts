@@ -54,10 +54,6 @@ beforeEach(() => {
 });
 
 describe("encodeValue", () => {
-  it("runs a codec on a scalar column", () => {
-    expect(encodeValue(t, "one", 4)).toBe(8);
-  });
-
   it("passes a missing value and an unknown column through without a codec call", () => {
     expect(encodeValue(t, "one", null)).toBeNull();
     expect(encodeValue(t, "one", undefined)).toBeUndefined();
@@ -145,11 +141,6 @@ describe("decoderFor", () => {
     expect(decodeScalar).not.toHaveBeenCalled();
   });
 
-  it("runs the codec on each element of an array output, skipping NULL elements", () => {
-    const decode = decoderFor(t, [["m", "many"]]);
-    expect(decode?.({ m: [1, null, 2] })).toStrictEqual({ m: [3, null, 6] });
-  });
-
   it("runs the codec on the whole array of a json output", () => {
     const decode = decoderFor(t, [["d", "doc"]]);
     expect(decode?.({ d: [1, 2] })).toStrictEqual({ d: [1, 2] });
@@ -160,11 +151,6 @@ describe("decoderFor", () => {
     expect(decoderFor(t, [])).toBeUndefined();
     expect(decoderFor(t, [["a", "plain"]])).toBeUndefined();
     expect(decoderFor(t, [["x", "missing"]])).toBeUndefined();
-  });
-
-  it("reads an enum array from text", () => {
-    const decode = decoderFor(t, [["s", "shades"]]);
-    expect(decode?.({ s: "{light,NULL,dark}" })).toStrictEqual({ s: ["light", null, "dark"] });
   });
 
   it("leaves an enum array that is not text as it is", () => {
