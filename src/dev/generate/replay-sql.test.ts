@@ -129,10 +129,11 @@ it("drops a replayed column without recording another original", async () => {
   expect(context.dropped.size).toBe(0);
 });
 
-it("records no dropped original when Dev has no matching column", async () => {
+it("leaves survival unproven when Dev has no matching column to drop", async () => {
   const context = proofContext();
-  await survivesReplay("alter table audit drop column label", context);
+  const survives = await survivesReplay("alter table audit drop column label", context);
 
+  expect(survives("public.audit.id")).toBe(false);
   expect(context.dropped.size).toBe(0);
 });
 

@@ -42,7 +42,7 @@ function changeColumn(context: ReplayContext, columns: ReplayTable["columns"], a
   );
   if (change === null) return false;
   const [, drop, add, type] = change;
-  if (drop !== undefined) dropColumn(context, columns, drop);
+  if (drop !== undefined && !dropColumn(context, columns, drop)) return false;
   if (add === undefined) return true;
   const oid = columnType(type!, context);
   if (oid === undefined) return false;
@@ -58,7 +58,7 @@ function columnType(type: string, context: ReplayContext) {
 function dropColumn(context: ReplayContext, columns: ReplayTable["columns"], name: string) {
   const original = columns.get(name)?.original;
   if (original !== undefined) context.dropped.add(original);
-  columns.delete(name);
+  return columns.delete(name);
 }
 
 type Target = {
