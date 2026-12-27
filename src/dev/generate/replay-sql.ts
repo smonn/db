@@ -4,6 +4,7 @@ import { replayTable, type ReplayTable } from "./replay-tables.ts";
 
 const TEXT = 25;
 const INTEGER = 23;
+const SYMBOLS = new Set("0123456789.,=()");
 
 export type ReplayContext = {
   readonly dev: Queryable;
@@ -21,7 +22,7 @@ function word(token: string): string | undefined {
   const identifier = /"([a-z_][a-z_0-9]{0,62})"/u.exec(token);
   if (identifier?.[0] === token) return "@" + identifier[1];
   if (/^[A-Za-z_]\w{0,62}$/u.test(token)) return token.toLowerCase();
-  return token.length === 1 && "0123456789.,=()".includes(token) ? token : undefined;
+  return SYMBOLS.has(token) ? token : undefined;
 }
 
 function* statements(sql: string): Generator<string | undefined> {
