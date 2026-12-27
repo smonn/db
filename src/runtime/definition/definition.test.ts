@@ -9,6 +9,7 @@ const users = defineTable((c) => ({
 }));
 
 const pair = (c: ColumnFactories) => ({ a: c.integer(), b: c.integer() });
+const loadPair = (opts: { name: string } | Record<string, never>) => defineTable(pair, () => opts);
 
 const PLAIN = {
   sqlType: "",
@@ -95,6 +96,34 @@ describe("defineTable", () => {
     );
     expect(t.primaryKey).toStrictEqual(["b", "a"]);
     expectTypeOf<Row<typeof t>>().toEqualTypeOf<{ a: number; b: number; n: string | null }>();
+  });
+
+  it("rejects an unknown key in the second callback by name", () => {
+    expect(() =>
+      defineTable(
+        (c) => ({ a: c.text(), b: c.text(), c: c.text() }),
+        // @ts-expect-error -- the second callback takes unique, not uniques.
+        (t) => ({ primaryKey: [t.a, t.b], uniques: [{ columns: [t.b, t.c] }] }),
+      ),
+    ).toThrow('The table\'s second callback does not take "uniques"');
+  });
+
+  it("rejects an unknown key from one member of a callback return union", () => {
+    type Refs = ColumnRefs<ReturnType<typeof pair>>;
+    type Key = readonly [Refs["a"], Refs["b"]];
+    const extras = (t: Refs): { primaryKey: Key } | { primaryKey: Key; uniques: [] } => ({
+      primaryKey: [t.a, t.b],
+      uniques: [],
+    });
+    expect(() => {
+      // @ts-expect-error -- a return union still forbids unknown keys.
+      defineTable(pair, extras);
+    }).toThrow('The table\'s second callback does not take "uniques"');
+  });
+
+  it("allows a callback to return a name or an empty record", () => {
+    expect(loadPair({ name: "items" }).explicitName).toBe("items");
+    expect(loadPair({}).explicitName).toBeUndefined();
   });
 
   it("records a single-column key from the column", () => {
