@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Mock, vi } from "vitest";
+import { afterAll, type Mock, vi } from "vitest";
 import { MARKER, main, type ParentEvent } from "./check-issue-parent.ts";
 import { array, parseJson, record } from "./github-json.ts";
 
@@ -30,6 +30,9 @@ export function fetched(overrides: ApiIssue = {}): ApiIssue {
 export const orphan: ApiIssue = fetched();
 
 const dir = mkdtempSync(join(tmpdir(), "check-issue-parent-"));
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 // `gh api --paginate --slurp` output for the open v0.1 issues, trimmed to the fields the check
 // reads. Every recorded issue has a parent or is a parent (#44, #46), bar #227.

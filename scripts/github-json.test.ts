@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   array,
   field,
@@ -127,6 +127,9 @@ describe("readEventPayload", () => {
 
   test("parses the file named by GITHUB_EVENT_PATH", () => {
     const dir = mkdtempSync(join(tmpdir(), "event-"));
+    onTestFinished(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
     const path = join(dir, "event.json");
     writeFileSync(path, '{"a":1}');
     expect(readEventPayload({ GITHUB_EVENT_PATH: path })).toEqual({ a: 1 });

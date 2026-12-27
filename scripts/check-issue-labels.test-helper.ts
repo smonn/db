@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Mock, vi } from "vitest";
+import { afterAll, type Mock, vi } from "vitest";
 import { MARKER, main, type LabelledIssue, type LabelsEvent } from "./check-issue-labels.ts";
 
 export type Gh = Mock<(args: string[]) => string>;
@@ -10,6 +10,9 @@ export const issueRoute = "repos/smonn/db/issues/7";
 export const commentsRoute = "repos/smonn/db/issues/7/comments?per_page=100";
 
 const dir = mkdtempSync(join(tmpdir(), "check-issue-labels-"));
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 export function labelled(...names: string[]): LabelledIssue["labels"] {
   return names.map((name) => ({ name }));
