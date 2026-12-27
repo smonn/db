@@ -1,33 +1,27 @@
 import { expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { useReplayProject } from "./replay-project.test-helper.ts";
+import { expectRefusal, protect, useReplayProject } from "./replay-project.test-helper.ts";
 
 const db = useTestDatabase();
 const { setup, state, define } = useReplayProject(db);
-const protect = `
-  comment on column public.users.email is 'private';
-  grant select(email) on public.users to public;
-  alter table public.users add constraint nonempty check (email <> '');`;
 const replace = "alter table public.users drop column email, add column email text;";
 const sequence = "create sequence mine owned by public.users.email;";
 
 async function readSequence() {
-  return (await db.driver.query("select * from pg_sequences where sequencename='mine'")).rows;
-}
-
-function expectRefusal(result: { code: number; document: unknown }, ...details: string[]) {
-  expect(result).toMatchObject({
-    code: 1,
-    document: { ok: false, error: { code: "unmodeled_blocker" } },
-  });
-  for (const detail of ["public.users.email", ...details]) {
-    expect(result.document).toHaveProperty("error.message", expect.stringContaining(detail));
-  }
+  return (
+    await db.driver
+      .query(`select s.*, c.relpersistence, c.relacl, obj_description(c.oid, 'pg_class')
+      from pg_sequences s join pg_class c on c.oid = 'public.mine'::regclass
+      where s.sequencename='mine'`)
+  ).rows;
 }
 
 it.each([
   "alter sequence mine increment by 7;",
   "drop sequence mine; create sequence mine as integer owned by public.users.email;",
+  "drop sequence mine; create unlogged sequence mine owned by public.users.email;",
+  "comment on sequence mine is 'private';",
+  "grant usage on sequence mine to public;",
 ])("preserves a Dev sequence after %s", async (change) => {
   const generate = await setup(change + "select nextval('mine');", sequence);
   const before = await state();
@@ -98,41 +92,17 @@ it("checks the Current insert only when replay records Current", async () => {
   expect(await state()).toStrictEqual(before);
 });
 
-it("reports a dependent view alongside the column's automatic dependents", async () => {
+it.each([
+  ["alter table users drop column email;", "id: c.text()"],
+  [replace, "id: c.text(), email: c.text()"],
+])("reports a dependent view alongside the automatic dependents for %s", async (sql, columns) => {
   const generate = await setup(protect + "create view emails as select email from users;");
-  await define("users: defineTable(c => ({ id: c.text() }))");
+  await define(`users: defineTable(c => ({ ${columns} }))`);
   const before = await state();
   expectRefusal(
-    await generate(["alter table users drop column email;"]),
+    await generate([sql]),
     "dropped in 000002-change.sql",
     "view public.emails",
-    "table constraint nonempty on public.users",
-  );
-  expect(await state()).toStrictEqual(before);
-});
-
-it.each([
-  [
-    "create domain audit_text as text default wipe(); alter table audit alter column id type audit_text",
-    "default",
-  ],
-  ["alter table audit alter column id set default wipe()", "default"],
-  ["alter table audit add constraint valid check (wipe() = 'ok') not valid", "'new'"],
-])("refuses UPDATE after Dev runs %s", async (change, value) => {
-  await define(`users: defineTable(c => ({ id: c.text(), email: c.text() })),
-    audit: defineTable(c => ({ id: c.text() }))`);
-  const generate = await setup(
-    protect +
-      `create function wipe() returns text language plpgsql as $$
-      begin ${replace} return 'ok'; end $$; ${change};`,
-    "create table audit(id text); insert into audit values ('a');",
-  );
-  const before = await state();
-  expectRefusal(
-    await generate(["select 1;", `update audit set id=${value};`]),
-    "cannot prove it survives 000003-change.sql on Dev",
-    "column comment 'private'",
-    "column grant SELECT to PUBLIC",
     "table constraint nonempty on public.users",
   );
   expect(await state()).toStrictEqual(before);

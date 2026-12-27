@@ -55,7 +55,7 @@ const cases = [
     pulled: DROP,
     dependent: "create view public.totals as select total from public.lines",
     message: refusal("which it drops", "view public.totals"),
-    replay: refusal("which it drops", "view public.totals"),
+    replay: refusal("dropped in 000002-change.sql", "view public.totals"),
   },
 ] as const;
 
@@ -186,7 +186,7 @@ describe("a catch-up that replays a rebuild past a Committed CHECK and a Dev-onl
 
     await expect(generateWith(fileSystem, derived)).rejects.toHaveProperty(
       "message",
-      refusal("which it drops", "view public.totals"),
+      refusal("dropped in 000003-derive.sql", "view public.totals"),
     );
   });
 });

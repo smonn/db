@@ -1,39 +1,26 @@
 import { migrationSqlTokens } from "../../runtime/internal/index.ts";
+import type { Queryable } from "../../runtime/ports/index.ts";
+import { replayTable, type ReplayTable } from "./replay-tables.ts";
 
-type Effect = "unrelated" | "check slot" | "unknown";
+const TEXT = 25;
+const INTEGER = 23;
+
 export type ReplayContext = {
+  readonly dev: Queryable;
+  readonly tracking: string;
   readonly ddl: boolean;
-  readonly updates: boolean;
+  readonly builtinText: boolean;
   readonly publicPath: boolean;
+  readonly tables: Map<string, ReplayTable | undefined>;
+  readonly dropped: Set<string>;
+  readonly indexes: Set<string>;
 };
 
-// Accept whole statements only. A SELECT can call a function, and a DO body can take
-// a different branch on Dev even when every tracked column survives in the Shadow.
-function effect(statement: string, context: ReplayContext): Effect {
-  if (/^select \d(?: \d)*$/u.test(statement)) return "unrelated";
-  if (/^update \w+(?: \. \w+)? set \w+ = (?:\w+|'\w*'|\$\$\w*\$\$)$/u.test(statement))
-    return context.updates ? "unknown" : "unrelated";
-  if (
-    /^(?:set transaction read (?:write|only)|reset default_transaction_read_only)$/u.test(statement)
-  )
-    return "unrelated";
-  return context.ddl ? "unknown" : ddlEffect(statement, context.publicPath);
-}
-
-function ddlEffect(statement: string, publicPath: boolean): Effect {
-  if (/^create table \w+(?: \. \w+)? \( \w+ text(?: , \w+ text)* \)$/u.test(statement))
-    return "unrelated";
-  const alter = /^alter table \w+( \. \w+)? (.+)$/u.exec(statement);
-  if (alter === null || (!publicPath && alter[1] === undefined)) return "unknown";
-  return changes(alter[2]!);
-}
-
-function changes(actions: string): Effect {
-  if (/^rename (?:column \w+ )?to \w+$/u.test(actions)) return "unrelated";
-  if (/^add column \w+ (?:text|integer)$/u.test(actions)) return "unrelated";
-  if (/^drop column \w+(?: , add column \w+ (?:text|integer))?$/u.test(actions))
-    return "check slot";
-  return "unknown";
+// Keep quoted identifiers distinct from keywords. In particular, "integer" can name a domain.
+function word(token: string): string {
+  if (/^"[a-z_][a-z_0-9]{0,62}"$/u.test(token)) return "@" + token.slice(1, -1);
+  if (/^[A-Za-z_]\w{0,62}$/u.test(token)) return token.toLowerCase();
+  return /^(?:[0-9.,=()]|'\w*'|\$\$\w*\$\$)$/u.test(token) ? token : "?";
 }
 
 function* statements(sql: string): Generator<string> {
@@ -41,21 +28,145 @@ function* statements(sql: string): Generator<string> {
   for (const token of migrationSqlTokens(sql)) {
     if (/^(?:[ \t-\r]|--|\/\*)/u.test(token)) continue;
     if (token === ";") {
-      yield words.join(" ");
+      if (words.length > 0) yield words.join(" ");
       words.length = 0;
-    } else {
-      words.push(token.startsWith('"') ? "quoted" : token.toLowerCase());
-    }
+    } else words.push(word(token));
   }
   if (words.length > 0) yield words.join(" ");
 }
 
-export function replayEffect(sql: string, context: ReplayContext): Effect {
-  const effects = new Set(
-    Array.from(statements(sql))
-      .filter(Boolean)
-      .map((statement) => effect(statement, context)),
+function update(dev: Queryable, table: ReplayTable, action: string) {
+  const set = /^set @?(\w+) = @?([a-z_]\w*|'\w*'|\$\$\w*\$\$)$/u.exec(action);
+  if (!table.writable || set === null || table.columns.get(set[1]!)?.type !== TEXT) return false;
+  return textValue(dev, table, set[2]!);
+}
+
+async function textValue(dev: Queryable, table: ReplayTable, value: string) {
+  if (!/^\w/u.test(value)) return true;
+  if (table.columns.get(value)?.type !== TEXT) return false;
+  const { rows } = await dev.query(
+    "select not exists (select from pg_catalog.pg_get_keywords() where word = $1) as identifier",
+    [value],
   );
-  if (effects.has("unknown")) return "unknown";
-  return effects.has("check slot") ? "check slot" : "unrelated";
+  return rows[0]!["identifier"] === true;
+}
+
+function changeColumn(context: ReplayContext, columns: ReplayTable["columns"], action: string) {
+  const change = /^(?:drop column @?(\w+)(?: , |$))?(?:add column @?(\w+) (text|integer))?$/u.exec(
+    action,
+  );
+  if (change === null) return false;
+  const [, drop, add, type] = change;
+  if (drop !== undefined) dropColumn(context, columns, drop);
+  if (add === undefined) return true;
+  const oid = columnType(type!, context);
+  if (oid === undefined) return false;
+  columns.set(add, { type: oid });
+  return true;
+}
+
+function columnType(type: string, context: ReplayContext) {
+  if (type === "integer") return INTEGER;
+  return context.builtinText ? TEXT : undefined;
+}
+
+function dropColumn(context: ReplayContext, columns: ReplayTable["columns"], name: string) {
+  const original = columns.get(name)?.original;
+  if (original !== undefined) context.dropped.add(original);
+  columns.delete(name);
+}
+
+type Target = {
+  readonly schema: string;
+  readonly name: string;
+  readonly key: string;
+  readonly action: string;
+};
+
+function alter(context: ReplayContext, target: Target, table: ReplayTable) {
+  const { action } = target;
+  const rename = /^rename to @?(\w+)$/u.exec(action);
+  if (rename !== null) {
+    context.tables.set(target.key, undefined);
+    context.tables.set(target.schema + "." + rename[1], table);
+    return true;
+  }
+  const column = /^rename column @?(\w+) to @?(\w+)$/u.exec(action);
+  if (column === null) return changeColumn(context, table.columns, action);
+  const old = table.columns.get(column[1]!);
+  if (old === undefined) return false;
+  table.columns.delete(column[1]!);
+  table.columns.set(column[2]!, old);
+  return true;
+}
+
+function createIndex(context: ReplayContext, table: ReplayTable, command: string, target: Target) {
+  const index = /^create index @?(\w+) on$/u.exec(command);
+  const column = /^\( @?(\w+) \)$/u.exec(target.action);
+  if (index === null || column === null || table.columns.get(column[1]!)?.type !== INTEGER)
+    return false;
+  context.indexes.add(target.schema + "." + index[1]);
+  return true;
+}
+
+async function resolve(context: ReplayContext, { schema, name, key }: Target) {
+  if (!context.tables.has(key))
+    context.tables.set(key, await replayTable(context.dev, schema, name));
+  return context.tables.get(key);
+}
+
+function tableEffect(context: ReplayContext, target: Target, command: string) {
+  const { action, key } = target;
+  if (command === "drop index") return action === "" && context.indexes.delete(key);
+  if (command === "create table") {
+    context.tables.set(key, undefined);
+    return context.builtinText && /^\( @?\w+ text(?: , @?\w+ text)* \)$/u.test(action);
+  }
+  return existingTable(context, target, command);
+}
+
+async function existingTable(context: ReplayContext, target: Target, command: string) {
+  const { action } = target;
+  const table = await resolve(context, target);
+  if (table === undefined) return false;
+  if (command === "update") return update(context.dev, table, action);
+  if (command === "alter table") return alter(context, target, table);
+  return createIndex(context, table, command, target);
+}
+
+function permitted(context: ReplayContext, command: string, schema: string) {
+  return schema !== context.tracking && (command === "update" || context.ddl);
+}
+
+function proven(statement: string, context: ReplayContext) {
+  if (
+    /^(?:select \d(?: \d)*|set transaction read (?:write|only)|reset default_transaction_read_only)$/u.test(
+      statement,
+    )
+  )
+    return true;
+  const match =
+    /^(alter table|create table|update|create index @?\w+ on|drop index) (?:@?(\w+) \. )?@?(\w+)(?: (.+))?$/u.exec(
+      statement,
+    );
+  if (match === null) return false;
+  return proveTarget(context, match);
+}
+
+function proveTarget(context: ReplayContext, match: RegExpExecArray) {
+  if (match[2] === undefined && !context.publicPath) return false;
+  const [, command, schema = "public", name, action = ""] = match;
+  if (!permitted(context, command!, schema)) return false;
+  return tableEffect(context, { schema, name: name!, key: schema + "." + name, action }, command!);
+}
+
+export async function survivesReplay(
+  sql: string,
+  context: ReplayContext,
+): Promise<(original: string) => boolean> {
+  const safe = await Array.from(statements(sql)).reduce(
+    async (previous, statement) => (await previous) && proven(statement, context),
+    Promise.resolve(true),
+  );
+  return (original) => safe && !context.dropped.has(original);
 }

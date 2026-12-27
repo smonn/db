@@ -86,3 +86,21 @@ async function setup(
     return { code, document };
   };
 }
+
+export const protect = `
+  comment on column public.users.email is 'private';
+  grant select(email) on public.users to public;
+  alter table public.users add constraint nonempty check (email <> '');`;
+
+export function expectRefusal(
+  result: { code: number; document: unknown },
+  ...details: string[]
+): void {
+  expect(result).toMatchObject({
+    code: 1,
+    document: { ok: false, error: { code: "unmodeled_blocker" } },
+  });
+  for (const detail of ["public.users.email", ...details]) {
+    expect(result.document).toHaveProperty("error.message", expect.stringContaining(detail));
+  }
+}
