@@ -12,9 +12,9 @@ const db = useTestDatabase();
 const MIGRATIONS = "db/migrations";
 
 // The whole message: the fix is on the Dev database first, and a reset names what it wipes.
-function refusal(verb: string, blocker: string): string {
+function refusal(change: string, blocker: string): string {
   return `the Dev database didn't catch up, so it was left as it was: Unmodeled objects on the Dev database block what the catch-up drops or retypes:
-  table column public.lines.total, which it ${verb}:
+  table column public.lines.total, ${change}:
     ${blocker}
 Generate never uses CASCADE or alters an Unmodeled object. Drop or change each one on the Dev database, then rerun generate, or run smonndb reset, which discards them.`;
 }
@@ -46,14 +46,16 @@ const cases = [
     target: derived,
     pulled: REBUILD,
     dependent: "alter table public.lines add constraint positive check (total > 0)",
-    message: refusal("rebuilds", "table constraint positive on public.lines"),
+    message: refusal("which it rebuilds", "table constraint positive on public.lines"),
+    replay: refusal("dropped in 000002-change.sql", "table constraint positive on public.lines"),
   },
   {
     name: "drops a column",
     target: withoutTotal,
     pulled: DROP,
     dependent: "create view public.totals as select total from public.lines",
-    message: refusal("drops", "view public.totals"),
+    message: refusal("which it drops", "view public.totals"),
+    replay: refusal("dropped in 000002-change.sql", "view public.totals"),
   },
 ] as const;
 
@@ -123,7 +125,7 @@ describe.each(cases)(
 
       const result = generateWith(fileSystem, c.target);
 
-      await expect(result).rejects.toHaveProperty("message", c.message);
+      await expect(result).rejects.toHaveProperty("message", c.replay);
       expect(await devState()).toStrictEqual(before);
     });
   },
@@ -184,7 +186,7 @@ describe("a catch-up that replays a rebuild past a Committed CHECK and a Dev-onl
 
     await expect(generateWith(fileSystem, derived)).rejects.toHaveProperty(
       "message",
-      refusal("drops", "view public.totals"),
+      refusal("dropped in 000003-derive.sql", "view public.totals"),
     );
   });
 });
@@ -219,45 +221,58 @@ describe("a catch-up that replays past Modeled drift with an Unmodeled dependent
   });
 });
 
-it.each(["select 1", "alter table public.lines rename to entries"])(
-  "resolves endpoint renames after running %s on Dev",
-  async (before) => {
-    const fileSystem = memoryFileSystem();
-    await pull(
-      fileSystem,
-      "000001-create.sql",
-      `
+it.each([
+  {
+    before: "select 1",
+    expected: expect.objectContaining({ kind: "replayed", files: ["current.sql"] }) as unknown,
+    view: null,
+  },
+  {
+    before: "alter table public.lines rename to entries",
+    expected: expect.stringContaining(
+      "table column public.entries.total, cannot prove it survives current.sql on Dev",
+    ) as unknown,
+    view: "totals",
+  },
+])("checks ownership after running $before on Dev", async ({ before, expected, view }) => {
+  const fileSystem = memoryFileSystem();
+  await pull(
+    fileSystem,
+    "000001-create.sql",
+    `
     create table public.lines(price integer not null, total integer);
     create view public.totals as select total from public.lines;
   `,
-    );
-    await generateWith(fileSystem, lines);
-    await db.driver.execute(before);
-    const target = defineDatabase({
-      public: {
-        entries: defineTable(
-          (c) => ({ price: c.integer().notNull() }),
-          () => ({ renamedFrom: "lines" }),
-        ),
-      },
-    });
-    fileSystem.files.set(
-      `${MIGRATIONS}/current.sql`,
-      `
+  );
+  await generateWith(fileSystem, lines);
+  await db.driver.execute(before);
+  const target = defineDatabase({
+    public: {
+      entries: defineTable(
+        (c) => ({ price: c.integer().notNull() }),
+        () => ({ renamedFrom: "lines" }),
+      ),
+    },
+  });
+  fileSystem.files.set(
+    `${MIGRATIONS}/current.sql`,
+    `
     alter table if exists public.lines rename to entries;
     drop view public.totals;
     alter table public.entries drop column total;
   `,
-    );
+  );
 
-    const result = await generateWith(fileSystem, target);
+  const outcome = await generateWith(fileSystem, target).then(
+    (result) => result.devDatabase,
+    (error: Error) => error.message,
+  );
 
-    expect(result.devDatabase).toMatchObject({ kind: "replayed", files: ["current.sql"] });
-    expect(
-      (await db.driver.query("select to_regclass('public.totals') as view")).rows,
-    ).toStrictEqual([{ view: null }]);
-  },
-);
+  expect(outcome).toEqual(expected);
+  expect((await db.driver.query("select to_regclass('public.totals') as view")).rows).toStrictEqual(
+    [{ view }],
+  );
+});
 
 async function pull(fileSystem: MemoryFileSystem, filename: string, body: string): Promise<void> {
   const chain = (await readCommitted(fileSystem, MIGRATIONS)).map((file) => parseMigration(file));

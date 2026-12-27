@@ -1,7 +1,6 @@
 import {
   acquireMigrationLock,
   CURRENT_FILENAME,
-  parseMigration,
   type CurrentMigration,
   type ParsedMigration,
   type TrackingSchema,
@@ -14,11 +13,13 @@ import type {
   Queryable,
 } from "../../runtime/ports/index.ts";
 import type { Hazard } from "../diff/index.ts";
-import { chooseCatchUpPath } from "./catch-up-path.ts";
+import type { CatchUpPlan } from "./catch-up-path.ts";
 import { applyDevDiff } from "./dev-diff.ts";
 import { hazardsIn, type HazardLine } from "./hazards.ts";
 import { refuseReplayBlockers, type ReplayBlockersTarget } from "./replay-blockers.ts";
 import { replay, requireDevDatabase, resetDevDatabase } from "./reset.ts";
+
+export { prepareCatchUp } from "./catch-up-path.ts";
 
 /** A Hazard in a Committed file that the catch-up applied. */
 type AppliedHazard = HazardLine & { readonly file: string };
@@ -43,6 +44,7 @@ export type DevDatabaseOutcome =
 export type CatchUpTarget = ReplayBlockersTarget & {
   readonly source: MigrationSource;
   readonly committed: readonly MigrationFile[];
+  readonly plan: CatchUpPlan;
 };
 
 /** The tracking rows a catch-up writes beside its steps. */
@@ -85,9 +87,8 @@ export async function catchUp(
   target: CatchUpTarget,
   current?: CurrentMigration,
 ): Promise<DevDatabaseOutcome> {
-  const { driver, source, tracking, committed } = target;
-  const chain = committed.map((file) => parseMigration(file));
-  const path = await chooseCatchUpPath(driver, tracking, chain, current);
+  const { driver, source, tracking, plan } = target;
+  const path = plan.path(current);
   switch (path.kind) {
     // Stryker disable next-line StringLiteral: 1 survivor: equivalent, since the default returns `path` too.
     case "none":
@@ -98,7 +99,7 @@ export async function catchUp(
     case "replay":
       return replayNew(target, { migrations: path.pending, current });
     case "diff":
-      return diffDev(target, { migrations: chain, current, replace: true }, path.skipped);
+      return diffDev(target, { migrations: plan.chain, current, replace: true }, path.skipped);
     // Stryker disable next-line ConditionalExpression: 1 survivor: unreachable, since the type forbids any other kind.
     default:
       return path satisfies never;

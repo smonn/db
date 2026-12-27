@@ -17,6 +17,7 @@ import type { ShadowOptions } from "../shadow/index.ts";
 import {
   catchUp,
   lockDevDatabase,
+  prepareCatchUp,
   type CatchUpTarget,
   type DevDatabaseOutcome,
 } from "./catch-up.ts";
@@ -156,28 +157,20 @@ async function generateLocked(options: GenerateFromCatalogOptions): Promise<Gene
   await fileSystem.mkdir(migrations);
   const committed = await readCommitted(fileSystem, migrations);
   const source: MigrationSource = { list: () => Promise.resolve(committed) };
+  const plan = await prepareCatchUp(driver, tracking, source, edited);
 
-  const shadowDiff = await diffInShadow({
-    driver,
-    connect,
-    source,
-    definition,
-    tracking,
-    shadowOptions,
-    edited,
-  });
+  const context = { driver, connect, plan, tracking, shadowOptions };
+  const shadowDiff = await diffInShadow({ ...context, definition, edited });
 
   if (strict !== undefined && shadowDiff.leftover !== undefined) {
     throw strictLeftoverError(shadowDiff.leftover, path, strict.config);
   }
 
   const kept = {
-    driver,
-    connect,
-    shadowOptions,
+    ...context,
     source,
-    tracking,
     committed,
+    replayBlockers: shadowDiff.replayBlockers,
     path,
     shadow: shadowDiff.shadow,
     declared: definition.renames,
