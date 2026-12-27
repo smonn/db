@@ -41,9 +41,19 @@ select c.relname,
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = $1 and c.relname in ('migrations','current') and ${HEAP}`;
 
+// UPDATE supplies its value explicitly. Permit the built-in text nonempty check
+// only when the expression has no dependency outside its own table.
 const TABLE = `
 select a.attname, a.atttypid,
-  format('%I.%I.%I', n.nspname, c.relname, a.attname) as original
+  format('%I.%I.%I', n.nspname, c.relname, a.attname) as original,
+  not exists (select from pg_trigger where tgrelid = c.oid and tgtype & 16 <> 0)
+  and not exists (select from pg_index where indrelid = c.oid)
+  and not exists (
+    select from pg_constraint k where k.conrelid = c.oid and k.contype <> 'n'
+      and not (k.contype = 'c' and pg_get_expr(k.conbin,k.conrelid) ~ '^\\([a-z_][a-z_0-9]* <> ''''::text\\)$'
+        and not exists (select from pg_depend where classid = 'pg_constraint'::regclass
+          and objid = k.oid and (refclassid <> 'pg_class'::regclass or refobjid <> c.oid)))
+  ) as writable
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
 where n.nspname = $1 and c.relname = $2 and ${HEAP}
@@ -52,6 +62,7 @@ where n.nspname = $1 and c.relname = $2 and ${HEAP}
 
 export type ReplayTable = {
   readonly columns: Map<string, { readonly type: number; readonly original?: string }>;
+  readonly writable: boolean;
 };
 
 export async function replayTable(
@@ -71,5 +82,6 @@ export async function replayTable(
         },
       ]),
     ),
+    writable: rows[0]!["writable"] === true,
   };
 }

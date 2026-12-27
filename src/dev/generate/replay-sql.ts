@@ -22,7 +22,12 @@ function word(token: string): string | undefined {
   const identifier = /"([a-z_][a-z_0-9]{0,62})"/u.exec(token);
   if (identifier?.[0] === token) return "@" + identifier[1];
   if (/^[A-Za-z_]\w{0,62}$/u.test(token)) return token.toLowerCase();
-  return SYMBOLS.has(token) ? token : undefined;
+  return SYMBOLS.has(token) ? token : textLiteral(token);
+}
+
+function textLiteral(token: string) {
+  const literal = /'\w*'|\$\$\w*\$\$/u.exec(token);
+  return literal?.[0] === token ? token : undefined;
 }
 
 function* statements(sql: string): Generator<string | undefined> {
@@ -39,6 +44,22 @@ function* statements(sql: string): Generator<string | undefined> {
 
 function normalized(words: readonly (string | undefined)[]) {
   return words.includes(undefined) ? undefined : words.join(" ");
+}
+
+function update(dev: Queryable, table: ReplayTable, action: string) {
+  const set = /^set @?(\w+) = @?([a-z_]\w*|'\w*'|\$\$\w*\$\$)$/u.exec(action);
+  if (!table.writable || set === null || table.columns.get(set[1]!)?.type !== TEXT) return false;
+  return textValue(dev, table, set[2]!);
+}
+
+async function textValue(dev: Queryable, table: ReplayTable, value: string) {
+  if (!/^\w/u.test(value)) return true;
+  if (table.columns.get(value)?.type !== TEXT) return false;
+  const { rows } = await dev.query(
+    "select not exists (select from pg_catalog.pg_get_keywords() where word = $1) as identifier",
+    [value],
+  );
+  return rows[0]!["identifier"] === true;
 }
 
 function changeColumn(context: ReplayContext, columns: ReplayTable["columns"], action: string) {
@@ -115,18 +136,24 @@ function tableEffect(
     context.tables.set(key, undefined);
     return context.builtinText && /^\( @?\w+ text(?: , @?\w+ text)* \)$/u.test(action);
   }
-  return existingTable(context, target, index);
+  return existingTable(context, target, command, index);
 }
 
-async function existingTable(context: ReplayContext, target: Target, index: string | undefined) {
+async function existingTable(
+  context: ReplayContext,
+  target: Target,
+  command: string,
+  index: string | undefined,
+) {
   const table = await resolve(context, target);
   if (table === undefined) return false;
+  if (command === "update") return update(context.dev, table, target.action);
   if (index === undefined) return alter(context, target, table);
   return createIndex(context, table, index, target);
 }
 
-function permitted(context: ReplayContext, schema: string) {
-  return schema !== context.tracking && context.ddl;
+function permitted(context: ReplayContext, command: string, schema: string) {
+  return schema !== context.tracking && (command === "update" || context.ddl);
 }
 
 function proven(statement: string, context: ReplayContext) {
@@ -137,7 +164,7 @@ function proven(statement: string, context: ReplayContext) {
   )
     return true;
   const match =
-    /(alter table|create table|create index @?(\w+) on|drop index) (?:@?(\w+) \. )?@?(\w+)(?: (.+))?/u.exec(
+    /(alter table|create table|update|create index @?(\w+) on|drop index) (?:@?(\w+) \. )?@?(\w+)(?: (.+))?/u.exec(
       statement,
     );
   if (match?.[0] !== statement) return false;
@@ -147,7 +174,7 @@ function proven(statement: string, context: ReplayContext) {
 function proveTarget(context: ReplayContext, match: RegExpExecArray) {
   if (match[3] === undefined && !context.publicPath) return false;
   const [, command, index, schema = "public", name, action = ""] = match;
-  if (!permitted(context, schema)) return false;
+  if (!permitted(context, command!, schema)) return false;
   return tableEffect(
     context,
     { schema, name: name!, key: schema + "." + name, action },
