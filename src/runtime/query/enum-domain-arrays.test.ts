@@ -185,15 +185,52 @@ describe("enum and domain arrays through the query builder", () => {
   it("matches an enum or domain array in a predicate", async () => {
     await client.run(insert(db.public.t).valuesMany([filled, empty]));
 
-    const rows = await client.all(
-      from(db.public.t)
-        .select((r) => ({ id: r.id }))
-        .where((r) => r.mood.eq(filled.mood))
-        .where((r) => r.dommood.eq(["a,b", "NULL", null]))
-        .where((r) => r.dombigint.ne([1n])),
+    const query = from(db.public.t)
+      .select((r) => ({ id: r.id }))
+      .where((r) => r.mood.eq(filled.mood))
+      .where((r) => r.dommood.eq(["a,b", "NULL", null]))
+      .where((r) => r.dombigint.ne([1n]));
+
+    expect(query.toSql().text).toContain('"dommood" = $2');
+    expect(await client.all(query)).toStrictEqual([{ id: 1 }]);
+  });
+
+  it("includes an element of an enum array or an array of enum domains", async () => {
+    await client.run(
+      insert(db.public.t).valuesMany([
+        filled,
+        empty,
+        { id: 3, mood: ["plain"], dommood: ["plain"] },
+      ]),
     );
 
-    expect(rows).toStrictEqual([{ id: 1 }]);
+    const query = from(db.public.t).pick("id");
+    expect(await client.all(query.where((r) => r.mood.includes("a,b")))).toStrictEqual([{ id: 1 }]);
+    expect(await client.all(query.where((r) => r.dommood.includes("a,b")))).toStrictEqual([
+      { id: 1 },
+    ]);
+  });
+
+  it("encodes the operand for includes on an array of enum domains", async () => {
+    const coded = defineTable((c) => ({
+      id: c.integer().notNull(),
+      dommood: c
+        .domain(domains.dommood)
+        .codec({
+          encode: (value: { label: (typeof labels)[number] }) => value.label,
+          decode: (label) => ({ label }),
+        })
+        .array(),
+    }));
+    const codedDb = defineDatabase({ public: { mood, dommood: domains.dommood, t: coded } });
+    await client.run(
+      insert(db.public.t).valuesMany([filled, empty, { id: 3, dommood: ["plain"] }]),
+    );
+
+    const picked = from(codedDb.public.t)
+      .pick("id")
+      .where((r) => r.dommood.includes({ label: "a,b" }));
+    expect(await client.all(picked)).toStrictEqual([{ id: 1 }]);
   });
 
   it("reads the same through a connection that fetched these types when it opened", async () => {
