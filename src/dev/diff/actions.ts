@@ -3,7 +3,7 @@ import { qualified, type Catalog, type ColumnRename, type TableRename } from "..
 import { COLUMN_STEPS, holdsRows, type ColumnCarries, type ColumnTarget } from "./column-steps.ts";
 import { DERIVED_STEPS, type DerivedCarries, type DerivedTarget } from "./derived-renames.ts";
 import { SWAP_STEPS, type Swap } from "./enum-swap.ts";
-import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type HazardKind } from "./hazards.ts";
+import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type OrderedHazards } from "./hazards.ts";
 import { renameSql } from "./rename-sql.ts";
 import { TYPE_STEPS, type TypeCarries, type TypeTarget } from "./type-steps.ts";
 import { createIndex, dropIndex } from "./index-statements.ts";
@@ -82,13 +82,13 @@ type Step<A extends ActionKind> = {
   /** Most steps read only their fact; a step that also needs what its action carries takes the action. */
   readonly render: (fact: FactOf<Target[A]>, catalogs: Catalogs, action: Action<A>) => string;
   /** Classified from the catalogs the action reads, never from the SQL it renders. */
-  readonly hazards: (action: Action<A>, catalogs: Catalogs) => readonly HazardKind[];
+  readonly hazards: (action: Action<A>, catalogs: Catalogs) => OrderedHazards;
 };
 
-const none = (): readonly HazardKind[] => [];
+const none = (): OrderedHazards => [];
 const always =
-  (...kinds: readonly HazardKind[]) =>
-  (): readonly HazardKind[] =>
+  (...kinds: OrderedHazards) =>
+  (): OrderedHazards =>
     kinds;
 
 /**
@@ -205,7 +205,7 @@ function renameStatement(
 export function hazardsOf<A extends ActionKind>(
   action: Action<A>,
   catalogs: Catalogs,
-): readonly HazardKind[] {
+): OrderedHazards {
   return STEPS[action.kind].hazards(action, catalogs);
 }
 
@@ -216,6 +216,6 @@ export function hazardsOf<A extends ActionKind>(
 function indexBuild(
   { fact }: { readonly fact: FactOf<"primary key" | "unique"> },
   { from }: Catalogs,
-): readonly HazardKind[] {
+): OrderedHazards {
   return holdsRows(from, fact.parent) ? LONG_LOCK : [];
 }

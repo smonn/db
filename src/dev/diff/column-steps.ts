@@ -6,7 +6,7 @@ import {
   fillsEachRow,
   retypeClause,
 } from "./column-hazards.ts";
-import { REWRITE, type HazardKind } from "./hazards.ts";
+import { REWRITE, type OrderedHazards } from "./hazards.ts";
 import { alterColumn, alterTable, columnDefinition, type FactOf } from "./statements.ts";
 
 type Catalogs = { readonly from: Catalog; readonly to: Catalog };
@@ -15,10 +15,7 @@ type Column = FactOf<"column">;
 /** The shapes of a step in `actions.ts`, which imports this module, so it can't import its type. */
 type ColumnStep = {
   readonly render: (column: Column, catalogs: Catalogs) => string;
-  readonly hazards: (
-    action: { readonly fact: Column },
-    catalogs: Catalogs,
-  ) => readonly HazardKind[];
+  readonly hazards: (action: { readonly fact: Column }, catalogs: Catalogs) => OrderedHazards;
 };
 
 type RetypeStep = {
@@ -30,7 +27,7 @@ type RetypeStep = {
   readonly hazards: (
     action: { readonly fact: Column; readonly before: Column },
     catalogs: Catalogs,
-  ) => readonly HazardKind[];
+  ) => OrderedHazards;
 };
 
 /**
@@ -64,7 +61,7 @@ function addColumn(column: Column, { to }: Catalogs): string {
   return `${alterTable(column, to)} add column ${columnDefinition(column, to)};`;
 }
 
-function addHazards({ fact }: { readonly fact: Column }, { to }: Catalogs): readonly HazardKind[] {
+function addHazards({ fact }: { readonly fact: Column }, { to }: Catalogs): OrderedHazards {
   return fillsEachRow(fact, to) ? REWRITE : [];
 }
 

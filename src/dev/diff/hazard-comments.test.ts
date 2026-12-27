@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
+import type { hazardsOf } from "./actions.ts";
 import { diff } from "./diff.ts";
 import type { HazardKind } from "./hazards.ts";
 
@@ -211,6 +212,13 @@ describe("access_exclusive_lock", () => {
 });
 
 describe("hazard comments", () => {
+  it("requires steps to list hazards in canonical order", () => {
+    type StepHazards = ReturnType<typeof hazardsOf>;
+
+    expectTypeOf<readonly ["data_loss", "rename"]>().toExtend<StepHazards>();
+    expectTypeOf<readonly ["rename", "data_loss"]>().not.toExtend<StepHazards>();
+  });
+
   it("writes one comment per kind above its statement and returns the same statement", () => {
     const { sql, hazards } = diff(
       table({ a: { type: "integer" } }),

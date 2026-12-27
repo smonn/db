@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { catalogBuilder, type Catalog, type Fact, type Key } from "../catalog/index.ts";
 import { HANDLING } from "./diff.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
@@ -23,6 +23,15 @@ const stated: Handling<View> = {
 };
 
 describe("the handling of each fact kind", () => {
+  it("requires a parent before a kind can declare coverage", () => {
+    type Coverage = Pick<(typeof HANDLING)["schema"], "parentDropCovers" | "parentCreateCovers">;
+
+    expectTypeOf<Coverage>().toEqualTypeOf<{
+      readonly parentDropCovers: false;
+      readonly parentCreateCovers: false;
+    }>();
+  });
+
   it("fails to compile until a new kind states every decision", () => {
     const complete: HandlingTable<Future> = { ...HANDLING, view: stated };
 

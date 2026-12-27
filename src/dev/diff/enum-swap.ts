@@ -8,7 +8,7 @@ import {
   type Fact,
   type Key,
 } from "../catalog/index.ts";
-import { REWRITE, type HazardKind } from "./hazards.ts";
+import { REWRITE, type OrderedHazards } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
 
 type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
@@ -113,7 +113,7 @@ type Carrying = { readonly swap: Swap };
 /** The shape of a step in `actions.ts`, which imports this module, so it can't import its type. */
 type SwapStep<F> = {
   readonly render: (fact: F, catalogs: Catalogs, action: Carrying) => string;
-  readonly hazards: (action: Carrying) => readonly HazardKind[];
+  readonly hazards: (action: Carrying) => OrderedHazards;
 };
 
 /** The statements of a swap beside `create enum`, which creates the new type. */

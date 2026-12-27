@@ -1,6 +1,6 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { namesOf, type Catalog, type Fact } from "../catalog/index.ts";
-import type { HazardKind } from "./hazards.ts";
+import type { OrderedHazards } from "./hazards.ts";
 import { alterTable, type FactOf } from "./statements.ts";
 
 type Catalogs = { readonly from: Catalog; readonly to: Catalog };
@@ -8,7 +8,7 @@ type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 /** The shape of a step in `actions.ts`, which imports this module, so it can't import its type. */
 type RenameStep<F> = {
   readonly render: (fact: F, catalogs: Catalogs, action: { readonly was: string }) => string;
-  readonly hazards: () => readonly HazardKind[];
+  readonly hazards: () => OrderedHazards;
 };
 
 /** The kind of fact each action acts on. */

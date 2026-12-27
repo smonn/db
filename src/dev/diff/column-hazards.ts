@@ -2,7 +2,7 @@ import { childrenOf, childrenOfKind, type Catalog } from "../catalog/index.ts";
 import { domainTypes, type DeclaredDomain } from "./domains.ts";
 import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
-import { retypeHazards, type HazardKind } from "./hazards.ts";
+import { retypeHazards, type OrderedHazards } from "./hazards.ts";
 import type { FactOf } from "./statements.ts";
 
 /** The hazards of retyping `before` to `after`, a column as `from` and as `to` have it. */
@@ -10,7 +10,7 @@ export function columnRetypeHazards(
   before: FactOf<"column">,
   after: FactOf<"column">,
   { from, to }: { readonly from: Catalog; readonly to: Catalog },
-): readonly HazardKind[] {
+): OrderedHazards {
   return retypeHazards(
     before.payload.type,
     after.payload.type,
@@ -50,10 +50,7 @@ export function fillsEachRow(column: FactOf<"column">, to: Catalog): boolean {
  * Dropping a generated column loses data unless `to` adds it back with an expression, which
  * computes the same values from the columns it reads.
  */
-export function droppedGeneratedHazards(
-  column: FactOf<"column">,
-  to: Catalog,
-): readonly HazardKind[] {
+export function droppedGeneratedHazards(column: FactOf<"column">, to: Catalog): OrderedHazards {
   return storageOf(to, column) === undefined ? ["data_loss"] : [];
 }
 
