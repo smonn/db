@@ -2,7 +2,7 @@
  * Refuses a test project that runs without isolation, by `--no-isolate` or its own config. One test
  * file's modules then stay loaded for the next, so a `vi.mock` can miss them and a script test can
  * run the real `gh`. `vitest.config.ts` calls it from `configureVitest`, which Vitest runs for each
- * project; it drops `globalSetup` from a project that extends the root config.
+ * project that extends the root config; it drops `globalSetup` from those projects.
  */
 export function requireIsolation(project: { config: { isolate: boolean } }): void {
   if (project.config.isolate) return;
