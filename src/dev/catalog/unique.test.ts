@@ -31,6 +31,18 @@ describe("a multi-column unique constraint", () => {
     ]);
   });
 
+  it("reads a unique constraint declared alongside a composite primary key", () => {
+    const items = defineTable(
+      (c) => ({ a: c.text(), b: c.text(), c: c.text() }),
+      (t) => ({ primaryKey: [t.a, t.b], unique: [{ columns: [t.b, t.c] }] }),
+    );
+    const catalog = definitionCatalog(defineDatabase({ public: { items } }));
+
+    expect(uniquesOf(catalog)).toStrictEqual([
+      ["items_b_c_key", { columns: ["b", "c"], nullsNotDistinct: false }],
+    ]);
+  });
+
   it("takes the name the Definition gives and its nullsNotDistinct", () => {
     expect(
       uniquesOf(catalogOf("t", [{ columns: ["a", "b"], name: "uq_ab", nullsNotDistinct: true }])),

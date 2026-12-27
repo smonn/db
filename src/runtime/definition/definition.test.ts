@@ -97,6 +97,16 @@ describe("defineTable", () => {
     expectTypeOf<Row<typeof t>>().toEqualTypeOf<{ a: number; b: number; n: string | null }>();
   });
 
+  it("rejects an unknown key in the second callback by name", () => {
+    expect(() =>
+      defineTable(
+        (c) => ({ a: c.text(), b: c.text(), c: c.text() }),
+        // @ts-expect-error -- the second callback takes unique, not uniques.
+        (t) => ({ primaryKey: [t.a, t.b], uniques: [{ columns: [t.b, t.c] }] }),
+      ),
+    ).toThrow('The table\'s second callback does not take "uniques"');
+  });
+
   it("records a single-column key from the column", () => {
     const t = defineTable((c) => ({ id: c.integer().primaryKey(), n: c.text() }));
     expect(t.primaryKey).toStrictEqual(["id"]);
