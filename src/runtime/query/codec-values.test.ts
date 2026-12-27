@@ -6,8 +6,9 @@ import {
   defineTable,
   type Codec,
 } from "../definition/index.ts";
-import { assignedParam, decoderFor, encodeValue } from "./codecs.ts";
+import { decoderFor } from "./codecs.ts";
 import { from, insert } from "./index.ts";
+import { assignedParam, encodeValue } from "./value-forms.ts";
 
 const times = (factor: number) => vi.fn<(n: number) => number>((n) => n * factor);
 
