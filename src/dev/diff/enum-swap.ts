@@ -1,4 +1,4 @@
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
+import { nameWithSuffix, quoteIdentifier } from "../../runtime/internal/index.ts";
 import {
   elementOf,
   parentOf,
@@ -71,11 +71,9 @@ function inOrder(labels: readonly string[], next: readonly string[]): boolean {
   return position === labels.length;
 }
 
-const MAX_NAME_BYTES = 63;
-
 /**
  * `<name>_old`, or `_old1`, `_old2`, and on while a table or type in the schema or a `chosen`
- * aside takes it, cut to fit 63 bytes, since Postgres would truncate a longer name.
+ * aside takes it, cut to fit Postgres's limit.
  */
 export function asideName(
   type: FactOf<"enum" | "domain">,
@@ -88,24 +86,13 @@ export function asideName(
   ]);
   for (let attempt = 0; ; attempt += 1) {
     const suffix = attempt === 0 ? "_old" : `_old${attempt}`;
-    const candidate = `${fitting(type.name, MAX_NAME_BYTES - suffix.length)}${suffix}`;
+    const candidate = nameWithSuffix(type.name, suffix);
     if (!taken.has(candidate)) return candidate;
   }
 }
 
 function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
   return [...catalog.values()].filter((fact) => fact.parent === schema).map((fact) => fact.name);
-}
-
-/** The longest start of `name` that fits in `bytes` of UTF-8, never splitting a character. */
-function fitting(name: string, bytes: number): string {
-  const encoder = new TextEncoder();
-  let kept = "";
-  for (const character of name) {
-    if (encoder.encode(kept + character).length > bytes) break;
-    kept += character;
-  }
-  return kept;
 }
 
 type Carrying = { readonly swap: Swap };

@@ -25,6 +25,7 @@ export {
 } from "./migration-file.ts";
 export { readCommitted, type MigrationFolder } from "./migration-folder.ts";
 export { acquireMigrationLock, MIGRATION_LOCK_KEY, sleep } from "./migration-lock.ts";
+export { MAX_NAME_BYTES, nameByteLength, nameWithSuffix } from "./name-bytes.ts";
 export { quoteIdentifier } from "./quote-identifier.ts";
 export { matchingPrefix } from "./recorded-prefix.ts";
 export { sha256 } from "./sha256.ts";

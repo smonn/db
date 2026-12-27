@@ -1,7 +1,5 @@
 import type { Table } from "../../runtime/definition/index.ts";
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
-
-const MAX_NAME_BYTES = 63;
+import { MAX_NAME_BYTES, nameByteLength, quoteIdentifier } from "../../runtime/internal/index.ts";
 
 export type ConstraintNames = {
   primaryKey(table: string, columns: readonly string[], name: string | undefined): string;
@@ -12,7 +10,7 @@ export type ConstraintNames = {
 
 /**
  * Postgres's default name, `<table>_<columns joined by _>_<suffix>` (`key`, `fkey`, `idx`), which
- * `validate` refuses when it runs past 63 bytes, where Postgres would truncate it.
+ * `validate` refuses when Postgres would truncate it.
  */
 function derivedName(table: string, columns: readonly string[], suffix: string): string {
   return `${table}_${columns.join("_")}_${suffix}`;
@@ -66,7 +64,7 @@ const INDEX_NAMING: Naming = {
 
 function validate(name: string, owner: string, { noun } = KEY_NAMING): void {
   if (name === "") throw new Error(`${owner} has an empty ${noun}`);
-  if (new TextEncoder().encode(name).length > MAX_NAME_BYTES) {
+  if (nameByteLength(name) > MAX_NAME_BYTES) {
     throw new Error(`the ${noun} ${quoteIdentifier(name)} is longer than ${MAX_NAME_BYTES} bytes`);
   }
 }
