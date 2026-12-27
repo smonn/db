@@ -8,11 +8,8 @@ import { postgresJsConnect } from "./connect.ts";
 import { postgresJsDriver } from "./driver.ts";
 import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
-type OwnPoolOptions = {
-  /** Defaults to this database's `url`. */
-  readonly url?: string;
-  readonly max?: number;
-};
+/** The pool defaults to this test database's URL. */
+type OwnPoolOptions = { readonly url?: string; readonly max?: number; readonly infer?: boolean };
 
 export type TestDatabase = {
   readonly name: string;
@@ -84,9 +81,10 @@ export function useTestDatabase(): TestDatabase {
   url.pathname = `/${name}`;
 
   const admin = postgres(serverUrl, { max: 1, onnotice: ignoreNotice });
-  const client = ({ url: clientUrl = url.href, max = 10 }: OwnPoolOptions = {}): Sql =>
+  const client = ({ url: clientUrl = url.href, ...options }: OwnPoolOptions = {}): Sql =>
     postgres(clientUrl, {
-      max,
+      max: 10,
+      ...options,
       onnotice: ignoreNotice,
       types: postgresJsTypes,
       connection: postgresJsConnection,
