@@ -13,7 +13,7 @@ type Context = Parameters<Extract<Rule, { create: unknown }>["create"]>[0];
 type Node = Parameters<Context["sourceCode"]["getScope"]>[0];
 type Import = Extract<Node, { type: "ImportDeclaration" }>;
 
-const FILE_SYSTEM = new Set(["node:fs", "node:fs/promises"]);
+const FILE_SYSTEM = new Set(["fs", "fs/promises", "node:fs", "node:fs/promises"]);
 const CREATES = new Set(["mkdtemp", "mkdtempSync"]);
 const REMOVES = new Set(["rm", "rmSync"]);
 

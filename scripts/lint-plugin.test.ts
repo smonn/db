@@ -139,6 +139,10 @@ tester.run("temp-folder-cleanup", plugin.rules["temp-folder-cleanup"], {
       errors: 1,
     },
     {
+      code: 'import { mkdtempSync } from "fs";\nimport { mkdtemp } from "fs/promises";',
+      errors: 2,
+    },
+    {
       code: 'import { mkdtempSync as makeFolder } from "node:fs";',
       errors: 1,
     },
