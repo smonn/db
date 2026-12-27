@@ -50,7 +50,7 @@ function arrayType(definition: Column): Domain | Enum | string {
 // Cast an enum domain to its enum for scalar operators and ANY. Whole arrays keep their exact type.
 function comparison(definition: Column, element: boolean): Comparison {
   const { array, domainType, enumType } = definition.state;
-  if (array && !element) return { type: arrayType(definition) };
+  if (array !== element) return { type: array ? arrayType(definition) : enumType };
   if (domainType !== undefined && domainType.base.enumType !== undefined) {
     const base = domainType.base.enumType;
     return { type: base, cast: { domain: domainType, base } };

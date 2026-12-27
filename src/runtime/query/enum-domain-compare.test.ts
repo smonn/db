@@ -1,7 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineDomain, defineEnum, defineTable } from "../definition/index.ts";
+import { fragment } from "../sql/index.ts";
 import { createClient, from, insert, type Query } from "./index.ts";
+import { sides } from "./value-forms.ts";
 
 const testDatabase = useTestDatabase();
 const client = createClient(testDatabase.driver);
@@ -120,6 +122,25 @@ describe("a comparison with an enum domain column", () => {
         .toSql().text,
     ).toContain(' where "d"::"public"."mood" = $1');
   });
+
+  it.each([db, defineDatabase({ public: { mood, t } }, { casing: "snake_case" })])(
+    "leaves a scalar enum domain bare for an element operand",
+    (database) => {
+      const table = database.public.t;
+      const [column, operand] = sides(
+        {
+          source: { table, key: "d", alias: "t" },
+          definition: table.columns.d,
+          sql: () => fragment`"d"`,
+        },
+        { kind: "element", value: "ok" },
+      );
+      expect(fragment`${operand} = any(${column})`.toSql()).toStrictEqual({
+        text: '$1 = any("d")',
+        params: ["ok"],
+      });
+    },
+  );
 
   it("can use an index on the column", async () => {
     const { text, params } = from(db.public.t)
