@@ -50,14 +50,15 @@ async function additionalBlockers(
   applied: readonly MigrationFile[],
 ): Promise<readonly Blocker[]> {
   const { driver, replayBlockers } = target;
-  const candidates = await driver.transaction(async (tx) =>
-    blockersIn(tx, await endpointScans(tx, target)),
-  );
+  const dev = await driver.transaction(async (tx) => {
+    const { renames, scans } = await endpointScans(tx, target);
+    return { renames, candidates: await blockersIn(tx, [...renames, ...scans]) };
+  });
   const additional = ({ target: name, blocker }: Blocker) =>
     !replayBlockers.some(
       (b) => b.blocker === blocker && name.startsWith(`table column ${b.original}, which it `),
     );
-  if (!candidates.some((candidate) => additional(candidate))) return [];
+  if (!dev.candidates.some((candidate) => additional(candidate))) return [];
   return withShadowDatabases(
     driver,
     target.connect,
@@ -68,10 +69,10 @@ async function additionalBlockers(
         trackingSchema: target.tracking.name,
       });
       const { scans, owned } = await shadow.transaction(async (tx) => {
-        const filesScans = await endpointScans(tx, target);
-        return { scans: filesScans, owned: await blockersIn(tx, filesScans) };
+        const plan = await endpointScans(tx, target);
+        return { scans: plan.scans, owned: await blockersIn(tx, [...plan.renames, ...plan.scans]) };
       });
-      const onDev = await driver.transaction((tx) => blockersIn(tx, scans));
+      const onDev = await driver.transaction((tx) => blockersIn(tx, [...dev.renames, ...scans]));
       const ownedKeys = new Set(owned.map((blocker) => key(blocker)));
       return onDev.filter((blocker) => additional(blocker) && !ownedKeys.has(key(blocker)));
     },
@@ -79,13 +80,13 @@ async function additionalBlockers(
   );
 }
 
-async function endpointScans(tx: Queryable, target: DevDiffTarget): Promise<readonly Scan[]> {
+async function endpointScans(tx: Queryable, target: DevDiffTarget) {
   const { from, renames } = await diffToShadow(tx, target);
   // diffToShadow rolled the renames back, but the scan addresses use their new names.
-  return [
-    ...renames.map((rename): Scan => ({ walk: "rename", sql: renameSql(rename) })),
-    ...diff(from, target.shadow, renames).scans,
-  ];
+  return {
+    renames: renames.map((rename): Scan => ({ walk: "rename", sql: renameSql(rename) })),
+    scans: diff(from, target.shadow, renames).scans,
+  };
 }
 
 function key({ target, blocker }: Blocker): string {

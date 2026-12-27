@@ -154,6 +154,26 @@ it("reports the blocker when Current drops a column and completes the table rena
   expect(await state()).toStrictEqual(before);
 });
 
+it("allows a file-owned view to be dropped when Dev already has the renamed table", async () => {
+  const generate = await setup(
+    "alter table public.users rename to people;",
+    "create table public.audit(id text, email text); create view public.audit_view as select email from public.audit;",
+  );
+  await define(`
+  people: defineTable(c => ({ id: c.text(), email: c.text() }), () => ({ renamedFrom: "users" })),
+  audit: defineTable(c => ({ id: c.text() }))`);
+
+  const result = await generate(
+    [],
+    "alter table if exists public.users rename to people; drop view public.audit_view; alter table public.audit drop column email;",
+  );
+
+  expect(result).toMatchObject({ code: 0, document: { devDatabase: { kind: "replayed" } } });
+  expect(
+    (await db.driver.query("select to_regclass('public.audit_view') as view")).rows,
+  ).toStrictEqual([{ view: null }]);
+});
+
 it("sees the new relation even when the replacement has the original slot number", async () => {
   const generate = await setup(protect);
   const before = await state();
