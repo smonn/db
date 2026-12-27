@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import type { Scan } from "../diff/index.ts";
 import { unmodeledBlockers } from "./blockers.ts";
+import { blockersIn } from "./dev-diff.ts";
 import { emptyDatabase } from "./recorded-queryable.test-helper.ts";
 import { withRollback, withScanSavepoint } from "./rollback.ts";
 
@@ -47,6 +48,22 @@ it("returns the read result and rolls back its rename before commit", async () =
       return "read";
     });
     expect(result).toBe("read");
+    await tx.execute("insert into public.commits values (1)");
+  });
+
+  await expectOnlyOuterWrite();
+});
+
+it("rolls back the outer rename when a nested scan has already rolled back", async () => {
+  const failure = new Error("read failed");
+  await db.driver.transaction(async (tx) => {
+    await expect(
+      withScanSavepoint(tx, async (scan) => {
+        await unmodeledBlockers(scan, scans);
+        await blockersIn(scan, []);
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
     await tx.execute("insert into public.commits values (1)");
   });
 

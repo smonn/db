@@ -17,5 +17,6 @@ it("rolls back the renames a scan runs, so the diff can run them again", async (
     "savepoint smonn_db_scan",
     rename,
     "rollback to savepoint smonn_db_scan",
+    "release savepoint smonn_db_scan",
   ]);
 });

@@ -43,6 +43,7 @@ export async function withScanSavepoint<T>(
     return await RollbackTransaction.read(tx, read);
   } finally {
     await tx.execute("rollback to savepoint smonn_db_scan");
+    await tx.execute("release savepoint smonn_db_scan");
   }
 }
 
