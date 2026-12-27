@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -69,6 +69,7 @@ describe("main", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     process.exitCode = undefined;
+    rmSync(dir, { recursive: true, force: true });
   });
 
   const view = [

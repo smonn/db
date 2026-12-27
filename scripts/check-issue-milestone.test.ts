@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
@@ -89,6 +89,7 @@ describe("main", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     process.exitCode = undefined;
+    rmSync(dir, { recursive: true, force: true });
   });
 
   test("comments on and labels an issue without a milestone", () => {

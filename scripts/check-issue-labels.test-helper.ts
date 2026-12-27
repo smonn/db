@@ -1,15 +1,13 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Mock, vi } from "vitest";
+import { type Mock, onTestFinished, vi } from "vitest";
 import { MARKER, main, type LabelledIssue, type LabelsEvent } from "./check-issue-labels.ts";
 
 export type Gh = Mock<(args: string[]) => string>;
 
 export const issueRoute = "repos/smonn/db/issues/7";
 export const commentsRoute = "repos/smonn/db/issues/7/comments?per_page=100";
-
-const dir = mkdtempSync(join(tmpdir(), "check-issue-labels-"));
 
 export function labelled(...names: string[]): LabelledIssue["labels"] {
   return names.map((name) => ({ name }));
@@ -50,6 +48,10 @@ export function ghFailure(stderr: string): Error {
 }
 
 export function writeEvent(payload: unknown, name = "event.json"): string {
+  const dir = mkdtempSync(join(tmpdir(), "check-issue-labels-"));
+  onTestFinished(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
   const path = join(dir, name);
   writeFileSync(path, JSON.stringify(payload));
   return path;

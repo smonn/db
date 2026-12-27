@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { main } from "./check-closed-upstream.ts";
 import {
   ghReplies,
@@ -19,7 +19,13 @@ vi.mock("node:child_process", () => ({ spawnSync: vi.fn<typeof spawnSync>() }));
 const spawn = vi.mocked(spawnSync);
 const postgres1219 = upstreamPath("porsager/postgres", 1219);
 const postgres1240 = upstreamPath("porsager/postgres", 1240);
-const summaryFile = () => join(mkdtempSync(join(tmpdir(), "closed-upstream-")), "summary.md");
+const summaryFile = () => {
+  const dir = mkdtempSync(join(tmpdir(), "closed-upstream-"));
+  onTestFinished(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return join(dir, "summary.md");
+};
 
 describe("main with a reference GitHub does not return", () => {
   quietMain(spawn);

@@ -16,12 +16,15 @@
  *   `lint-rule-real-git-env.ts`.
  * - `smonn/stryker-disable`: a Stryker directive is a reasoned, one-line disable; see
  *   `lint-rule-stryker-disable.ts`.
+ * - `smonn/temp-folder-cleanup`: a test that imports `mkdtemp` also imports `rm`; see
+ *   `lint-rule-temp-folder-cleanup.ts`.
  */
 import type { RuleTester } from "oxlint/plugins-dev";
 import { field, isIdentifier, isMember, named } from "./lint-ast.ts";
 import { realGitEnvRule } from "./lint-rule-real-git-env.ts";
 import { sqlInterpolation } from "./lint-rule-sql-interpolation.ts";
 import { strykerDisableRule } from "./lint-rule-stryker-disable.ts";
+import { tempFolderCleanupRule } from "./lint-rule-temp-folder-cleanup.ts";
 import { testServerUrlRule } from "./lint-rule-test-server-url.ts";
 
 type Rule = Parameters<RuleTester["run"]>[1];
@@ -37,7 +40,8 @@ type Plugin = {
       | "mock-child-process"
       | "test-server-url"
       | "real-git-env"
-      | "stryker-disable",
+      | "stryker-disable"
+      | "temp-folder-cleanup",
       Rule
     >
   >;
@@ -192,6 +196,7 @@ const plugin: Plugin = {
     "test-server-url": testServerUrlRule,
     "real-git-env": realGitEnvRule,
     "stryker-disable": strykerDisableRule,
+    "temp-folder-cleanup": tempFolderCleanupRule,
   },
 };
 export default plugin;

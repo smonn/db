@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { findings, main, reportBody } from "./mutation-report.ts";
 import { expecting, marker, report } from "./mutation-report.test-helper.ts";
 
@@ -117,7 +117,11 @@ describe("main", () => {
   });
 
   test("keeps the report issue open for a stale disable alone", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "mutation-report-")), "mutation.json");
+    const dir = mkdtempSync(join(tmpdir(), "mutation-report-"));
+    onTestFinished(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const path = join(dir, "mutation.json");
     const parsed = report(
       [{ mutatorName: "StringLiteral", status: "Killed", line: 2 }],
       [marker, "g('x');"],
