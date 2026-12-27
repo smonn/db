@@ -43,6 +43,9 @@ const config: ViteUserConfig = defineConfig({
     },
   ],
   test: {
+    // Always true: script tests rely on it to mock `gh`. `--no-isolate` overrides this line, so the
+    // plugin above refuses the run.
+    isolate: true,
     env: testEnv(),
     execArgv,
     setupFiles: ["./scripts/strict-throws.test-helper.ts"],
