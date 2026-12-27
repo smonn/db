@@ -1,6 +1,7 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { keyAt, namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
-import { render, type Action, type ActionKind, type Catalogs } from "./actions.ts";
+import { render } from "./actions.ts";
+import type { Action, ActionKind, Catalogs } from "./steps.ts";
 
 /**
  * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every

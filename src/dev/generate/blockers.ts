@@ -1,5 +1,5 @@
-import type { Queryable } from "../../runtime/ports/index.ts";
 import type { Scan } from "../diff/index.ts";
+import type { RollbackTransaction } from "./rollback.ts";
 
 /**
  * The objects that block the planned drops and retypes, one row per target and blocker, named by
@@ -9,9 +9,10 @@ import type { Scan } from "../diff/index.ts";
  * other edge drops with its owner, and a dependent of one drop that another drop removes is no
  * blocker, as in a multi-object `DROP`. The walk skips a generation expression the plan drops
  * first, so the column it belongs to stays. A column the plan retypes stops depending on a type it
- * drops, so the walk stops there and leaves its dependents to the retype. A retype reads the column's direct dependents of the kinds `ALTER COLUMN ... TYPE`
- * refuses, reported as their owner (a view for its rule, a column for its generation expression),
- * unless a planned drop removes them or they are a generation expression the plan drops first.
+ * drops, so the walk stops there and leaves its dependents to the retype. A retype reads the
+ * column's direct dependents of the kinds `ALTER COLUMN ... TYPE` refuses, reported as their
+ * owner (a view for its rule, a column for its generation expression), unless a planned drop
+ * removes them or they are a generation expression the plan drops first.
  * A column the plan drops and adds back walks as a drop, and also blocks on its automatic
  * dependents, such as a CHECK constraint, which would drop with it and not come back, unless the
  * plan drops them itself. Inheritance (`pg_inherits`) is left to verification.
@@ -206,10 +207,10 @@ export type Blocker = {
 
 /**
  * Every object that blocks a drop or retype in `scans`, in the order the message lists them.
- * It runs the `rename` scans first, so `queryable` is a transaction that rolls back.
+ * It runs the `rename` scans first, so `tx` is a transaction that rolls back.
  */
 export async function blockersOf(
-  queryable: Queryable,
+  tx: RollbackTransaction,
   scans: readonly Scan[],
 ): Promise<readonly Blocker[]> {
   const objects = scans.flatMap((scan) =>
@@ -217,8 +218,8 @@ export async function blockersOf(
   );
   if (objects.length === 0) return [];
   const renames = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
-  if (renames.length > 0) await queryable.execute(renames.join(""));
-  const { rows } = await queryable.query(SCAN, [JSON.stringify(objects)]);
+  if (renames.length > 0) await tx.execute(renames.join(""));
+  const { rows } = await tx.query(SCAN, [JSON.stringify(objects)]);
   return rows.map((row) => ({
     target: `${String(row["target_type"])} ${String(row["target"])}, which it ${VERBS[String(row["walk"])]}`,
     blocker: `${String(row["type"])} ${String(row["identity"])}`,
@@ -249,7 +250,7 @@ export function blockerMessage(
  * It runs the `rename` scans first, so `shadow` is a transaction that rolls back.
  */
 export async function unmodeledBlockers(
-  shadow: Queryable,
+  shadow: RollbackTransaction,
   scans: readonly Scan[],
 ): Promise<string | undefined> {
   return blockerMessage(await blockersOf(shadow, scans));

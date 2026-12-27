@@ -4,12 +4,13 @@ import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
 import { retypeHazards, type OrderedHazards } from "./hazards.ts";
 import type { FactOf } from "./statements.ts";
+import type { Catalogs } from "./steps.ts";
 
 /** The hazards of retyping `before` to `after`, a column as `from` and as `to` have it. */
 export function columnRetypeHazards(
   before: FactOf<"column">,
   after: FactOf<"column">,
-  { from, to }: { readonly from: Catalog; readonly to: Catalog },
+  { from, to }: Catalogs,
 ): OrderedHazards {
   return retypeHazards(
     before.payload.type,
@@ -23,7 +24,7 @@ export function columnRetypeHazards(
 export function retypeClause(
   before: FactOf<"column">,
   after: FactOf<"column">,
-  { from, to }: { readonly from: Catalog; readonly to: Catalog },
+  { from, to }: Catalogs,
 ): string {
   const { type } = after.payload;
   const using = enumRetypeUsing(after.name, before.payload.type, type, enumTypes(from, to));

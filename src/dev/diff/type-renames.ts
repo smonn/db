@@ -1,5 +1,5 @@
 import type { DomainRename, EnumRename, Fact, LabelRename } from "../catalog/index.ts";
-import type { Action } from "./actions.ts";
+import type { Action } from "./steps.ts";
 
 /** The action for an enum, label, or domain rename, on the fact the `from` catalog holds. */
 export function typeRenameAction(

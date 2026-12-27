@@ -5,13 +5,13 @@ import {
   type Key,
   type Rename,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./actions.ts";
+import type { Action, Catalogs } from "./steps.ts";
 import { emit, type Diff } from "./emit.ts";
 import { swapOf } from "./enum-swap.ts";
 import { storageOf } from "./generation.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
-import { renameHints } from "./hints.ts";
-import { foreignKeysAround, rebuiltColumns, retyped, without } from "./rebuilt.ts";
+import { foreignKeysAround } from "./foreign-key-rebuilds.ts";
+import { rebuiltColumns, retyped, without } from "./rebuilt.ts";
 import { renameAction, renameByPayload } from "./renames.ts";
 import { replacedTypes, TYPE_HANDLING } from "./type-handling.ts";
 
@@ -52,19 +52,11 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
         : altered(before, fact, catalogs)),
     );
   }
-  return {
-    ...emit(
-      foreignKeysAround(
-        renameByPayload(actions, catalogs, [
-          ...removedFacts(from, unrebuiltFrom),
-          ...removedFacts(to, unrebuiltTo),
-        ]),
-        catalogs,
-      ),
-      catalogs,
-    ),
-    hints: renameHints(from, to),
-  };
+  const renamed = renameByPayload(actions, catalogs, [
+    ...removedFacts(from, unrebuiltFrom),
+    ...removedFacts(to, unrebuiltTo),
+  ]);
+  return emit(foreignKeysAround(renamed, catalogs), catalogs);
 }
 
 /** The facts of `catalog` that `kept` leaves out. */

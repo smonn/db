@@ -1,11 +1,18 @@
 import type { FactOf } from "./statements.ts";
-import { elementOf, qualified, unchangedFacts, type Catalog, type Fact } from "../catalog/index.ts";
+import {
+  elementOf,
+  qualified,
+  TYPE_ARTICLES,
+  unchangedFacts,
+  type Catalog,
+  type Fact,
+} from "../catalog/index.ts";
 import { enumSwaps } from "./enum-swap.ts";
 import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
 import { rebuiltColumns } from "./rebuilt.ts";
+import type { Catalogs } from "./steps.ts";
 
-type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 type Domain = Extract<Fact, { readonly kind: "domain" }>;
 
 /** Where the refusal came from: the Shadow's diff, or the catch-up's diff of the Dev database. */
@@ -44,7 +51,9 @@ export function refuseTypeChanges(catalogs: Catalogs, against: Against = "shadow
   refuseUsingOnGeneratedColumns(catalogs, stored, against);
 }
 
-const ARTICLES: Readonly<Record<string, string>> = { enum: "an enum", domain: "a domain" };
+function isType(kind: Fact["kind"]): kind is keyof typeof TYPE_ARTICLES {
+  return Object.hasOwn(TYPE_ARTICLES, kind);
+}
 
 /**
  * The new type is created in "create or alter schema or type" and the old one drops in "drop type",
@@ -52,10 +61,8 @@ const ARTICLES: Readonly<Record<string, string>> = { enum: "an enum", domain: "a
  * type keeps its spelling, so nothing retypes it before the aside drops (#604).
  */
 function refuseKindSwitch(before: Fact, after: Fact, from: Catalog, against: Against): void {
-  const now = ARTICLES[after.kind];
-  if (!Object.hasOwn(ARTICLES, before.kind) || now === undefined || before.kind === after.kind) {
-    return;
-  }
+  if (!isType(before.kind) || !isType(after.kind) || before.kind === after.kind) return;
+  const now = TYPE_ARTICLES[after.kind];
   throw new Error(
     refusal(
       against,

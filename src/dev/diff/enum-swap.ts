@@ -5,28 +5,13 @@ import {
   qualified,
   typeName,
   type Catalog,
-  type Fact,
   type Key,
 } from "../catalog/index.ts";
-import { REWRITE, type OrderedHazards } from "./hazards.ts";
+import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
+import type { Catalogs, Steps, Swap, SwapTarget } from "./steps.ts";
 
-type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
-type Catalogs = { readonly from: Catalog; readonly to: Catalog };
-
-/**
- * An enum whose labels `ADD VALUE` can't reach, since one was removed or moved: the old type
- * renames to `aside`, a new one takes its name, and each column using it retypes (ADR-0023).
- */
-export type Swap = {
-  /** The enum as `from` has it. */
-  readonly before: EnumFact;
-  readonly after: EnumFact;
-  /** The name the old type takes while its columns move to the new one. */
-  readonly aside: string;
-  /** Whether a label is gone, so a row holding it can't convert. */
-  readonly removesLabel: boolean;
-};
+type EnumFact = FactOf<"enum">;
 
 /** The enum swaps between two catalogs, keyed by the type's name as a column's `type` spells it. */
 export function enumSwaps(catalogs: Catalogs): ReadonlyMap<string, Swap> {
@@ -95,20 +80,8 @@ function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
   return [...catalog.values()].filter((fact) => fact.parent === schema).map((fact) => fact.name);
 }
 
-type Carrying = { readonly swap: Swap };
-
-/** The shape of a step in `actions.ts`, which imports this module, so it can't import its type. */
-type SwapStep<F> = {
-  readonly render: (fact: F, catalogs: Catalogs, action: Carrying) => string;
-  readonly hazards: (action: Carrying) => OrderedHazards;
-};
-
 /** The statements of a swap beside `create enum`, which creates the new type. */
-export const SWAP_STEPS: {
-  readonly "rename enum aside": SwapStep<EnumFact>;
-  readonly "drop enum aside": SwapStep<EnumFact>;
-  readonly "swap retype": SwapStep<FactOf<"column">>;
-} = {
+export const SWAP_STEPS: Steps<keyof SwapTarget> = {
   // The old type only changes name while its columns move off it, so no app code sees it.
   "rename enum aside": {
     render: (type, { from }, { swap }) =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
-import type { ActionKind } from "./actions.ts";
+import type { ActionKind } from "./steps.ts";
 import { diff } from "./diff.ts";
 import { SCANS, type ScanTable } from "./scans.ts";
 

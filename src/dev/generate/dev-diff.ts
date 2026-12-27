@@ -4,6 +4,7 @@ import { appliedRenames, type Catalog, type Rename } from "../catalog/index.ts";
 import { diff, refuseTypeChanges, renameSql, type Hazard, type Scan } from "../diff/index.ts";
 import { introspectIn } from "../introspect/index.ts";
 import { blockerMessage, blockersOf, DEV_WORDING, type Blocker } from "./blockers.ts";
+import { withScanSavepoint } from "./rollback.ts";
 
 export type DevDiffTarget = {
   /** What the files describe: the Shadow's catalog with the Current migration applied. */
@@ -27,14 +28,8 @@ export async function diffToShadow(
 }
 
 /** The objects in `tx`'s database that block `scans`. Reads only: the renames roll back. */
-export async function blockersIn(
-  tx: Queryable,
-  scans: readonly Scan[],
-): Promise<readonly Blocker[]> {
-  await tx.execute("savepoint smonn_db_scan");
-  const blockers = await blockersOf(tx, scans);
-  await tx.execute("rollback to savepoint smonn_db_scan");
-  return blockers;
+export function blockersIn(tx: Queryable, scans: readonly Scan[]): Promise<readonly Blocker[]> {
+  return withScanSavepoint(tx, (scan) => blockersOf(scan, scans));
 }
 
 /**
