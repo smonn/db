@@ -107,6 +107,19 @@ describe("defineTable", () => {
     ).toThrow('The table\'s second callback does not take "uniques"');
   });
 
+  it("rejects an unknown key from one member of a callback return union", () => {
+    type Refs = ColumnRefs<ReturnType<typeof pair>>;
+    type Key = readonly [Refs["a"], Refs["b"]];
+    const extras = (t: Refs): { primaryKey: Key } | { primaryKey: Key; uniques: [] } => ({
+      primaryKey: [t.a, t.b],
+      uniques: [],
+    });
+    expect(() => {
+      // @ts-expect-error -- a return union still forbids unknown keys.
+      defineTable(pair, extras);
+    }).toThrow('The table\'s second callback does not take "uniques"');
+  });
+
   it("records a single-column key from the column", () => {
     const t = defineTable((c) => ({ id: c.integer().primaryKey(), n: c.text() }));
     expect(t.primaryKey).toStrictEqual(["id"]);

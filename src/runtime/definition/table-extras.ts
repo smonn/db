@@ -108,8 +108,10 @@ type Checked<C extends Columns, Args> = TableExtras<C> &
   CheckedExtraKeys<Args>;
 
 type CheckedExtraKeys<Args> = Args extends [(t: never) => infer Given]
-  ? Record<Exclude<keyof Given, TableExtraKey>, never>
+  ? Partial<Record<Exclude<KeysOfUnion<Given>, TableExtraKey>, never>>
   : unknown;
+
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 
 type ListedRefs<Entry> = Entry extends { readonly columns: infer Listed } ? Listed : Entry;
 
