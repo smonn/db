@@ -9,6 +9,7 @@ const users = defineTable((c) => ({
 }));
 
 const pair = (c: ColumnFactories) => ({ a: c.integer(), b: c.integer() });
+const loadPair = (opts: { name: string } | Record<string, never>) => defineTable(pair, () => opts);
 
 const PLAIN = {
   sqlType: "",
@@ -118,6 +119,11 @@ describe("defineTable", () => {
       // @ts-expect-error -- a return union still forbids unknown keys.
       defineTable(pair, extras);
     }).toThrow('The table\'s second callback does not take "uniques"');
+  });
+
+  it("allows a callback to return a name or an empty record", () => {
+    expect(loadPair({ name: "items" }).explicitName).toBe("items");
+    expect(loadPair({}).explicitName).toBeUndefined();
   });
 
   it("records a single-column key from the column", () => {

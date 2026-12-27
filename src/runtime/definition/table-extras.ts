@@ -108,10 +108,19 @@ type Checked<C extends Columns, Args> = TableExtras<C> &
   CheckedExtraKeys<Args>;
 
 type CheckedExtraKeys<Args> = Args extends [(t: never) => infer Given]
-  ? Partial<Record<Exclude<KeysOfUnion<Given>, TableExtraKey>, never>>
+  ? Record<Exclude<DeclaredKeys<Given>, TableExtraKey>, never>
   : unknown;
 
-type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+// An index signature on one branch would otherwise forbid even "name" on another.
+type DeclaredKeys<T> = T extends unknown ? keyof { [K in keyof T as LiteralKey<K>]: never } : never;
+
+type LiteralKey<K> = string extends K
+  ? never
+  : number extends K
+    ? never
+    : symbol extends K
+      ? never
+      : K;
 
 type ListedRefs<Entry> = Entry extends { readonly columns: infer Listed } ? Listed : Entry;
 
