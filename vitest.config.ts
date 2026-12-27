@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { defineConfig, type ViteUserConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
+import { requireIsolation } from "./scripts/require-isolation.ts";
 import { fastestFirst } from "./scripts/stryker-test-order.ts";
 import { testEnv } from "./scripts/test-database-url.ts";
 
@@ -33,7 +34,18 @@ class FastestFirst extends BaseSequencer {
 }
 
 const config: ViteUserConfig = defineConfig({
+  plugins: [
+    {
+      name: "smonn:require-isolation",
+      configureVitest({ project }) {
+        requireIsolation(project);
+      },
+    },
+  ],
   test: {
+    // Always true: script tests rely on it to mock `gh`. `--no-isolate` overrides this line, so the
+    // plugin above refuses the run.
+    isolate: true,
     env: testEnv(),
     execArgv,
     setupFiles: ["./scripts/strict-throws.test-helper.ts"],
