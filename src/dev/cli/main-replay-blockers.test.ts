@@ -142,6 +142,18 @@ it.each([
   },
 );
 
+it("reports the blocker when Current drops a column and completes the table rename", async () => {
+  const generate = await setup(objects[1]!.sql);
+  await define(`
+  people: defineTable(c => ({ id: c.text() }), () => ({ renamedFrom: "users" }))`);
+  const before = await state();
+
+  const result = await generate([], drop + "alter table public.users rename to people;");
+
+  expectBlocked(result, "public.users.email, dropped in current.sql", "column comment 'private'");
+  expect(await state()).toStrictEqual(before);
+});
+
 it("sees the new relation even when the replacement has the original slot number", async () => {
   const generate = await setup(protect);
   const before = await state();

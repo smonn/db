@@ -1,8 +1,8 @@
 import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
-import type { Connect, Driver, MigrationFile } from "../../runtime/ports/index.ts";
+import type { Connect, Driver, MigrationFile, Queryable } from "../../runtime/ports/index.ts";
 import { keyAt } from "../catalog/index.ts";
-import { diff } from "../diff/index.ts";
+import { diff, renameSql, type Scan } from "../diff/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { blockerMessage, DEV_WORDING, type Blocker } from "./blockers.ts";
 import { blockersIn, diffToShadow, type DevDiffTarget } from "./dev-diff.ts";
@@ -50,10 +50,9 @@ async function additionalBlockers(
   applied: readonly MigrationFile[],
 ): Promise<readonly Blocker[]> {
   const { driver, replayBlockers } = target;
-  const candidates = await driver.transaction(async (tx) => {
-    const { from, renames } = await diffToShadow(tx, target);
-    return blockersIn(tx, diff(from, target.shadow, renames).scans);
-  });
+  const candidates = await driver.transaction(async (tx) =>
+    blockersIn(tx, await endpointScans(tx, target)),
+  );
   const additional = ({ target: name, blocker }: Blocker) =>
     !replayBlockers.some(
       (b) => b.blocker === blocker && name.startsWith(`table column ${b.original}, which it `),
@@ -69,8 +68,7 @@ async function additionalBlockers(
         trackingSchema: target.tracking.name,
       });
       const { scans, owned } = await shadow.transaction(async (tx) => {
-        const { from, renames } = await diffToShadow(tx, target);
-        const filesScans = diff(from, target.shadow, renames).scans;
+        const filesScans = await endpointScans(tx, target);
         return { scans: filesScans, owned: await blockersIn(tx, filesScans) };
       });
       const onDev = await driver.transaction((tx) => blockersIn(tx, scans));
@@ -79,6 +77,15 @@ async function additionalBlockers(
     },
     target.shadowOptions,
   );
+}
+
+async function endpointScans(tx: Queryable, target: DevDiffTarget): Promise<readonly Scan[]> {
+  const { from, renames } = await diffToShadow(tx, target);
+  // diffToShadow rolled the renames back, but the scan addresses use their new names.
+  return [
+    ...renames.map((rename): Scan => ({ walk: "rename", sql: renameSql(rename) })),
+    ...diff(from, target.shadow, renames).scans,
+  ];
 }
 
 function key({ target, blocker }: Blocker): string {
