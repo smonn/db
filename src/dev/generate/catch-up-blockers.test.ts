@@ -219,6 +219,46 @@ describe("a catch-up that replays past Modeled drift with an Unmodeled dependent
   });
 });
 
+it.each(["select 1", "alter table public.lines rename to entries"])(
+  "resolves endpoint renames after running %s on Dev",
+  async (before) => {
+    const fileSystem = memoryFileSystem();
+    await pull(
+      fileSystem,
+      "000001-create.sql",
+      `
+    create table public.lines(price integer not null, total integer);
+    create view public.totals as select total from public.lines;
+  `,
+    );
+    await generateWith(fileSystem, lines);
+    await db.driver.execute(before);
+    const target = defineDatabase({
+      public: {
+        entries: defineTable(
+          (c) => ({ price: c.integer().notNull() }),
+          () => ({ renamedFrom: "lines" }),
+        ),
+      },
+    });
+    fileSystem.files.set(
+      `${MIGRATIONS}/current.sql`,
+      `
+    alter table if exists public.lines rename to entries;
+    drop view public.totals;
+    alter table public.entries drop column total;
+  `,
+    );
+
+    const result = await generateWith(fileSystem, target);
+
+    expect(result.devDatabase).toMatchObject({ kind: "replayed", files: ["current.sql"] });
+    expect(
+      (await db.driver.query("select to_regclass('public.totals') as view")).rows,
+    ).toStrictEqual([{ view: null }]);
+  },
+);
+
 async function pull(fileSystem: MemoryFileSystem, filename: string, body: string): Promise<void> {
   const chain = (await readCommitted(fileSystem, MIGRATIONS)).map((file) => parseMigration(file));
   const file = await writeMigration(filename, chain.at(-1)?.hash, body);
