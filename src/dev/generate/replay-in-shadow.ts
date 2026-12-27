@@ -43,23 +43,28 @@ export async function replayInShadow(
   { chain, prefix }: ShadowPlan,
 ): Promise<(current: string) => Promise<ReplayBlockers>> {
   const blocked: ReplayBlocker[] = [];
-  const columns = await shadow.session(async (session) => {
+  const captured = await shadow.session(async (session) => {
     await acquireMigrationLock(session);
     await tracking.ensureMigrationsTable(session);
-    const capture = () => protectedColumns(dev, session, tracking.name);
-    const start = prefix === 0 ? capture() : Promise.resolve(undefined);
-    return chain.reduce(async (previous, migration) => {
+    const capture = async (count: number) => ({
+      columns: await protectedColumns(dev, session, tracking.name),
+      pending: chain[count]?.filename,
+    });
+    const start: Promise<Awaited<ReturnType<typeof capture>> | undefined> =
+      prefix === 0 ? capture(0) : Promise.resolve(undefined);
+    return chain.reduce<typeof start>(async (previous, migration) => {
       const targets = await previous;
       await apply(session, tracking, migration);
-      if (migration.sequence === prefix) return capture();
-      await checkpoint(session, targets, migration, blocked);
+      if (migration.sequence === prefix) return capture(prefix);
+      await checkpoint(session, targets?.columns, migration, blocked);
       return targets;
     }, start);
   });
   return async (current) => {
-    if (columns === undefined || prefix === undefined) return [];
+    if (captured?.columns === undefined) return [];
+    const { columns, pending } = captured;
     if (current !== "")
       await checkpoint(shadow, columns, { filename: CURRENT_FILENAME, body: current }, blocked);
-    return [...blocked, ...markerBlockers(columns, chain[prefix]?.filename, current !== "")];
+    return [...blocked, ...markerBlockers(columns, pending, current !== "")];
   };
 }
