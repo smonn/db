@@ -32,8 +32,10 @@ const always =
  */
 const STEPS: Steps = {
   // Only the catalog changes, but app code on the old name breaks until it deploys (ADR-0024).
-  "rename table": { render: renameStatement, hazards: always("rename") },
-  "rename column": { render: renameStatement, hazards: always("rename") },
+  "declared rename": {
+    render: (_fact, _catalogs, { rename }) => renameSql(rename),
+    hazards: always("rename"),
+  },
   "drop foreign key": { render: dropConstraint, hazards: none },
   "drop unique": { render: dropConstraint, hazards: none },
   // Only the catalog changes, like dropping a key.
@@ -124,14 +126,6 @@ const STEPS: Steps = {
 
 export function render<A extends ActionKind>(action: Action<A>, catalogs: Catalogs): string {
   return STEPS[action.kind].render(action.fact, catalogs, action);
-}
-
-function renameStatement(
-  _fact: unknown,
-  _catalogs: Catalogs,
-  { rename }: Action<"rename table" | "rename column">,
-): string {
-  return renameSql(rename);
 }
 
 /** Each step declares its hazards in `HAZARD_KINDS` order, so the `-- hazard:` comments above a statement always read alike. */

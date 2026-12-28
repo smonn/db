@@ -1,11 +1,4 @@
-import type {
-  Catalog,
-  ColumnRename,
-  DomainRename,
-  EnumRename,
-  LabelRename,
-  TableRename,
-} from "../catalog/index.ts";
+import type { Catalog, Rename } from "../catalog/index.ts";
 import type { OrderedHazards } from "./hazards.ts";
 import type { FactOf } from "./statements.ts";
 
@@ -19,9 +12,6 @@ export type TypeTarget = {
   "add domain check": "domain check";
   "drop domain check": "domain check";
   "drop domain": "domain";
-  "rename enum": "enum";
-  "rename enum label": "enum";
-  "rename domain": "domain";
   "rename domain check": "domain check";
   "rename replaced type": "enum" | "domain";
   "drop replaced type": "enum" | "domain";
@@ -30,10 +20,6 @@ export type TypeTarget = {
 type TypeCarries = {
   /** The enum as the `from` catalog has it, and the label to add to it. */
   "add enum value": { readonly before: FactOf<"enum">; readonly label: string };
-  /** The renamed type's fact is the `from` catalog's, which already holds the renamed type. */
-  "rename enum": { readonly rename: EnumRename };
-  "rename enum label": { readonly rename: LabelRename };
-  "rename domain": { readonly rename: DomainRename };
   /** The check's name before the rename; its fact is the `to` catalog's. */
   "rename domain check": { readonly was: string };
   /** The name the old type takes while the table of its name is created, and drops under. */
@@ -93,8 +79,11 @@ type Target = SwapTarget &
   TypeTarget &
   DerivedTarget &
   ColumnTarget & {
-    "rename table": "table";
-    "rename column": "column";
+    "declared rename": Rename["kind"] extends infer K
+      ? K extends "enum label"
+        ? "enum"
+        : K
+      : never;
     "drop foreign key": "foreign key";
     "drop unique": "unique";
     "drop index": "index";
@@ -126,8 +115,7 @@ type Carries = SwapCarries &
   DerivedCarries &
   ColumnCarries & {
     /** The renamed object's fact is the `from` catalog's, which already holds the renamed object. */
-    "rename table": { readonly rename: TableRename };
-    "rename column": { readonly rename: ColumnRename };
+    "declared rename": { readonly rename: Rename };
   };
 
 /**

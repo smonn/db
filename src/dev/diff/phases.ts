@@ -42,11 +42,7 @@ export type PlaceTable<K extends string> = { readonly [A in K]: Place };
  * last, so a changed key is rebuilt around the column changes it spans.
  */
 export const PLACES: PlaceTable<ActionKind> = {
-  "rename table": ["rename", 0],
-  "rename column": ["rename", 2],
-  "rename enum": ["rename", 4],
-  "rename enum label": ["rename", 5],
-  "rename domain": ["rename", 6],
+  "declared rename": ["rename", 0],
   "rename enum aside": ["rename", 8],
   "rename replaced type": ["rename", 8],
   "rename domain check": ["rename by payload", 0],

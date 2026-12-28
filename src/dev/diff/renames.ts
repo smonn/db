@@ -3,13 +3,10 @@ import {
   factAt,
   parentOf,
   type Catalog,
-  type ColumnRename,
   type Fact,
   type Rename,
-  type TableRename,
 } from "../catalog/index.ts";
 import type { Action, Catalogs } from "./steps.ts";
-import { typeRenameAction } from "./type-renames.ts";
 
 /** The names of the fact `from` holds for a rename, under the new name. */
 function pathOf(rename: Rename): string[] {
@@ -30,16 +27,16 @@ export function renameAction(rename: Rename, from: Catalog): Action {
 }
 
 function actionFor(rename: Rename, fact: Fact): Action | undefined {
-  return rename.kind === "table" || rename.kind === "column"
-    ? tableRenameAction(rename, fact)
-    : typeRenameAction(rename, fact);
+  const kind = rename.kind === "enum label" ? "enum" : rename.kind;
+  return isRenamed(fact) && fact.kind === kind
+    ? { kind: "declared rename", fact, rename }
+    : undefined;
 }
 
-function tableRenameAction(rename: TableRename | ColumnRename, fact: Fact): Action | undefined {
-  if (rename.kind === "table") {
-    return fact.kind === "table" ? { kind: "rename table", fact, rename } : undefined;
-  }
-  return fact.kind === "column" ? { kind: "rename column", fact, rename } : undefined;
+type Renamed = Action<"declared rename">["fact"];
+
+function isRenamed(fact: Fact): fact is Renamed {
+  return ["table", "column", "enum", "domain"].includes(fact.kind);
 }
 
 type Added = Action<

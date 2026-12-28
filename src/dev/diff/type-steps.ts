@@ -2,13 +2,10 @@ import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { childrenOfKind, parentOf, qualified, type Catalog } from "../catalog/index.ts";
 import { labelPosition, quoteLiteral } from "./enums.ts";
 import { DOMAIN_SCAN_LOCK, type OrderedHazards } from "./hazards.ts";
-import { renameSql } from "./rename-sql.ts";
 import type { FactOf } from "./statements.ts";
 import type { Catalogs, Steps, TypeTarget } from "./steps.ts";
 
 const none = (): OrderedHazards => [];
-// Only the catalog changes, but raw casts and code writing the old name break until they deploy.
-const renamed = (): OrderedHazards => ["rename"];
 
 function checkClause(check: FactOf<"domain check">): string {
   return `constraint ${quoteIdentifier(check.name)} check (${check.payload.expression})`;
@@ -76,15 +73,6 @@ export const TYPE_STEPS: Steps<keyof TypeTarget> = {
   "drop domain": {
     render: (domain, { from }) => `drop domain ${qualified(domain, from)};`,
     hazards: none,
-  },
-  "rename enum": { render: (_type, _catalogs, { rename }) => renameSql(rename), hazards: renamed },
-  "rename enum label": {
-    render: (_type, _catalogs, { rename }) => renameSql(rename),
-    hazards: renamed,
-  },
-  "rename domain": {
-    render: (_domain, _catalogs, { rename }) => renameSql(rename),
-    hazards: renamed,
   },
   // A constraint's name is no API, so like a table's constraint it renames with no Hazard.
   "rename domain check": {

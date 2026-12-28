@@ -35,11 +35,7 @@ export type Scan =
 
 /** Defaults, identity, NOT NULL, and expression changes never blocked in #372's fixture. */
 export const SCANS: ScanTable<ActionKind> = {
-  "rename table": "none",
-  "rename column": "none",
-  "rename enum": "none",
-  "rename enum label": "none",
-  "rename domain": "none",
+  "declared rename": "none",
   "rename enum aside": "rename",
   "rename replaced type": "rename",
   "rename domain check": "none",
