@@ -11,7 +11,7 @@ it("rolls back the renames a scan runs, so the diff can run them again", async (
     { walk: "drop", object: { type: "type", names: [`"app"."mood_old"`], args: [] } },
   ];
 
-  await expect(blockersIn(tx, scans)).resolves.toStrictEqual([]);
+  await expect(blockersIn(tx, [], scans)).resolves.toStrictEqual([]);
 
   expect(tx.executed).toStrictEqual([
     "savepoint smonn_db_scan",

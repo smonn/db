@@ -60,7 +60,7 @@ it("rolls back the outer rename when a nested scan has already rolled back", asy
     await expect(
       withScanSavepoint(tx, async (scan) => {
         await unmodeledBlockers(scan, scans);
-        await blockersIn(scan, []);
+        await blockersIn(scan, [], []);
         throw failure;
       }),
     ).rejects.toBe(failure);
