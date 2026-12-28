@@ -144,11 +144,8 @@ function usingOnGeneratedColumns(
   stored: readonly StoredColumn[],
   actions: readonly Action[],
 ): Refusal[] {
-  const cast = new Set<Fact>(
-    actions.flatMap((action) =>
-      action.kind === "alter type" && action.retype.using ? [action.fact] : [],
-    ),
-  );
+  const casting = actions.filter((action) => action.kind === "alter type" && action.retype.using);
+  const cast = new Set<Fact>(casting.map((action) => action.fact));
   return stored.flatMap(([before, after]) => {
     if (!cast.has(after)) return [];
     return [
