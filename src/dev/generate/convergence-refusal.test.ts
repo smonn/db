@@ -10,8 +10,8 @@ const table = (type: string): Spec["tables"][number] => ({
   uniques: [],
   indexes: [],
 });
-const from: Spec = { enums: [], tables: [table("integer")] };
-const to: Spec = { enums: [], tables: [table("boolean")] };
+const from: Spec = { enums: [], domains: [], tables: [table("integer")] };
+const to: Spec = { enums: [], domains: [], tables: [table("boolean")] };
 
 const failure = (code: string, message: string): Error =>
   new Error(message, { cause: Object.assign(new Error(message), { code }) });

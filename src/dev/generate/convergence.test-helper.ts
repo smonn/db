@@ -1,3 +1,4 @@
+import { writeCurrent, writeMigration } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
 import {
   arePayloadsEqual,
@@ -8,23 +9,30 @@ import {
 } from "../catalog/index.ts";
 import { diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
-import { isScalar, type ColumnSpec, type Spec } from "./convergence-specs.test-helper.ts";
+import type { ColumnSpec, Spec } from "./convergence-specs.test-helper.ts";
+import type { GenerateResult } from "./generate.ts";
+import {
+  filesIn,
+  memoryFileSystem,
+  type MemoryFileSystem,
+} from "./memory-file-system.test-helper.ts";
+import { reset } from "./reset.ts";
 
+/** The Postgres code of the failure under `error`. A failed Dev catch-up wraps it twice more. */
 function codeOf(error: unknown): unknown {
-  const cause = error instanceof Error ? error.cause : undefined;
-  return typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined;
+  if (!(error instanceof Error)) return undefined;
+  const { cause } = error;
+  if (typeof cause === "object" && cause !== null && "code" in cause) return cause.code;
+  return codeOf(cause);
 }
-
-const usingFrom = (spec: ColumnSpec): boolean => spec.type === "text" || !isScalar(spec.type);
 
 const labelsOf = (spec: Spec, type: string): readonly string[] =>
   spec.enums.find((entry) => entry.name === type)?.labels ?? [];
 
-/** Whether the enum `type` swaps: `to` removes or reorders one of its labels (ADR-0023). */
-function swaps(type: string, from: Spec, to: Spec): boolean {
-  const after = labelsOf(to, type);
+/** Whether an enum swaps: `after` removes or reorders one of the labels `before` (ADR-0023). */
+function swaps(before: readonly string[], after: readonly string[]): boolean {
   let next = 0;
-  for (const label of labelsOf(from, type)) {
+  for (const label of before) {
     next = after.indexOf(label, next);
     if (next === -1) return true;
   }
@@ -48,19 +56,22 @@ const spelling = (spec: ColumnSpec): string => `${spec.type}${spec.array ? "[]" 
  * type, not the table.
  */
 function retypesWithUsing(from: Spec, to: Spec, cast: Cast): boolean {
-  return from.tables.some((table) => {
-    const before = table.columns.find((spec) => spec.name === cast.column);
-    const after = to.tables
-      .find((other) => other.name === table.name)
-      ?.columns.find((spec) => spec.name === cast.column);
-    if (before === undefined || after === undefined || spelling(after) !== cast.type) return false;
-    return usesUsing(before, after, from, to);
+  return to.tables.some((table) => {
+    const after = table.columns.find((spec) => spec.name === cast.column);
+    if (after === undefined || spelling(after) !== cast.type) return false;
+    const before = from.tables
+      .find((other) => other.name === (table.renamedFrom ?? table.name))
+      ?.columns.find((spec) => spec.name === (after.renamedFrom ?? after.name));
+    return before !== undefined && usesUsing(before, after, from, to);
   });
 }
 
 function usesUsing(before: ColumnSpec, after: ColumnSpec, from: Spec, to: Spec): boolean {
-  if (before.array !== after.array || !usingFrom(before) || isScalar(after.type)) return false;
-  return before.type !== after.type || swaps(after.type, from, to);
+  const target = to.enums.find((spec) => spec.name === after.type);
+  if (target === undefined || before.array !== after.array) return false;
+  const was = target.renamedFrom ?? target.name;
+  if (before.type === was) return swaps(labelsOf(from, was), target.labels);
+  return before.type === "text" || from.enums.some((spec) => spec.name === before.type);
 }
 
 /**
@@ -85,6 +96,49 @@ export async function buildSql(database: Driver, definition: DefinitionTables): 
   const wanted = readDefinition(definition).catalog;
   const existing = [...(await introspect(database))].filter(([key]) => wanted.has(key));
   return diff(new Map(existing), wanted).sql;
+}
+
+const MIGRATIONS = "db/migrations";
+
+type Held = {
+  readonly fileSystem: MemoryFileSystem;
+  readonly migrations: string;
+  /** The body of the uncommitted `current.sql` the Dev database has run, if any. */
+  readonly current: string | undefined;
+};
+
+/**
+ * Puts `definition` in the files, as a Committed migration, or, when `uncommitted`, as a
+ * `current.sql` that `dev` has run: the state a generate run leaves, without the cost of its Shadow
+ * and Definition databases. An empty Definition writes no `current.sql`, so it is Committed.
+ */
+export async function filesHolding(
+  dev: Driver,
+  definition: DefinitionTables,
+  uncommitted: boolean,
+): Promise<Held> {
+  const built = await buildSql(dev, definition);
+  if (!uncommitted || built === "") {
+    const committed = await writeMigration("000001-from.sql", undefined, built);
+    const fileSystem = memoryFileSystem(filesIn(MIGRATIONS, [committed]));
+    return { fileSystem, migrations: MIGRATIONS, current: undefined };
+  }
+  const { body, content } = await writeCurrent(built);
+  const fileSystem = memoryFileSystem({ [`${MIGRATIONS}/current.sql`]: content });
+  await reset({ driver: dev, fileSystem, migrations: MIGRATIONS });
+  return { fileSystem, migrations: MIGRATIONS, current: body };
+}
+
+/**
+ * What generating does to the Dev database: an empty one is reset from the files, and one that
+ * holds `current` is diffed, unless the new `sql` is the same.
+ */
+export function outcomeOf(
+  current: string | undefined,
+  sql: string | undefined,
+): GenerateResult["devDatabase"]["kind"] {
+  if (current === undefined) return "reset";
+  return sql === current ? "none" : "diffed";
 }
 
 /** Each fact that differs between the two catalogs, one line each. */
