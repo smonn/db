@@ -1,34 +1,24 @@
 import { childrenOf, childrenOfKind, type Catalog } from "../catalog/index.ts";
 import { domainTypes, type DeclaredDomain } from "./domains.ts";
-import { enumRetypeUsing, enumTypes } from "./enums.ts";
+import { enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
-import { retypeHazards, type OrderedHazards } from "./hazards.ts";
+import type { OrderedHazards } from "./hazards.ts";
+import { retypeOf, type Retype } from "./retype.ts";
 import type { FactOf } from "./statements.ts";
 import type { Catalogs } from "./steps.ts";
 
-/** The hazards of retyping `before` to `after`, a column as `from` and as `to` have it. */
-export function columnRetypeHazards(
+/** What retyping `before` to `after` means, a column as `from` and as `to` have it. */
+export function columnRetype(
   before: FactOf<"column">,
   after: FactOf<"column">,
   { from, to }: Catalogs,
-): OrderedHazards {
-  return retypeHazards(
+): Retype {
+  return retypeOf(
     before.payload.type,
     after.payload.type,
     enumTypes(from, to),
     domainTypes(from, to),
   );
-}
-
-/** The `type` clause of retyping `before` to `after`, with the `using` an enum needs. */
-export function retypeClause(
-  before: FactOf<"column">,
-  after: FactOf<"column">,
-  { from, to }: Catalogs,
-): string {
-  const { type } = after.payload;
-  const using = enumRetypeUsing(after.name, before.payload.type, type, enumTypes(from, to));
-  return `type ${type}${using}`;
 }
 
 /**

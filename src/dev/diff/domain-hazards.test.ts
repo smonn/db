@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HAZARD_KINDS, retypeHazards, type DomainType } from "./hazards.ts";
+import { HAZARD_KINDS } from "./hazards.ts";
+import { retypeHazards, type DomainType } from "./retype.ts";
 
 const rewrite = ["rewrite", "access_exclusive_lock"];
 const enums = new Set(["public.mood"]);
