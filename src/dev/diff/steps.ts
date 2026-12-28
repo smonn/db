@@ -81,6 +81,9 @@ export type Swap = {
   readonly removesLabel: boolean;
 };
 
+/** The catalogs a diff compares, with the enum swaps between them, so no reader finds them again. */
+export type Compared = Catalogs & { readonly swaps: ReadonlyMap<string, Swap> };
+
 export type SwapTarget = {
   "rename enum aside": "enum";
   "drop enum aside": "enum";

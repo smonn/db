@@ -9,7 +9,7 @@ import {
 } from "../catalog/index.ts";
 import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
-import type { Catalogs, Steps, Swap, SwapTarget } from "./steps.ts";
+import type { Catalogs, Compared, Steps, Swap, SwapTarget } from "./steps.ts";
 
 type EnumFact = FactOf<"enum">;
 
@@ -34,18 +34,17 @@ export function enumSwaps(catalogs: Catalogs): ReadonlyMap<string, Swap> {
   return swaps;
 }
 
+export function withSwaps(catalogs: Catalogs): Compared {
+  return { ...catalogs, swaps: enumSwaps(catalogs) };
+}
+
 /** The swap of the enum `before`, or `undefined` when `ADD VALUE` reaches its new labels. */
-export function enumSwap(before: EnumFact, catalogs: Catalogs): Swap | undefined {
-  return enumSwaps(catalogs).get(typeName(parentOf(catalogs.from, before).name, before.name));
+export function enumSwap(before: EnumFact, { from, swaps }: Compared): Swap | undefined {
+  return swaps.get(typeName(parentOf(from, before).name, before.name));
 }
 
 /** The swap that retypes a column of `type`, an enum or an array of one, if any. */
-export function swapOf(type: string, catalogs: Catalogs): Swap | undefined {
-  return swapAmong(enumSwaps(catalogs), type);
-}
-
-/** As `swapOf`, from swaps already computed. */
-export function swapAmong(swaps: ReadonlyMap<string, Swap>, type: string): Swap | undefined {
+export function swapOf(type: string, swaps: ReadonlyMap<string, Swap>): Swap | undefined {
   return swaps.get(elementOf(type) ?? type);
 }
 

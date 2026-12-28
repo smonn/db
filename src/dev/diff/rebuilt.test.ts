@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Key } from "../catalog/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
+import { withSwaps } from "./enum-swap.ts";
 import { rebuiltColumns, retyped } from "./rebuilt.ts";
 
 type Spec = { readonly columns?: readonly string[]; readonly type?: string };
@@ -27,22 +28,22 @@ describe("retyped", () => {
   it("is true when the column's type changes, and false when it keeps it", () => {
     const changed = tableWith({ columns: ["c"], type: "bigint" });
 
-    expect(retyped(column, { from: withColumn, to: changed })).toBe(true);
-    expect(retyped(column, { from: withColumn, to: withColumn })).toBe(false);
+    expect(retyped(column, withSwaps({ from: withColumn, to: changed }))).toBe(true);
+    expect(retyped(column, withSwaps({ from: withColumn, to: withColumn }))).toBe(false);
   });
 
   it("is false when either catalog lacks the column", () => {
     const without = tableWith({});
 
-    expect(retyped(column, { from: withColumn, to: without })).toBe(false);
-    expect(retyped(column, { from: without, to: withColumn })).toBe(false);
-    expect(retyped(column, { from: without, to: without })).toBe(false);
+    expect(retyped(column, withSwaps({ from: withColumn, to: without }))).toBe(false);
+    expect(retyped(column, withSwaps({ from: without, to: withColumn }))).toBe(false);
+    expect(retyped(column, withSwaps({ from: without, to: without }))).toBe(false);
   });
 
   it("is false for a key that isn't a column", () => {
     const table = keyOf(withColumn, "table");
 
-    expect(retyped(table, { from: withColumn, to: withColumn })).toBe(false);
+    expect(retyped(table, withSwaps({ from: withColumn, to: withColumn }))).toBe(false);
   });
 });
 
@@ -71,7 +72,7 @@ function chain(aGenerated: boolean): Catalog {
 
 describe("rebuiltColumns", () => {
   it("rebuilds a generated column that reads a rebuilt one declared after it, in table order", () => {
-    const rebuilt = rebuiltColumns({ from: chain(false), to: chain(true) });
+    const rebuilt = rebuiltColumns(withSwaps({ from: chain(false), to: chain(true) }));
 
     expect([...rebuilt.values()].map((column) => column.name)).toStrictEqual(["g", "a"]);
   });
