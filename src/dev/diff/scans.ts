@@ -34,7 +34,7 @@ export type Scan =
   | { readonly walk: "rename"; readonly sql: string };
 
 /** Defaults, identity, NOT NULL, and expression changes never blocked in #372's fixture. */
-export const SCANS: ScanTable<ActionKind> = {
+const WALKS = {
   "rename table": "none",
   "rename column": "none",
   "rename enum": "none",
@@ -84,7 +84,17 @@ export const SCANS: ScanTable<ActionKind> = {
   "drop enum aside": "drop",
   "drop replaced type": "drop",
   "drop schema": "drop",
-};
+} as const satisfies ScanTable<ActionKind>;
+
+export const SCANS: ScanTable<ActionKind> = WALKS;
+
+type Scanned = {
+  [A in ActionKind]: (typeof WALKS)[A] extends "none" ? never : A;
+}[ActionKind];
+
+function isScanned(action: Action): action is Action<Scanned> {
+  return WALKS[action.kind] !== "none";
+}
 
 /**
  * The objects the actions drop, retype, or remove, and the renames to run first. A drop names its
@@ -93,8 +103,8 @@ export const SCANS: ScanTable<ActionKind> = {
  */
 export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] {
   return actions.flatMap((action): Scan[] => {
-    const walk = SCANS[action.kind];
-    if (walk === "none") return [];
+    if (!isScanned(action)) return [];
+    const walk = WALKS[action.kind];
     if (walk === "rename") return [{ walk, sql: render(action, catalogs) }];
     const object =
       action.kind === "drop enum aside" || action.kind === "drop replaced type"
@@ -125,21 +135,16 @@ function asideAddress(
   };
 }
 
-type Kind = Fact["kind"];
-type FactOf<K extends Kind> = Extract<Fact, { readonly kind: K }>;
+/** The kinds of fact a scan walks from: no action on a default or identity has a walk. */
+type ScannedFact = Action<Scanned>["fact"];
+type Kind = ScannedFact["kind"];
+type FactOf<K extends Kind> = Extract<ScannedFact, { readonly kind: K }>;
 
 const tableObject = (fact: Fact, catalog: Catalog): ObjectAddress => ({
   type: "table constraint",
   names: namesOf(catalog, fact),
   args: [],
 });
-
-// A default or identity is never a scan's target: its actions all walk `none`.
-// Stryker disable next-line BlockStatement: 1 survivor: unreachable, since every action on a default or identity walks `none`.
-const attribute = (fact: Fact): never => {
-  // Stryker disable next-line StringLiteral: 1 survivor: unreachable, as above.
-  throw new Error(`No scan walks from a column's ${fact.kind}`);
-};
 
 const ADDRESSES: {
   readonly [K in Kind]: (fact: FactOf<K>, catalog: Catalog) => ObjectAddress;
@@ -155,8 +160,6 @@ const ADDRESSES: {
     names: [qualified(parentOf(catalog, fact), catalog)],
     args: [fact.name],
   }),
-  default: attribute,
-  identity: attribute,
   // `pg_attrdef` holds a generation expression as the column's default value.
   generated: (fact, catalog) => ({
     type: "default value",
