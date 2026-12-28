@@ -17,6 +17,9 @@ vi.mock("node:child_process", async (importOriginal) =>
   (await import("./tsc-cost.test-helper.ts")).guardChildProcess(await importOriginal()),
 );
 
+// Disk flushes from other processes slow each git write from milliseconds to seconds (#1031).
+vi.setConfig({ testTimeout: 15_000, hookTimeout: 15_000 });
+
 const thrownBy = async (run: () => Promise<unknown>): Promise<Error> => {
   try {
     await run();
