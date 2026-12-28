@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { commit } from "./commit.ts";
-import { generate, type GenerateResult } from "./generate.ts";
+import { CatchUpFailedError, generate, type GenerateResult } from "./generate.ts";
 import { generateOptions } from "./generate-options.test-helper.ts";
 import { useGenerateDatabase } from "./test-database.test-helper.ts";
 import { memoryFileSystem, type MemoryFileSystem } from "./memory-file-system.test-helper.ts";
+import { NotDevDatabaseError } from "./reset.ts";
 
 const db = useGenerateDatabase();
 
@@ -45,6 +46,30 @@ describe("whether generate resets the Dev database", () => {
 
     expect(result.devDatabase.kind).toBe("reset");
     expect(await marked()).toBe(true);
+  });
+
+  it("refuses to wipe a table that another client creates after the Dev database check", async () => {
+    const files = memoryFileSystem();
+    const fileSystem: MemoryFileSystem = {
+      ...files,
+      writeFile: async (path, content) => {
+        await db.driver.execute(
+          "create table public.late (id int); insert into public.late values (1), (2)",
+        );
+        await files.writeFile(path, content);
+      },
+    };
+
+    const generating = generateInto(fileSystem, one);
+
+    await expect(generating).rejects.toThrow(CatchUpFailedError);
+    await expect(generating).rejects.toHaveProperty("cause", expect.any(NotDevDatabaseError));
+    await expect(generating).rejects.toThrow("so generate won't reset it");
+    expect((await db.driver.query("select id from public.late order by id")).rows).toStrictEqual([
+      { id: 1 },
+      { id: 2 },
+    ]);
+    expect(await marked()).toBe(false);
   });
 
   it("leaves a marked Database that is up to date alone, though there is nothing to generate", async () => {
