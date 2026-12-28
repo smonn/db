@@ -68,6 +68,8 @@ async function importNamingModule(
   graph: ReadonlySet<string>,
   loader: ModuleLoader,
 ): Promise<unknown> {
+  // PROTOTYPE for #1007: at the default 10 frames, a deep check pushes the user's own frame out.
+  Error.stackTraceLimit = 50;
   try {
     return await loader.importDefault(file);
   } catch (error) {
