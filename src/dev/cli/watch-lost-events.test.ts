@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { generateFromCatalog } from "../generate/index.ts";
@@ -93,7 +93,10 @@ describe("watch and lost events", () => {
     const load = vi
       .fn<() => Promise<LoadedDefinition>>(() => Promise.resolve(graph))
       .mockImplementationOnce(() => {
-        writeFileSync(users, "after\n");
+        // Linux stamps a file with a clock that lags a few milliseconds.
+        const now = Date.now();
+        do writeFileSync(users, "after\n");
+        while (statSync(users).ctimeMs < now);
         return Promise.resolve(graph);
       });
     const { runs } = await folders.start({ load });
