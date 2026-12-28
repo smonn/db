@@ -27,17 +27,13 @@ export async function diffToShadow(
   return { from, renames };
 }
 
-/**
- * The objects in `tx`'s database that block `scans`, which name objects as `renames` leave them.
- * Reads only: the renames roll back.
- */
+/** `blockersOf` in `tx`'s database. Reads only: the renames roll back. */
 export function blockersIn(
   tx: Queryable,
   renames: readonly Rename[],
   scans: readonly Scan[],
 ): Promise<readonly Blocker[]> {
-  const renameScans = renames.map((rename): Scan => ({ walk: "rename", sql: renameSql(rename) }));
-  return withScanSavepoint(tx, (scan) => blockersOf(scan, [...renameScans, ...scans]));
+  return withScanSavepoint(tx, (scan) => blockersOf(scan, renames, scans));
 }
 
 /**

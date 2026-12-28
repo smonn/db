@@ -1,4 +1,5 @@
-import type { Scan } from "../diff/index.ts";
+import type { Rename } from "../catalog/index.ts";
+import { renameSql, type Scan } from "../diff/index.ts";
 import type { RollbackTransaction } from "./rollback.ts";
 
 /**
@@ -207,18 +208,21 @@ export type Blocker = {
 
 /**
  * Every object that blocks a drop or retype in `scans`, in the order the message lists them.
- * It runs the `rename` scans first, so `tx` is a transaction that rolls back.
+ * `scans` name objects as `renames` leave them, so it runs those, then the `rename` scans, first:
+ * `tx` is a transaction that rolls back.
  */
 export async function blockersOf(
   tx: RollbackTransaction,
+  renames: readonly Rename[],
   scans: readonly Scan[],
 ): Promise<readonly Blocker[]> {
   const objects = scans.flatMap((scan) =>
     scan.walk === "rename" ? [] : [{ walk: scan.walk, ...scan.object }],
   );
   if (objects.length === 0) return [];
-  const renames = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
-  if (renames.length > 0) await tx.execute(renames.join(""));
+  const asides = scans.flatMap((scan) => (scan.walk === "rename" ? [scan.sql] : []));
+  const first = [...renames.map((rename) => renameSql(rename)), ...asides];
+  if (first.length > 0) await tx.execute(first.join(""));
   const { rows } = await tx.query(SCAN, [JSON.stringify(objects)]);
   return rows.map((row) => ({
     target: `${String(row["target_type"])} ${String(row["target"])}, which it ${VERBS[String(row["walk"])]}`,
@@ -247,11 +251,11 @@ export function blockerMessage(
 /**
  * Every object that blocks a drop or retype in `scans`, as a message, or `undefined` when none
  * does. Reads the Shadow, so it sees the Unmodeled objects verification would meet (ADR-0025).
- * It runs the `rename` scans first, so `shadow` is a transaction that rolls back.
  */
 export async function unmodeledBlockers(
   shadow: RollbackTransaction,
+  renames: readonly Rename[],
   scans: readonly Scan[],
 ): Promise<string | undefined> {
-  return blockerMessage(await blockersOf(shadow, scans));
+  return blockerMessage(await blockersOf(shadow, renames, scans));
 }

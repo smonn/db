@@ -27,7 +27,7 @@ const column = (walk: "drop" | "retype", name: string): Scan => ({
 });
 
 function scan(scans: readonly Scan[]): Promise<string | undefined> {
-  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, scans));
+  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, [], scans));
 }
 
 /** The lines naming a target or a blocker, without the header and the hint. */
@@ -131,8 +131,12 @@ describe("unmodeledBlockers", () => {
       const executed = vi.spyOn(tx, "execute");
       const queried = vi.spyOn(tx, "query");
 
-      await unmodeledBlockers(tx, [table("log")]);
-      await unmodeledBlockers(tx, [{ walk: "rename", sql: "alter table public.log rename to x;" }]);
+      await unmodeledBlockers(tx, [], [table("log")]);
+      await unmodeledBlockers(
+        tx,
+        [],
+        [{ walk: "rename", sql: "alter table public.log rename to x;" }],
+      );
 
       expect(executed).not.toHaveBeenCalled();
       expect(queried).toHaveBeenCalledTimes(1);
