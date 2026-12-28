@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { HAZARD_KINDS, retypeHazards, REWRITE } from "./hazards.ts";
+import { HAZARD_KINDS, REWRITE } from "./hazards.ts";
+import { retypeHazards } from "./retype.ts";
 
 const enums = new Set(["public.mood"]);
 

@@ -6,9 +6,9 @@ import {
   type Rename,
 } from "../catalog/index.ts";
 import type { Action, Catalogs, Compared } from "./steps.ts";
+import { COLUMN_HANDLING } from "./column-handling.ts";
 import { emit, type Diff } from "./emit.ts";
-import { swapOf, withSwaps } from "./enum-swap.ts";
-import { storageOf } from "./generation.ts";
+import { withSwaps } from "./enum-swap.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
 import { foreignKeysAround } from "./foreign-key-rebuilds.ts";
 import { rebuiltColumns, retyped, without } from "./rebuilt.ts";
@@ -117,34 +117,7 @@ export const HANDLING: HandlingTable<Fact> = {
     alter: () => [],
     columnsNamed: () => [],
   },
-  column: {
-    parentDropCovers: true,
-    drop: (fact, { from }) => [
-      { kind: storageOf(from, fact) === undefined ? "drop column" : "drop generated column", fact },
-    ],
-    parentCreateCovers: true,
-    create: (fact, { to }) => [
-      { kind: storageOf(to, fact) === undefined ? "add column" : "add generated column", fact },
-    ],
-    replacedOnChange: false,
-    alter: (before, after, catalogs) => {
-      const actions: Action[] = [];
-      if (before.payload.type === after.payload.type) {
-        const swap = swapOf(after.payload.type, catalogs.swaps);
-        if (swap !== undefined) actions.push({ kind: "swap retype", fact: after, swap });
-      } else {
-        actions.push({ kind: "alter type", fact: after, before });
-      }
-      if (before.payload.notNull !== after.payload.notNull) {
-        actions.push({
-          kind: after.payload.notNull ? "set not null" : "drop not null",
-          fact: after,
-        });
-      }
-      return actions;
-    },
-    columnsNamed: () => [],
-  },
+  column: COLUMN_HANDLING,
   default: {
     parentDropCovers: true,
     drop: (fact) => [{ kind: "drop default", fact }],

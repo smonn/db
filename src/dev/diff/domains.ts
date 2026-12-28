@@ -1,5 +1,5 @@
 import { childrenOf, parentOf, typeName, type Catalog } from "../catalog/index.ts";
-import type { DomainType } from "./hazards.ts";
+import type { DomainType } from "./retype.ts";
 
 export type DeclaredDomain = DomainType & {
   /** The default calls a volatile function, so a column filled from it gets one value per row. */

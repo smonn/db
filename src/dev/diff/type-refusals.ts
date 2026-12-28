@@ -8,9 +8,8 @@ import {
   type Fact,
   type Key,
 } from "../catalog/index.ts";
-import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
-import type { Catalogs, Compared } from "./steps.ts";
+import type { Action, Catalogs, Compared } from "./steps.ts";
 
 type Domain = Extract<Fact, { readonly kind: "domain" }>;
 
@@ -25,10 +24,15 @@ export type Refusal = {
 /**
  * The type changes the diff's SQL can't make: a name that switches between an enum and a domain, a
  * domain's changed base type, an enum swap under a domain that stays (ADR-0023), and a retype with
- * `USING` of a stored generated column. `rebuilt` holds the columns the diff drops and adds back.
- * Generate reports the first, so their order is the order of precedence.
+ * `USING` of a stored generated column. `actions` is the diff's plan, and `rebuilt` holds the
+ * columns it drops and adds back. Generate reports the first, so their order is the order of
+ * precedence.
  */
-export function typeRefusals(catalogs: Compared, rebuilt: ReadonlyMap<Key, Fact>): Refusal[] {
+export function typeRefusals(
+  catalogs: Compared,
+  actions: readonly Action[],
+  rebuilt: ReadonlyMap<Key, Fact>,
+): Refusal[] {
   const ownChanges: Refusal[] = [];
   const staying: Domain[] = [];
   for (const [key, before] of catalogs.from) {
@@ -45,7 +49,7 @@ export function typeRefusals(catalogs: Compared, rebuilt: ReadonlyMap<Key, Fact>
     ...ownChanges,
     ...swapsUnderDomains(catalogs, staying),
     ...swapsUnderGeneratedColumns(catalogs, stored),
-    ...usingOnGeneratedColumns(catalogs, stored),
+    ...usingOnGeneratedColumns(catalogs, stored, actions),
   ];
 }
 
@@ -136,17 +140,17 @@ function swapsUnderGeneratedColumns(
 
 /** A retype to an enum writes `USING`, as the swap does (#603). */
 function usingOnGeneratedColumns(
-  { from, to }: Catalogs,
+  { from }: Catalogs,
   stored: readonly StoredColumn[],
+  actions: readonly Action[],
 ): Refusal[] {
-  const enums = enumTypes(from, to);
+  const casting = actions.filter((action) => action.kind === "alter type" && action.retype.using);
+  const cast = new Set<Fact>(casting.map((action) => action.fact));
   return stored.flatMap(([before, after]) => {
-    const was = before.payload.type;
-    const now = after.payload.type;
-    if (was === now || enumRetypeUsing(after.name, was, now, enums) === "") return [];
+    if (!cast.has(after)) return [];
     return [
       {
-        reason: `Generate can't retype the stored generated column ${qualified(before, from)} from ${was} to ${now}: Postgres can't retype a generated column with USING, which a retype to an enum needs`,
+        reason: `Generate can't retype the stored generated column ${qualified(before, from)} from ${before.payload.type} to ${after.payload.type}: Postgres can't retype a generated column with USING, which a retype to an enum needs`,
         byHand: `write this one by hand, dropping the column and adding it again with its new type, or drop it in an earlier migration.`,
       },
     ];

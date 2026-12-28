@@ -46,6 +46,6 @@ export function emit(
     hazards,
     scans: scansOf(ordered, catalogs),
     hints: renameHints(catalogs.from, catalogs.to),
-    refusals: typeRefusals(catalogs, rebuilt),
+    refusals: typeRefusals(catalogs, ordered, rebuilt),
   };
 }
