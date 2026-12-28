@@ -56,7 +56,7 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
     ...removedFacts(from, unrebuiltFrom),
     ...removedFacts(to, unrebuiltTo),
   ]);
-  return emit(foreignKeysAround(renamed, catalogs), catalogs);
+  return emit(foreignKeysAround(renamed, catalogs), catalogs, rebuilt);
 }
 
 /** The facts of `catalog` that `kept` leaves out. */

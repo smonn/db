@@ -87,6 +87,7 @@ describe("diff with renames", () => {
       hazards: [],
       hints: [],
       scans: [],
+      refusals: [],
     });
   });
 });
