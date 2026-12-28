@@ -24,8 +24,8 @@ export type TypeTarget = {
   "rename enum label": "enum";
   "rename domain": "domain";
   "rename domain check": "domain check";
-  "rename replaced type": "enum" | "domain";
-  "drop replaced type": "enum" | "domain";
+  "rename type aside": "enum" | "domain";
+  "drop type aside": "enum" | "domain";
 };
 
 type TypeCarries = {
@@ -37,9 +37,9 @@ type TypeCarries = {
   "rename domain": { readonly rename: DomainRename };
   /** The check's name before the rename; its fact is the `to` catalog's. */
   "rename domain check": { readonly was: string };
-  /** The name the old type takes while the table of its name is created, and drops under. */
-  "rename replaced type": { readonly aside: string };
-  "drop replaced type": { readonly aside: string };
+  /** The name the old type takes while a new enum or a table takes its own, and drops under. */
+  "rename type aside": { readonly aside: string };
+  "drop type aside": { readonly aside: string };
 };
 
 export type DerivedTarget = {
@@ -86,8 +86,6 @@ export type Swap = {
 export type Compared = Catalogs & { readonly swaps: ReadonlyMap<string, Swap> };
 
 export type SwapTarget = {
-  "rename enum aside": "enum";
-  "drop enum aside": "enum";
   "swap retype": "column";
 };
 

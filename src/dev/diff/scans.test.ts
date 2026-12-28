@@ -118,13 +118,12 @@ describe("the scan of each action kind", () => {
       "drop domain check",
       "drop domain",
       "drop enum",
-      "drop enum aside",
-      "drop replaced type",
+      "drop type aside",
       "drop schema",
     ]);
     expect(kindsOf("retype")).toStrictEqual(["alter type", "swap retype"]);
     expect(kindsOf("remove")).toStrictEqual(["drop expression"]);
-    expect(kindsOf("rename")).toStrictEqual(["rename enum aside", "rename replaced type"]);
+    expect(kindsOf("rename")).toStrictEqual(["rename type aside"]);
     expect(kindsOf("none")).toStrictEqual([
       "rename table",
       "rename column",

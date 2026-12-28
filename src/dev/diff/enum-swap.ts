@@ -1,12 +1,5 @@
 import { nameWithSuffix, quoteIdentifier } from "../../runtime/internal/index.ts";
-import {
-  elementOf,
-  parentOf,
-  qualified,
-  typeName,
-  type Catalog,
-  type Key,
-} from "../catalog/index.ts";
+import { elementOf, parentOf, typeName, type Catalog, type Key } from "../catalog/index.ts";
 import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
 import type { Catalogs, Compared, Steps, Swap, SwapTarget } from "./steps.ts";
@@ -79,19 +72,8 @@ function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
   return [...catalog.values()].filter((fact) => fact.parent === schema).map((fact) => fact.name);
 }
 
-/** The statements of a swap beside `create enum`, which creates the new type. */
+/** The retype of a swap. Type steps rename and drop the old type; `create enum` makes the new one. */
 export const SWAP_STEPS: Steps<keyof SwapTarget> = {
-  // The old type only changes name while its columns move off it, so no app code sees it.
-  "rename enum aside": {
-    render: (type, { from }, { swap }) =>
-      `alter type ${qualified(type, from)} rename to ${quoteIdentifier(swap.aside)};`,
-    hazards: () => [],
-  },
-  "drop enum aside": {
-    render: (type, { from }, { swap }) =>
-      `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(swap.aside)};`,
-    hazards: () => [],
-  },
   // No cast joins two enums, but text reaches both. An `alter type` to an enum writes the same cast.
   "swap retype": {
     render: (column, { to }) => {
