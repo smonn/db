@@ -1,16 +1,19 @@
 import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
 import type { Connect, Driver, MigrationFile, Queryable } from "../../runtime/ports/index.ts";
+import { keyAt } from "../catalog/index.ts";
 import { diff, renameSql, type Scan } from "../diff/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { blockerMessage, DEV_WORDING, type Blocker } from "./blockers.ts";
 import { blockersIn, diffToShadow, type DevDiffTarget } from "./dev-diff.ts";
+import type { ReplayBlockers } from "./replay-in-shadow.ts";
 
 export type ReplayBlockersTarget = DevDiffTarget & {
   /** The Dev database, on the Dev lock's connection, which also creates the Shadow. */
   readonly driver: Driver;
   readonly connect: Connect;
   readonly shadowOptions: ShadowOptions;
+  readonly replayBlockers: ReplayBlockers;
 };
 
 /**
@@ -18,7 +21,8 @@ export type ReplayBlockersTarget = DevDiffTarget & {
  * Unmodeled object that only the Dev database holds (#918). An object the `applied` files built
  * is theirs: a later file may drop it, and `migrate` would run that file as written.
  *
- * The scans come from the diff a Shadow holding only `applied` makes to the files' Shadow, so
+ * The endpoint scan adds blockers such as views to those found during replay. It diffs a
+ * Shadow holding only `applied` against the files' Shadow, so
  * Modeled drift on the Dev database, which the replay leaves alone, scans nothing. That Shadow is
  * built only when the cheaper scan of the Dev database's own diff finds a blocker.
  */
@@ -26,13 +30,36 @@ export async function refuseReplayBlockers(
   target: ReplayBlockersTarget,
   applied: readonly MigrationFile[],
 ): Promise<void> {
-  const { driver } = target;
+  // A hand edit can omit a declared rename. Scan the endpoints without that rename.
+  const declared =
+    target.replayBlockers.length === 0
+      ? target.declared
+      : target.declared.filter((rename) => {
+          if (rename.kind === "table") return target.shadow.has(keyAt(rename.schema, rename.name));
+          if (rename.kind === "column")
+            return target.shadow.has(keyAt(rename.schema, rename.table, rename.name));
+          return true;
+        });
+  const others = await additionalBlockers({ ...target, declared }, applied);
+  const message = blockerMessage([...target.replayBlockers, ...others], DEV_WORDING);
+  if (message !== undefined) throw new UnmodeledBlockerError(message);
+}
+
+async function additionalBlockers(
+  target: ReplayBlockersTarget,
+  applied: readonly MigrationFile[],
+): Promise<readonly Blocker[]> {
+  const { driver, replayBlockers } = target;
   const dev = await driver.transaction(async (tx) => {
     const { renames, scans } = await endpointScans(tx, target);
     return { renames, candidates: await blockersIn(tx, [...renames, ...scans]) };
   });
-  if (dev.candidates.length === 0) return;
-  const devOnly = await withShadowDatabases(
+  const additional = ({ target: name, blocker }: Blocker) =>
+    !replayBlockers.some(
+      (b) => b.blocker === blocker && name.startsWith(`table column ${b.original}, which it `),
+    );
+  if (!dev.candidates.some((candidate) => additional(candidate))) return [];
+  return withShadowDatabases(
     driver,
     target.connect,
     async ({ shadow }) => {
@@ -47,12 +74,10 @@ export async function refuseReplayBlockers(
       });
       const onDev = await driver.transaction((tx) => blockersIn(tx, [...dev.renames, ...scans]));
       const ownedKeys = new Set(owned.map((blocker) => key(blocker)));
-      return onDev.filter((blocker) => !ownedKeys.has(key(blocker)));
+      return onDev.filter((blocker) => additional(blocker) && !ownedKeys.has(key(blocker)));
     },
     target.shadowOptions,
   );
-  const message = blockerMessage(devOnly, DEV_WORDING);
-  if (message !== undefined) throw new UnmodeledBlockerError(message);
 }
 
 async function endpointScans(tx: Queryable, target: DevDiffTarget) {
