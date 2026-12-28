@@ -4,7 +4,7 @@
 
 ## Why this is out of scope
 
-The adapter kept `fetch_types` on because postgres.js 3 hung on a cold `reserve()` without it. postgres.js 4.3.0, which the peer range now requires, settles `reserve()` and `begin` on a cold pool with `fetch_types: false`.
+The adapter kept `fetch_types` on because postgres.js 3 hung on a cold `reserve()` without it. postgres.js 4.3.0 and later, which the peer range requires, settle `reserve()` and `begin` on a cold pool with `fetch_types: false`.
 
 Turning it off would now save only a little. v4 loads the catalog when a query first meets a type it doesn't know, not on every connect. It would also change what raw `sql` returns, just after the v4 breaking release:
 
