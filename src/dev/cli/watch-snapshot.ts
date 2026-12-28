@@ -104,6 +104,10 @@ function stamp(path: string): Stamp {
 }
 
 function writtenSince(file: string, time: number): boolean {
-  const stat = statSync(file, { throwIfNoEntry: false });
-  return stat !== undefined && stat.ctimeMs >= time;
+  try {
+    return statSync(file).ctimeMs >= time;
+  } catch {
+    // Missing or unreadable, as `stamp` counts it.
+  }
+  return false;
 }

@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { QueryResult } from "../../runtime/ports/index.ts";
@@ -87,6 +87,21 @@ describe("watch's directories", () => {
       folders.parent,
       folders.migrations,
     ]);
+  });
+
+  it("reports a run that reached a module it can't stat, and counts the module as missing", async () => {
+    const loop = join(folders.app, "loop.ts");
+    symlinkSync(loop, loop);
+    const generate = vi.fn<typeof generateFromCatalog>(keepCurrent);
+    const { runs } = await folders.start({
+      load: () => Promise.resolve(loaded(join(folders.app, "definition.ts"), loop)),
+      generate,
+    });
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(runs.map(({ ok }) => ok)).toStrictEqual([true]);
   });
 
   it("skips an event on a current.sql that generate kept and nobody changed since", async () => {
