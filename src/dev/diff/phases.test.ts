@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { ActionKind } from "./steps.ts";
+import type { StatementKind } from "./steps.ts";
 import { PLACES, type PlaceTable } from "./phases.ts";
 
 /** A kind the diff doesn't have yet, such as a view rename. */
-type Future = ActionKind | "rename view";
+type Future = StatementKind | "rename view";
 
 describe("the place of each action kind", () => {
   it("fails to compile until a new kind names its phase", () => {

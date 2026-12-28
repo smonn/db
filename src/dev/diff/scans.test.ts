@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
-import type { ActionKind } from "./steps.ts";
+import type { StatementKind } from "./steps.ts";
 import { diff } from "./diff.ts";
 import { SCANS, type ScanTable } from "./scans.ts";
 
 /** A kind the diff doesn't have yet, such as a view drop. */
-type Future = ActionKind | "drop view";
+type Future = StatementKind | "drop view";
 
 const text = { type: "text", notNull: false };
 const code = { base: "text", default: null, defaultVolatile: false, notNull: false };

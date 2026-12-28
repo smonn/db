@@ -1,9 +1,9 @@
 import { nameWithSuffix, quoteIdentifier } from "../../runtime/internal/index.ts";
 import {
-  elementOf,
   parentOf,
   qualified,
   typeName,
+  unchangedFacts,
   type Catalog,
   type Key,
 } from "../catalog/index.ts";
@@ -11,11 +11,10 @@ import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
 import type { Catalogs, Steps, Swap, SwapTarget } from "./steps.ts";
 
-type EnumFact = FactOf<"enum">;
-
 /** The enum swaps between two catalogs, keyed by the type's name as a column's `type` spells it. */
 export function enumSwaps(catalogs: Catalogs): ReadonlyMap<string, Swap> {
   const swaps = new Map<string, Swap>();
+  const domains = unchangedFacts(catalogs.from, catalogs.to, "domain").map(([domain]) => domain);
   for (const [key, before] of catalogs.from) {
     const after = catalogs.to.get(key);
     if (before.kind !== "enum" || after?.kind !== "enum") continue;
@@ -24,29 +23,16 @@ export function enumSwaps(catalogs: Catalogs): ReadonlyMap<string, Swap> {
     const chosen = [...swaps.values()]
       .filter((swap) => swap.before.parent === before.parent)
       .map((swap) => swap.aside);
-    swaps.set(typeName(parentOf(catalogs.from, before).name, before.name), {
+    const type = typeName(parentOf(catalogs.from, before).name, before.name);
+    swaps.set(type, {
       before,
       after,
       aside: asideName(before, [catalogs.from, catalogs.to], chosen),
       removesLabel: before.payload.labels.some((label) => !after.payload.labels.includes(label)),
+      domains: domains.filter((domain) => domain.payload.base === type),
     });
   }
   return swaps;
-}
-
-/** The swap of the enum `before`, or `undefined` when `ADD VALUE` reaches its new labels. */
-export function enumSwap(before: EnumFact, catalogs: Catalogs): Swap | undefined {
-  return enumSwaps(catalogs).get(typeName(parentOf(catalogs.from, before).name, before.name));
-}
-
-/** The swap that retypes a column of `type`, an enum or an array of one, if any. */
-export function swapOf(type: string, catalogs: Catalogs): Swap | undefined {
-  return swapAmong(enumSwaps(catalogs), type);
-}
-
-/** As `swapOf`, from swaps already computed. */
-export function swapAmong(swaps: ReadonlyMap<string, Swap>, type: string): Swap | undefined {
-  return swaps.get(elementOf(type) ?? type);
 }
 
 /** Whether `labels` keep their relative order in `next`, so `ADD VALUE` can reach it. */

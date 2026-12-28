@@ -3,6 +3,8 @@ import type {
   ColumnRename,
   DomainRename,
   EnumRename,
+  GeneratedPayload,
+  Key,
   LabelRename,
   TableRename,
 } from "../catalog/index.ts";
@@ -28,6 +30,9 @@ export type TypeTarget = {
 };
 
 type TypeCarries = {
+  /** The type of the other kind that takes the name, if any. */
+  "drop enum": { readonly becomes: FactOf<"domain"> | undefined };
+  "drop domain": { readonly becomes: FactOf<"enum"> | undefined };
   /** The enum as the `from` catalog has it, and the label to add to it. */
   "add enum value": { readonly before: FactOf<"enum">; readonly label: string };
   /** The renamed type's fact is the `from` catalog's, which already holds the renamed type. */
@@ -62,10 +67,28 @@ export type ColumnTarget = {
   "alter type": "column";
 };
 
-type ColumnCarries = {
-  /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-  "alter type": { readonly before: FactOf<"column"> };
+/** A column `ALTER COLUMN` can't convert, as the add after its drop brings it back. */
+export type Returning = {
+  readonly column: FactOf<"column">;
+  /** How the column stores its new expression, or `undefined` when it comes back plain. */
+  readonly storage: GeneratedPayload["storage"] | undefined;
 };
+
+type ColumnCarries = {
+  /** What the plan adds back in the column's place, or `undefined` when the column is gone. */
+  "drop generated column": { readonly back: Returning | undefined };
+  "drop column": { readonly back: Returning | undefined };
+  "alter type": {
+    /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
+    readonly before: FactOf<"column">;
+    /** The ` using` clause the retype needs, or `""`. */
+    readonly using: string;
+    readonly stored: StaysStored;
+  };
+};
+
+/** Whether both catalogs have the column stored generated, which Postgres won't retype with `USING`. */
+type StaysStored = boolean;
 
 /**
  * An enum whose labels `ADD VALUE` can't reach, since one was removed or moved: the old type
@@ -79,6 +102,8 @@ export type Swap = {
   readonly aside: string;
   /** Whether a label is gone, so a row holding it can't convert. */
   readonly removesLabel: boolean;
+  /** The domains over the enum that both catalogs hold, as `from` has them. */
+  readonly domains: readonly FactOf<"domain">[];
 };
 
 export type SwapTarget = {
@@ -87,7 +112,16 @@ export type SwapTarget = {
   "swap retype": "column";
 };
 
-type SwapCarries = { readonly [A in keyof SwapTarget]: { readonly swap: Swap } };
+type SwapCarries = {
+  "rename enum aside": { readonly swap: Swap };
+  "drop enum aside": { readonly swap: Swap };
+  "swap retype": { readonly swap: Swap; readonly stored: StaysStored };
+};
+
+/** How a column both catalogs hold changes type: the action that retypes it, without its fact. */
+export type Retype = {
+  [K in "alter type" | "swap retype"]: { readonly kind: K } & (ColumnCarries & SwapCarries)[K];
+}["alter type" | "swap retype"];
 
 type Target = SwapTarget &
   TypeTarget &
@@ -95,6 +129,7 @@ type Target = SwapTarget &
   ColumnTarget & {
     "rename table": "table";
     "rename column": "column";
+    "alter domain base": "domain";
     "drop foreign key": "foreign key";
     "drop unique": "unique";
     "drop index": "index";
@@ -118,7 +153,10 @@ type Target = SwapTarget &
     "add foreign key": "foreign key";
   };
 
-export type ActionKind = keyof Target;
+type ActionKind = keyof Target;
+
+/** The kinds that write SQL. Postgres has no statement for the rest, which only a refusal reads. */
+export type StatementKind = Exclude<ActionKind, "alter domain base">;
 
 /** What an action needs beyond its fact. */
 type Carries = SwapCarries &
@@ -128,6 +166,8 @@ type Carries = SwapCarries &
     /** The renamed object's fact is the `from` catalog's, which already holds the renamed object. */
     "rename table": { readonly rename: TableRename };
     "rename column": { readonly rename: ColumnRename };
+    /** The domain as the `from` catalog has it. */
+    "alter domain base": { readonly before: FactOf<"domain"> };
   };
 
 /**
@@ -142,11 +182,33 @@ export type Action<A extends ActionKind = ActionKind> = {
 
 export type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 
-type Step<A extends ActionKind> = {
+/**
+ * The catalogs with what `decide` settled from them, for building the actions. Nothing that reads
+ * an action takes this: an action carries the decision behind it.
+ */
+export type Decided = Catalogs & {
+  /** By the type's name as a column's `type` spells it. */
+  readonly swaps: ReadonlyMap<string, Swap>;
+  readonly replaced: ReadonlyMap<Key, Replaced>;
+  readonly retypes: ReadonlyMap<Key, Retype>;
+  readonly rebuilt: ReadonlyMap<Key, Returning>;
+};
+
+/**
+ * An enum or domain that a table of the same name replaces. A table and a type share one pool of
+ * names, so the table can't be created while the type holds the name, and the type can't drop
+ * while a column still uses it. The type renames to `aside` first and drops last, as in a swap.
+ */
+export type Replaced = {
+  readonly type: FactOf<"enum" | "domain">;
+  readonly aside: string;
+};
+
+type Step<A extends StatementKind> = {
   /** Most steps read only their fact; a step that also needs what its action carries takes the action. */
   readonly render: (fact: FactOf<Target[A]>, catalogs: Catalogs, action: Action<A>) => string;
   /** Classified from the catalogs the action reads, never from the SQL it renders. */
   readonly hazards: (action: Action<A>, catalogs: Catalogs) => OrderedHazards;
 };
 
-export type Steps<K extends ActionKind = ActionKind> = { readonly [A in K]: Step<A> };
+export type Steps<K extends StatementKind = StatementKind> = { readonly [A in K]: Step<A> };

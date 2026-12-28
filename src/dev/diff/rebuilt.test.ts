@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Key } from "../catalog/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
-import { rebuiltColumns, retyped } from "./rebuilt.ts";
+import { decide } from "./decisions.ts";
+import type { Catalogs } from "./steps.ts";
 
 type Spec = { readonly columns?: readonly string[]; readonly type?: string };
 
@@ -18,6 +19,10 @@ function keyOf(catalog: Catalog, kind: string): Key {
   const found = [...catalog].find(([, fact]) => fact.kind === kind);
   if (found === undefined) throw new Error(`no ${kind} fact`);
   return found[0];
+}
+
+function retyped(column: Key, catalogs: Catalogs): boolean {
+  return decide(catalogs).retypes.has(column);
 }
 
 describe("retyped", () => {
@@ -71,9 +76,9 @@ function chain(aGenerated: boolean): Catalog {
 
 describe("rebuiltColumns", () => {
   it("rebuilds a generated column that reads a rebuilt one declared after it, in table order", () => {
-    const rebuilt = rebuiltColumns({ from: chain(false), to: chain(true) });
+    const { rebuilt } = decide({ from: chain(false), to: chain(true) });
 
-    expect([...rebuilt.values()].map((column) => column.name)).toStrictEqual(["g", "a"]);
+    expect([...rebuilt.values()].map(({ column }) => column.name)).toStrictEqual(["g", "a"]);
   });
 });
 

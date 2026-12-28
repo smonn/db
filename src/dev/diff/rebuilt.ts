@@ -1,10 +1,40 @@
 import type { FactOf } from "./statements.ts";
-import { keyAt, type Catalog, type Fact, type Key, unchangedFacts } from "../catalog/index.ts";
-import type { Catalogs, Swap } from "./steps.ts";
-import { enumSwaps, swapAmong } from "./enum-swap.ts";
+import {
+  elementOf,
+  keyAt,
+  type Catalog,
+  type Fact,
+  type Key,
+  unchangedFacts,
+} from "../catalog/index.ts";
+import type { Catalogs, Returning, Retype, Swap } from "./steps.ts";
+import { enumRetypeUsing } from "./enums.ts";
 import { readsOf, storageOf } from "./generation.ts";
 
 type Column = FactOf<"column">;
+
+/** The columns that change type, or keep the name of an enum that swaps (ADR-0023), by key. */
+export function retypedColumns(
+  { from, to }: Catalogs,
+  swaps: ReadonlyMap<string, Swap>,
+  enums: ReadonlySet<string>,
+): ReadonlyMap<Key, Retype> {
+  const retypes = new Map<Key, Retype>();
+  for (const [before, after] of unchangedFacts(from, to, "column")) {
+    const stored = storageOf(from, before) === "stored" && storageOf(to, after) === "stored";
+    const was = before.payload.type;
+    const { type } = after.payload;
+    const swap = swaps.get(elementOf(type) ?? type);
+    const key = keyAt(after.parent, after.name);
+    if (was !== type) {
+      const using = enumRetypeUsing(after.name, was, type, enums);
+      retypes.set(key, { kind: "alter type", before, using, stored });
+    } else if (swap !== undefined) {
+      retypes.set(key, { kind: "swap retype", swap, stored });
+    }
+  }
+  return retypes;
+}
 
 /**
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch
@@ -12,15 +42,17 @@ type Column = FactOf<"column">;
  * generated rebuilds too when a column its expression reads drops, changes type, or rebuilds, since
  * Postgres refuses each under the expression. Keeps catalog order.
  */
-export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
+export function rebuiltColumns(
+  catalogs: Catalogs,
+  retypes: ReadonlyMap<Key, Retype>,
+): ReadonlyMap<Key, Returning> {
   const columns = unchangedFacts(catalogs.from, catalogs.to, "column");
-  const swaps = enumSwaps(catalogs);
   const keys = new Set<Key>();
   for (let grew = true; grew;) {
     grew = false;
     for (const [before, after] of columns) {
       const key = keyAt(after.parent, after.name);
-      if (!keys.has(key) && needsRebuild(catalogs, swaps, [before, after], keys)) {
+      if (!keys.has(key) && needsRebuild(catalogs, retypes, [before, after], keys)) {
         keys.add(key);
         grew = true;
       }
@@ -29,13 +61,16 @@ export function rebuiltColumns(catalogs: Catalogs): ReadonlyMap<Key, Fact> {
   return new Map(
     columns
       .filter(([, after]) => keys.has(keyAt(after.parent, after.name)))
-      .map(([, after]) => [keyAt(after.parent, after.name), after]),
+      .map(([, after]) => [
+        keyAt(after.parent, after.name),
+        { column: after, storage: storageOf(catalogs.to, after) },
+      ]),
   );
 }
 
 function needsRebuild(
   catalogs: Catalogs,
-  swaps: ReadonlyMap<string, Swap>,
+  retypes: ReadonlyMap<Key, Retype>,
   [before, after]: [Column, Column],
   rebuilt: ReadonlySet<Key>,
 ): boolean {
@@ -43,26 +78,7 @@ function needsRebuild(
   const now = storageOf(catalogs.to, after);
   if (was !== now) return !(now === undefined && was === "stored");
   return readsOf(catalogs.from, before).some(
-    (read) =>
-      catalogs.to.get(read)?.kind !== "column" ||
-      changesType(read, catalogs, swaps) ||
-      rebuilt.has(read),
-  );
-}
-
-/** Whether the column changes type, or keeps the name of an enum that swaps (ADR-0023). */
-export function retyped(column: Key, catalogs: Catalogs): boolean {
-  return changesType(column, catalogs, enumSwaps(catalogs));
-}
-
-function changesType(column: Key, catalogs: Catalogs, swaps: ReadonlyMap<string, Swap>): boolean {
-  const before = catalogs.from.get(column);
-  const after = catalogs.to.get(column);
-  return (
-    before?.kind === "column" &&
-    after?.kind === "column" &&
-    (before.payload.type !== after.payload.type ||
-      swapAmong(swaps, after.payload.type) !== undefined)
+    (read) => catalogs.to.get(read)?.kind !== "column" || retypes.has(read) || rebuilt.has(read),
   );
 }
 
@@ -72,10 +88,10 @@ function changesType(column: Key, catalogs: Catalogs, swaps: ReadonlyMap<string,
  */
 export function without(
   catalog: Catalog,
-  rebuilt: ReadonlyMap<Key, Fact>,
+  rebuilt: ReadonlyMap<Key, Returning>,
   columnsNamed: (fact: Fact) => readonly string[],
 ): Catalog {
-  const columns = [...rebuilt.values()];
+  const columns = [...rebuilt.values()].map(({ column }) => column);
   const rebuiltKeys: ReadonlySet<Key | undefined> = new Set(rebuilt.keys());
   return new Map(
     [...catalog].filter(

@@ -1,7 +1,7 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
-import { keyAt, namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
+import { namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
 import { render } from "./actions.ts";
-import type { Action, ActionKind, Catalogs } from "./steps.ts";
+import type { Action, Catalogs, StatementKind } from "./steps.ts";
 
 /**
  * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every
@@ -34,7 +34,7 @@ export type Scan =
   | { readonly walk: "rename"; readonly sql: string };
 
 /** Defaults, identity, NOT NULL, and expression changes never blocked in #372's fixture. */
-export const SCANS: ScanTable<ActionKind> = {
+export const SCANS: ScanTable<StatementKind> = {
   "rename table": "none",
   "rename column": "none",
   "rename enum": "none",
@@ -91,7 +91,7 @@ export const SCANS: ScanTable<ActionKind> = {
  * fact in `from`, which is what the Shadow holds, and a retype's column has the same names in both
  * catalogs. A swap's old type drops under its aside, which its rename gave it.
  */
-export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] {
+export function scansOf(actions: readonly Action<StatementKind>[], catalogs: Catalogs): Scan[] {
   return actions.flatMap((action): Scan[] => {
     const walk = SCANS[action.kind];
     if (walk === "none") return [];
@@ -100,15 +100,15 @@ export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] 
       action.kind === "drop enum aside" || action.kind === "drop replaced type"
         ? asideAddress(action, catalogs.from)
         : addressOf(action.fact, catalogs.from);
-    return [{ walk: rebuilds(action, catalogs) ? "rebuild" : walk, object }];
+    return [{ walk: rebuilds(action) ? "rebuild" : walk, object }];
   });
 }
 
-/** Whether the action drops a column that `to` still holds, which the plan then adds back. */
-function rebuilds({ kind, fact }: Action, { to }: Catalogs): boolean {
+/** Whether the action drops a column that the plan then adds back. */
+function rebuilds(action: Action): boolean {
   return (
-    (kind === "drop column" || kind === "drop generated column") &&
-    to.get(keyAt(fact.parent, fact.name))?.kind === "column"
+    (action.kind === "drop column" || action.kind === "drop generated column") &&
+    action.back !== undefined
   );
 }
 

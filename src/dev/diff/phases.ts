@@ -1,4 +1,4 @@
-import type { Action, ActionKind } from "./steps.ts";
+import type { Action, StatementKind } from "./steps.ts";
 
 /**
  * The phases `order` sorts actions into, in order. `docs/architecture/diff-engine.md` (Ordering)
@@ -41,7 +41,7 @@ export type PlaceTable<K extends string> = { readonly [A in K]: Place };
  * column and is added after every new or retyped column it may read. Keys drop first and add
  * last, so a changed key is rebuilt around the column changes it spans.
  */
-export const PLACES: PlaceTable<ActionKind> = {
+export const PLACES: PlaceTable<StatementKind> = {
   "rename table": ["rename", 0],
   "rename column": ["rename", 2],
   "rename enum": ["rename", 4],
@@ -99,7 +99,7 @@ export const PLACES: PlaceTable<ActionKind> = {
  * new columns follow the Definition. Drops keep the `from` catalog's order and everything else the
  * `to` catalog's.
  */
-export function order(actions: readonly Action[]): Action[] {
+export function order(actions: readonly Action<StatementKind>[]): Action<StatementKind>[] {
   return actions.toSorted((a, b) => {
     const [phaseA, rankA] = PLACES[a.kind];
     const [phaseB, rankB] = PLACES[b.kind];

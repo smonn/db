@@ -1,31 +1,22 @@
-import type { Fact, Key } from "../catalog/index.ts";
-import { asideName, enumSwap, enumSwaps } from "./enum-swap.ts";
+import { keyAt, parentOf, typeName, type Fact, type Key } from "../catalog/index.ts";
+import { asideName } from "./enum-swap.ts";
 import type { HandlingTable } from "./handling.ts";
-import type { FactOf } from "./statements.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Catalogs, Replaced, Swap } from "./steps.ts";
 
 type TypeFact = Extract<Fact, { readonly kind: "enum" | "domain" | "domain check" }>;
 
-/**
- * An enum or domain that a table of the same name replaces. A table and a type share one pool of
- * names, so the table can't be created while the type holds the name, and the type can't drop
- * while a column still uses it. The type renames to `aside` first and drops last, as in a swap.
- */
-export type Replaced = {
-  readonly type: FactOf<"enum" | "domain">;
-  readonly aside: string;
-};
-
 /** The types `to` replaces with a table, by the key they and the table share. */
-export function replacedTypes(catalogs: Catalogs): ReadonlyMap<Key, Replaced> {
+export function replacedTypes(
+  catalogs: Catalogs,
+  swaps: ReadonlyMap<string, Swap>,
+): ReadonlyMap<Key, Replaced> {
   const replaced = new Map<Key, Replaced>();
-  const swaps = [...enumSwaps(catalogs).values()];
   for (const [key, type] of catalogs.from) {
     if (type.kind !== "enum" && type.kind !== "domain") continue;
     if (catalogs.to.get(key)?.kind !== "table") continue;
     // Two long names can shorten to one aside, so each also avoids the asides chosen before it.
     const chosen = [
-      ...swaps.filter(({ before }) => before.parent === type.parent),
+      ...[...swaps.values()].filter(({ before }) => before.parent === type.parent),
       ...[...replaced.values()].filter((other) => other.type.parent === type.parent),
     ].map((other) => other.aside);
     replaced.set(key, { type, aside: asideName(type, [catalogs.from, catalogs.to], chosen) });
@@ -38,14 +29,17 @@ export const TYPE_HANDLING: HandlingTable<TypeFact> = {
   enum: {
     // Postgres refuses to drop a schema that holds a type, so the type drops on its own.
     parentDropCovers: false,
-    drop: (fact) => [{ kind: "drop enum", fact }],
+    drop: (fact, { to }) => {
+      const after = to.get(keyAt(fact.parent, fact.name));
+      return [{ kind: "drop enum", fact, becomes: after?.kind === "domain" ? after : undefined }];
+    },
     parentCreateCovers: false,
     create: (fact) => [{ kind: "create enum", fact }],
     replacedOnChange: false,
     // An added label is one statement. Postgres can't drop or move one, so a removed or moved
     // label swaps the type, and `column.alter` retypes each column that uses it.
-    alter: (before, after, catalogs) => {
-      const swap = enumSwap(before, catalogs);
+    alter: (before, after, { from, swaps }) => {
+      const swap = swaps.get(typeName(parentOf(from, before).name, before.name));
       if (swap !== undefined) {
         return [
           { kind: "rename enum aside", fact: before, swap },
@@ -61,14 +55,18 @@ export const TYPE_HANDLING: HandlingTable<TypeFact> = {
   },
   domain: {
     parentDropCovers: false,
-    drop: (fact) => [{ kind: "drop domain", fact }],
+    drop: (fact, { to }) => {
+      const after = to.get(keyAt(fact.parent, fact.name));
+      return [{ kind: "drop domain", fact, becomes: after?.kind === "enum" ? after : undefined }];
+    },
     parentCreateCovers: false,
     create: (fact) => [{ kind: "create domain", fact }],
     replacedOnChange: false,
-    // No ALTER DOMAIN changes the base, so this skips a changed one; generate's
-    // `refuseTypeChanges` refuses it before the SQL reaches the Shadow.
     alter: (before, after) => {
       const actions: Action[] = [];
+      if (before.payload.base !== after.payload.base) {
+        actions.push({ kind: "alter domain base", fact: after, before });
+      }
       if (before.payload.default !== after.payload.default) {
         actions.push({ kind: "alter domain default", fact: after });
       }

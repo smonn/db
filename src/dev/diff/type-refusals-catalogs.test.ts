@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
 import { relabeled } from "./enums.test-helper.ts";
-import { refuseTypeChanges } from "./type-refusals.ts";
+import { refuseTypeChanges } from "./refusals.test-helper.ts";
 
 const DOMAIN = { base: "text", default: null, defaultVolatile: false, notNull: false };
 
