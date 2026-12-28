@@ -133,7 +133,7 @@ async function watchLocked(options: WiredOptions): Promise<void> {
 }
 
 /**
- * Whether an event at `path` in `directory` starts a run: any event in the migrations folder or
+ * Whether an event at `path` in `directory` prompts a look: any event in the migrations folder or
  * on the folder itself, and in a module folder one on a file of the graph.
  */
 function counts(state: WatchState, migrations: string, directory: string, path: string): boolean {

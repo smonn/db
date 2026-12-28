@@ -31,7 +31,7 @@ type WatchFolders = {
   readonly parent: string;
   /** Starts watch and lets its first run end, unless something holds that up. */
   start(overrides?: Partial<WatchOptions>): Promise<Started>;
-  /** Reports an event in `directory`, whose newest watcher must be open, and lets its run end. */
+  /** Reports an event in `directory`, whose newest watcher must be open, and lets any run it prompts end. */
   change(directory: string, filename: string | null): Promise<void>;
   /** Writes `filename` in `directory`, then reports it as `change` does, or as `reported`. */
   save(directory: string, filename: string, reported?: string | null): Promise<void>;
