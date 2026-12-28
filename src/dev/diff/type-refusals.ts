@@ -1,6 +1,5 @@
 import { qualified, TYPE_ARTICLES } from "../catalog/index.ts";
-import { storageOf } from "./generation.ts";
-import type { ColumnFate, Plan, Swap, TypeFate } from "./plan.ts";
+import type { Plan, Swap, TypeFate } from "./plan.ts";
 
 /**
  * A type change no migration generate writes can make. A hand edit is the way through, so generate
@@ -13,18 +12,15 @@ export type Refusal = {
 };
 
 /**
- * Refuses a name that switches between an enum and a domain, a domain's changed base type, an enum
- * swap under a domain that stays (ADR-0023), and a retype with `USING` of a stored generated column.
+ * Refuses a name that switches between an enum and a domain, a domain's changed base type, and an
+ * enum swap under a domain that stays (ADR-0023).
  */
 export function refusalsOf(plan: Plan): Refusal[] {
   const types = [...plan.types.values()];
   const swaps = types.filter((fate) => fate.fate === "swapped");
-  const stored = [...plan.columns.values()].filter((fate) => isStoredThroughout(fate, plan));
   return [
     ...types.flatMap((fate) => refusedType(fate, plan)),
     ...swaps.flatMap((swap) => swapUnderDomains(swap, types, plan)),
-    ...swaps.flatMap((swap) => swapUnderGeneratedColumns(swap, stored, plan)),
-    ...stored.flatMap((fate) => usingOnGeneratedColumn(fate, plan)),
   ];
 }
 
@@ -72,37 +68,4 @@ function swapUnderDomains(swap: Swap, types: readonly TypeFate[], { from }: Plan
       byHand: `write this one by hand, dropping each domain before the swap and creating it again after, or drop the domains in an earlier migration.`,
     },
   ];
-}
-
-/** The swap retypes with `USING`, which Postgres rejects on a stored generated column. */
-function swapUnderGeneratedColumns(
-  swap: Swap,
-  stored: readonly ColumnFate[],
-  { from }: Plan,
-): Refusal[] {
-  const columns = stored.filter((fate) => fate.fate === "swapped" && fate.swap === swap);
-  if (columns.length === 0) return [];
-  return [
-    {
-      reason: `Generate can't remove or reorder a label of the enum ${qualified(swap.before, from)} while a stored generated column has its type: ${columns.map(({ before }) => qualified(before, from)).join(", ")}. Postgres can't retype a generated column with USING, which the swap needs`,
-      byHand: `write this one by hand, dropping each column before the swap and adding it again after, or drop the columns in an earlier migration.`,
-    },
-  ];
-}
-
-/** A retype to an enum writes `USING`, as the swap does (#603). */
-function usingOnGeneratedColumn(fate: ColumnFate, { from }: Plan): Refusal[] {
-  if (fate.fate !== "retyped" || !fate.throughText) return [];
-  const { before, after } = fate;
-  return [
-    {
-      reason: `Generate can't retype the stored generated column ${qualified(before, from)} from ${before.payload.type} to ${after.payload.type}: Postgres can't retype a generated column with USING, which a retype to an enum needs`,
-      byHand: `write this one by hand, dropping the column and adding it again with its new type, or drop it in an earlier migration.`,
-    },
-  ];
-}
-
-/** Whether both catalogs store the column's expression, so it loses none before a retype. */
-function isStoredThroughout(fate: ColumnFate, { from, to }: Plan): boolean {
-  return storageOf(from, fate.before) === "stored" && storageOf(to, fate.before) === "stored";
 }

@@ -13,3 +13,11 @@ export function refuseTypeChanges(
     against === "shadow" ? `${reason}. Generate wrote no migration: ${byHand}` : reason,
   );
 }
+
+/** The columns the diff drops and adds back, as its scans name them, once it refuses nothing. */
+export function rebuiltColumns({ from, to }: Catalogs): string[] {
+  refuseTypeChanges({ from, to });
+  return diff(from, to).scans.flatMap((scan) =>
+    scan.walk === "rebuild" ? [scan.object.names.join(".")] : [],
+  );
+}

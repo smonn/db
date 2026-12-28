@@ -29,7 +29,7 @@ insert into public.users (mood) values ('c'), ('a');
 `;
   const reordered = defineEnum(["c", "b", "a"]);
 
-  it("refuses a column the swap would retype, which Postgres can't do with USING", async () => {
+  it("rebuilds a column of the enum that reads nothing the swap retypes", async () => {
     const kept = defineDatabase({
       public: {
         mood: reordered,
@@ -40,9 +40,54 @@ insert into public.users (mood) values ('c'), ('a');
       },
     });
 
-    await expect(run(await committed(MOOD), kept)).rejects.toThrow(
-      `Generate can't remove or reorder a label of the enum "public"."mood" while a stored generated column has its type: "public"."users"."fixed".`,
+    const result = await run(await committed(MOOD), kept);
+
+    expect(result.sql).toContain(`alter table "public"."users" drop column "fixed";`);
+    expect(result.hazards.map(({ kind }) => kind)).not.toContain("data_loss");
+    const { rows } = await db.driver.query("select fixed::text as fixed from public.users");
+    expect(rows.map((row) => row["fixed"])).toStrictEqual(["a", "a"]);
+  });
+
+  it("rebuilds the unique, index, and foreign key on the column with it", async () => {
+    const users = defineTable(
+      (c) => ({
+        id: c.integer(),
+        fixed: c.enum(reordered).unique().generatedAs(),
+      }),
+      (t) => ({
+        generated: {
+          fixed: sql`case when ${t.id} = 1 then 'a'::public.mood else 'b'::public.mood end`,
+        },
+        indexes: [{ columns: [t.fixed], name: "users_fixed" }],
+      }),
     );
+    const pets = defineTable((c) => ({
+      fixed: c.enum(reordered).references(() => users.columns.fixed),
+    }));
+    const start = `create type public.mood as enum ('a', 'b', 'c');
+create table public.users (
+  id integer,
+  fixed public.mood unique generated always as (case when id = 1 then 'a'::public.mood else 'b'::public.mood end) stored
+);
+create index users_fixed on public.users (fixed);
+create table public.pets (fixed public.mood references public.users (fixed));
+insert into public.users (id) values (1), (2);
+insert into public.pets (fixed) values ('b');
+`;
+
+    const result = await run(
+      await committed(start),
+      defineDatabase({ public: { mood: reordered, users, pets } }),
+    );
+
+    const added = String(result.sql).slice(String(result.sql).indexOf(`add column "fixed"`));
+    expect(added).toContain(`add constraint "users_fixed_key" unique ("fixed");`);
+    expect(added).toContain(`create index "users_fixed" on "public"."users" ("fixed");`);
+    expect(added).toContain(`add constraint "pets_fixed_fkey" foreign key ("fixed")`);
+    const { rows } = await db.driver.query(
+      "select u.id from public.pets p join public.users u using (fixed)",
+    );
+    expect(rows).toStrictEqual([{ id: 2 }]);
   });
 
   it("rebuilds a column that reads a column the swap retypes", async () => {
@@ -96,7 +141,7 @@ describe("a retype to an enum under a stored generated column", () => {
 create table public.users (label text, code text generated always as ('a') stored);
 `;
 
-  it("refuses one from text, since Postgres can't retype a generated column with USING", async () => {
+  it("rebuilds one from text, since Postgres can't retype a generated column with USING", async () => {
     const retyped = defineDatabase({
       public: {
         mood,
@@ -107,8 +152,11 @@ create table public.users (label text, code text generated always as ('a') store
       },
     });
 
-    await expect(run(await committed(START), retyped)).rejects.toThrow(
-      `Generate can't retype the stored generated column "public"."users"."code" from text to public.mood: Postgres can't retype a generated column with USING, which a retype to an enum needs. Generate wrote no migration: write this one by hand, dropping the column and adding it again with its new type, or drop it in an earlier migration.`,
+    const result = await run(await committed(START), retyped);
+
+    expect(result.sql).toContain(`alter table "public"."users" drop column "code";`);
+    expect(result.sql).toContain(
+      `alter table "public"."users" add column "code" public.mood generated always as`,
     );
   });
 

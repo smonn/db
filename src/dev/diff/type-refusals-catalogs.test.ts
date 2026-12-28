@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
 import { relabeled } from "./enums.test-helper.ts";
-import { refuseTypeChanges } from "./refusals.test-helper.ts";
+import { rebuiltColumns, refuseTypeChanges } from "./refusals.test-helper.ts";
 
 const DOMAIN = { base: "text", default: null, defaultVolatile: false, notNull: false };
 
@@ -56,7 +56,7 @@ describe("refuseTypeChanges beside an enum swap", () => {
     expect(refusing(from, to)).not.toThrow();
   });
 
-  it("refuses a stored generated column of the enum", () => {
+  it("rebuilds a stored generated column of the enum", () => {
     const [from, to] = swap((builder) => {
       builder.column("public", "users", "feeling", { type: "public.mood", notNull: false });
       builder.columnGenerated("public", "users", "feeling", {
@@ -66,7 +66,7 @@ describe("refuseTypeChanges beside an enum swap", () => {
       });
     });
 
-    expect(refusing(from, to)).toThrow(/while a stored generated column has its type/u);
+    expect(rebuiltColumns({ from, to })).toStrictEqual(["public.users.feeling"]);
   });
 
   it("leaves a stored generated column that reads a column the swap retypes, which the diff rebuilds", () => {
@@ -130,18 +130,6 @@ describe("refuseTypeChanges against the Dev database", () => {
       () =>
         swap((builder) => {
           builder.domain("public", "code", { ...DOMAIN, base: "public.mood" });
-        }),
-    ],
-    [
-      "a stored generated column of a swapped enum",
-      () =>
-        swap((builder) => {
-          builder.column("public", "users", "feeling", { type: "public.mood", notNull: false });
-          builder.columnGenerated("public", "users", "feeling", {
-            expression: "'a'::public.mood",
-            storage: "stored",
-            reads: [],
-          });
         }),
     ],
   ])(

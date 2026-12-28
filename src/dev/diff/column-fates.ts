@@ -5,6 +5,7 @@ import type { Catalogs, ColumnFate, Pair, TypeFate } from "./plan.ts";
 import type { FactOf } from "./statements.ts";
 
 type Column = FactOf<"column">;
+type InPlace = Extract<ColumnFate, { readonly fate: "kept" | "retyped" | "swapped" }>;
 
 /** The fate of each column `from` holds, given what happens to the types. */
 export function columnFates(
@@ -20,7 +21,7 @@ export function columnFates(
     if (after?.kind !== "column") fates.set(key, { fate: "dropped", before });
     else if (switchesStorage(before, after, catalogs))
       fates.set(key, rebuild(before, after, catalogs));
-    else fates.set(key, typeChange(before, after));
+    else fates.set(key, rebuildOverUsing(typeChange(before, after), catalogs));
   }
   rebuildReaders(fates, catalogs);
   return fates;
@@ -30,7 +31,7 @@ export function columnFates(
 function typeChanges(
   { from, to }: Catalogs,
   types: ReadonlyMap<Key, TypeFate>,
-): (before: Column, after: Column) => ColumnFate {
+): (before: Column, after: Column) => InPlace {
   const swaps = new Map(
     [...types.values()]
       .filter((fate) => fate.fate === "swapped")
@@ -48,6 +49,20 @@ function typeChanges(
       ? { fate: "kept", before, after }
       : { fate: "swapped", before, after, swap };
   };
+}
+
+/**
+ * `fate`, or a rebuild when it retypes a column that stays stored generated with `USING`, which
+ * Postgres rejects there. Its values recompute, so the drop loses none.
+ */
+function rebuildOverUsing(fate: InPlace, catalogs: Catalogs): ColumnFate {
+  const casts = fate.fate === "swapped" || (fate.fate === "retyped" && fate.throughText);
+  const { before, after } = fate;
+  return casts &&
+    storageOf(catalogs.from, before) === "stored" &&
+    storageOf(catalogs.to, after) === "stored"
+    ? rebuild(before, after, catalogs)
+    : fate;
 }
 
 /**
