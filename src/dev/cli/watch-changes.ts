@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { CURRENT_FILENAME, writeCurrent } from "../../runtime/internal/index.ts";
 import type { FileSystem } from "../../runtime/ports/index.ts";
 import type { GeneratedFiles } from "../generate/index.ts";
-import { changedPaths, takeSnapshot, withModules, type WatchSnapshot } from "./watch-snapshot.ts";
+import { afterRun, changedPaths, takeSnapshot, type WatchSnapshot } from "./watch-snapshot.ts";
 
 export type WatchChanges = {
   /**
@@ -52,7 +52,7 @@ export function watchChanges(
       return "unchanged";
     },
     async ran(files, generated) {
-      seen = withModules(looked, files);
+      seen = afterRun(looked, files, migrations);
       written = generated === undefined ? UNKNOWN : await contentAfter(generated, before);
     },
   };

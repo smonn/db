@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { changedPaths, takeSnapshot, withModules, type WatchSnapshot } from "./watch-snapshot.ts";
+import { afterRun, changedPaths, takeSnapshot, type WatchSnapshot } from "./watch-snapshot.ts";
 
 let root: string;
 let users: string;
@@ -32,6 +32,11 @@ afterEach(() => {
 });
 
 const take = (): WatchSnapshot => takeSnapshot([users], migrations);
+
+/** Saves the content every file starts with, until the file's clock has passed `time`. */
+function saveAfter(path: string, time: number): void {
+  while (statSync(path).ctimeMs <= time) writeFileSync(path, "a");
+}
 
 /** The paths that `change` changes. */
 function changedBy(change: () => void): string[] {
@@ -55,11 +60,8 @@ describe("changedPaths", () => {
   });
 
   it("names a file saved again with the content it had", () => {
-    const { ctimeNs } = statSync(users, { bigint: true });
-
     const changed = changedBy(() => {
-      // A coarse clock can give two quick saves one time.
-      while (statSync(users, { bigint: true }).ctimeNs === ctimeNs) writeFileSync(users, "a");
+      saveAfter(users, statSync(users).ctimeMs);
     });
 
     expect(changed).toStrictEqual([users]);
@@ -94,7 +96,6 @@ describe("changedPaths", () => {
     const changed = changedBy(() => {
       const next = join(root, "next");
       mkdirSync(next);
-      rmSync(migrations, { recursive: true });
       renameSync(next, migrations);
     });
 
@@ -132,12 +133,16 @@ describe("changedPaths", () => {
   });
 });
 
-/** The paths changed since `snapshot`, once a load named `files` as the module graph. */
+/** The paths changed since `snapshot`, once a run loaded `files`. */
 function changedSince(snapshot: WatchSnapshot, files: readonly string[]): string[] {
-  return changedPaths(withModules(snapshot, files), takeSnapshot(files, migrations), migrations);
+  return changedPaths(
+    afterRun(snapshot, files, migrations),
+    takeSnapshot(files, migrations),
+    migrations,
+  );
 }
 
-describe("withModules", () => {
+describe("afterRun", () => {
   it("keeps the state a known module had before the load", () => {
     const before = take();
     writeFileSync(users, "b");
@@ -151,7 +156,7 @@ describe("withModules", () => {
     writeFileSync(posts, "a");
     writeFileSync(tags, "a");
     const before = { ...take(), takenAt: statSync(tags).ctimeMs + 1 };
-    while (statSync(tags).ctimeMs < before.takenAt) writeFileSync(tags, "b");
+    saveAfter(tags, before.takenAt);
 
     expect(changedSince(before, [users, posts, tags])).toStrictEqual([tags]);
   });
@@ -169,7 +174,7 @@ describe("withModules", () => {
     const before = take();
     expect(changedSince(before, [users, gone])).toStrictEqual([]);
 
-    const known = withModules(before, [users, gone]);
+    const known = afterRun(before, [users, gone], migrations);
     writeFileSync(gone, "a");
 
     expect(changedPaths(known, takeSnapshot([users, gone], migrations), migrations)).toStrictEqual([

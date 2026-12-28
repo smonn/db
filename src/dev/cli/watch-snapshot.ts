@@ -33,14 +33,20 @@ export function takeSnapshot(files: Iterable<string>, migrations: string): Watch
 }
 
 /**
- * `snapshot` with `files` as its module graph, once a load has told what that is. A file it didn't
- * have yet counts as changed if it was written since, as the load may have read it before that.
+ * `snapshot` completed with what a run found: `files` as its module graph, and the migrations
+ * folder if the run made it. A file it didn't have yet counts as changed if it was written since,
+ * as the load may have read it before that.
  */
-export function withModules(snapshot: WatchSnapshot, files: Iterable<string>): WatchSnapshot {
+export function afterRun(
+  snapshot: WatchSnapshot,
+  files: Iterable<string>,
+  migrations: string,
+): WatchSnapshot {
   const { modules, takenAt } = snapshot;
   const stampNew = (file: string): Stamp => (writtenSince(file, takenAt) ? CHANGED : stamp(file));
   return {
     ...snapshot,
+    folder: snapshot.folder ?? stamp(migrations),
     modules: new Map(
       [...files].map((file) => [file, modules.has(file) ? modules.get(file) : stampNew(file)]),
     ),

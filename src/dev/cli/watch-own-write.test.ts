@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { writeCurrent } from "../../runtime/internal/index.ts";
@@ -98,6 +98,25 @@ describe("watch's own write to current.sql", () => {
     await untilRuns(runs, 2);
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [currentPath()]]);
+  });
+
+  it("doesn't hide a new folder in place of the one the run just made", async () => {
+    rmSync(folders.migrations, { recursive: true });
+    const generate = vi.fn<typeof generateFromCatalog>(() => {
+      mkdirSync(folders.migrations, { recursive: true });
+      return write();
+    });
+    const { runs } = await folders.start({ fileSystem: disk, generate });
+    await untilRuns(runs, 1);
+    const next = join(folders.app, "next");
+    mkdirSync(next);
+    writeFileSync(join(next, "current.sql"), content);
+    rmSync(folders.migrations, { recursive: true });
+    renameSync(next, folders.migrations);
+
+    await untilRuns(runs, 2);
+
+    expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [folders.migrations]]);
   });
 
   it("starts no run when the catch-up after it failed", async () => {
