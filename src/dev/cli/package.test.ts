@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadDefinitionInWorker } from "./definition-loader.ts";
 import { repo, run, usePackedPackage } from "./packed-package.test-helper.ts";
 import { topLevelEffects } from "./top-level-effects.test-helper.ts";
 
@@ -92,7 +93,8 @@ function exportsOf(specifier: string, cwd: string): string {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "smonn-db-package-"));
+  // The resolve hook reports real paths, and macOS links the temp folder elsewhere.
+  dir = await realpath(await mkdtemp(join(tmpdir(), "smonn-db-package-")));
   project = join(dir, "project");
   await mkdir(join(project, "migrations"), { recursive: true });
   await writeFile(join(project, "package.json"), '{ "private": true, "type": "module" }\n');
@@ -158,6 +160,33 @@ describe("the packed package", () => {
     );
 
     expect(() => run(join(repo, "node_modules/.bin/tsc"), [], project)).not.toThrow();
+  });
+
+  // The built package's check runs deeper than the 10 frames Node keeps by default.
+  it("names the file and line of a mistake that a deep check in the built package finds", async () => {
+    const table = join(project, "deep.ts");
+    await writeFile(
+      table,
+      `import { defineTable, sql } from "@smonn/db";
+
+export const deep = defineTable(
+  (c) => ({ id: c.uuid().primaryKey(), email: c.text() }),
+  (t) => ({ indexes: [{ columns: [t.email], where: sql\`\${t.id} = \${"x"}\` }] }),
+);
+`,
+    );
+    await writeFile(
+      join(project, "deep-db.ts"),
+      `import { defineDatabase } from "@smonn/db";
+import { deep } from "./deep.ts";
+
+export default defineDatabase({ app: { deep } });
+`,
+    );
+
+    await expect(loadDefinitionInWorker(join(project, "deep-db.ts"))).rejects.toThrow(
+      `${relative(process.cwd(), table)}:3: The table's indexes takes column references`,
+    );
   });
 
   it("runs the smonndb bin against a config that imports @smonn/db/dev", async () => {

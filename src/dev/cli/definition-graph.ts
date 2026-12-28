@@ -68,33 +68,43 @@ async function importNamingModule(
   graph: ReadonlySet<string>,
   loader: ModuleLoader,
 ): Promise<unknown> {
+  // A check deep in this package would push the Definition's frame past the 10 that Node keeps.
+  Error.stackTraceLimit = Infinity;
   try {
     return await loader.importDefault(file);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const failing = failingModule(error, graph) ?? file;
-    throw new Error(`${relative(process.cwd(), failing)}: ${message}`, { cause: error });
+    const failing = failingModule(error, graph) ?? { file, line: "" };
+    const where = `${relative(process.cwd(), failing.file)}${failing.line}`;
+    throw new Error(`${where}: ${message}`, { cause: error });
   }
 }
 
+/** Where a stack names a module, and the `:line` it gives there. */
+type Mention = { readonly file: string; readonly at: number; readonly line: string };
+
 /**
- * The module of the graph that `error`'s stack names first: a throw's top frame, as a file URL, or
- * a syntax error's first line, as a path.
+ * The module of the graph that `error`'s stack names first, and the line: a throw's top frame, as a
+ * file URL, or a syntax error's first line, as a path.
  */
-export function failingModule(error: unknown, graph: ReadonlySet<string>): string | undefined {
+export function failingModule(
+  error: unknown,
+  graph: ReadonlySet<string>,
+): { readonly file: string; readonly line: string } | undefined {
   if (!(error instanceof Error) || typeof error.stack !== "string") return undefined;
   const { stack } = error;
-  const named = [...graph]
-    .map((file) => ({ file, at: firstMention(stack, file) }))
-    .filter(({ at }) => at !== -1)
+  const [named] = [...graph]
+    .flatMap((file) => mentions(stack, file))
     .toSorted((a, b) => a.at - b.at);
-  return named[0]?.file;
+  return named && { file: named.file, line: named.line };
 }
 
-/** Where `stack` first names `file`, as a URL or a path followed by its line, or -1. */
-function firstMention(stack: string, file: string): number {
-  const found = [`${pathToFileURL(file).href}:`, `${file}:`]
-    .map((needle) => stack.indexOf(needle))
-    .filter((at) => at !== -1);
-  return found.length === 0 ? -1 : Math.min(...found);
+/** Where `stack` first names `file` with a line, as a URL and as a path. */
+function mentions(stack: string, file: string): Mention[] {
+  return [`${pathToFileURL(file).href}:`, `${file}:`].flatMap((needle) => {
+    const at = stack.indexOf(needle);
+    // From the needle's colon on.
+    const line = /^:\d+/u.exec(stack.slice(at + needle.length - 1))?.[0];
+    return at === -1 || line === undefined ? [] : [{ file, at, line }];
+  });
 }
