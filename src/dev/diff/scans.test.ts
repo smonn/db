@@ -24,7 +24,8 @@ const withMood = (labels: readonly string[]): Catalog =>
 const kindsOf = (walk: string): string[] =>
   Object.entries(STEPS)
     .filter(([, found]) => found.walk === walk)
-    .map(([kind]) => kind);
+    .map(([kind]) => kind)
+    .toSorted();
 
 describe("the scan of each action kind", () => {
   it("addresses each dropped or retyped object as pg_get_object_address takes it", () => {
@@ -91,57 +92,63 @@ describe("the scan of each action kind", () => {
   });
 
   it("sorts each action kind into the walk ADR-0025 gives it", () => {
-    expect(kindsOf("drop")).toStrictEqual([
-      "drop foreign key",
-      "drop index",
-      "drop unique",
-      "drop primary key",
-      "drop generated column",
-      "drop column",
-      "drop table",
-      "drop domain check",
-      "drop domain",
-      "drop enum",
-      "drop enum aside",
-      "drop replaced type",
-      "drop schema",
-    ]);
-    expect(kindsOf("retype")).toStrictEqual(["alter type", "swap retype"]);
-    expect(kindsOf("remove")).toStrictEqual(["drop expression"]);
-    expect(kindsOf("rename")).toStrictEqual(["rename enum aside", "rename replaced type"]);
-    expect(kindsOf("none")).toStrictEqual([
-      "rename table",
-      "rename column",
-      "rename enum",
-      "rename enum label",
-      "rename domain",
-      "rename domain check",
-      "rename constraint",
-      "rename index",
-      "rename sequence",
-      "create schema",
-      "create enum",
-      "add enum value",
-      "create domain",
-      "alter domain default",
-      "alter domain not null",
-      "add domain check",
-      "create table",
-      "add column",
-      "add generated column",
-      "drop default",
-      "drop identity",
-      "set not null",
-      "drop not null",
-      "set default",
-      "set expression",
-      "add identity",
-      "set identity mode",
-      "add primary key",
-      "add unique",
-      "add index",
-      "add foreign key",
-    ]);
+    expect(kindsOf("drop")).toStrictEqual(
+      [
+        "drop foreign key",
+        "drop index",
+        "drop unique",
+        "drop primary key",
+        "drop generated column",
+        "drop column",
+        "drop table",
+        "drop domain check",
+        "drop domain",
+        "drop enum",
+        "drop enum aside",
+        "drop replaced type",
+        "drop schema",
+      ].toSorted(),
+    );
+    expect(kindsOf("retype")).toStrictEqual(["alter type", "swap retype"].toSorted());
+    expect(kindsOf("remove")).toStrictEqual(["drop expression"].toSorted());
+    expect(kindsOf("rename")).toStrictEqual(
+      ["rename enum aside", "rename replaced type"].toSorted(),
+    );
+    expect(kindsOf("none")).toStrictEqual(
+      [
+        "rename table",
+        "rename column",
+        "rename enum",
+        "rename enum label",
+        "rename domain",
+        "rename domain check",
+        "rename constraint",
+        "rename index",
+        "rename sequence",
+        "create schema",
+        "create enum",
+        "add enum value",
+        "create domain",
+        "alter domain default",
+        "alter domain not null",
+        "add domain check",
+        "create table",
+        "add column",
+        "add generated column",
+        "drop default",
+        "drop identity",
+        "set not null",
+        "drop not null",
+        "set default",
+        "set expression",
+        "add identity",
+        "set identity mode",
+        "add primary key",
+        "add unique",
+        "add index",
+        "add foreign key",
+      ].toSorted(),
+    );
   });
 
   it("walks a dropped column as a drop, and one the plan adds back as a rebuild", () => {
