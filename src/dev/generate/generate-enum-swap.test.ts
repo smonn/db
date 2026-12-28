@@ -87,6 +87,16 @@ create domain public.still as public.mood;
     );
   });
 
+  it("refuses the swap before it names an Unmodeled blocker of the old type", async () => {
+    const sql = `${START}create domain public.calm as public.mood;
+create domain public.moods as public.mood[];
+`;
+
+    await expect(generateFrom(withMood(["c", "b", "a"], ["calm"]), sql)).rejects.toThrow(
+      /^Generate can't remove or reorder a label of the enum "public"\."mood" while a domain depends on it/u,
+    );
+  });
+
   it("drops a domain the Definition removes before the swap drops the old type", async () => {
     const sql = `${START}create domain public.calm as public.mood;\n`;
 
