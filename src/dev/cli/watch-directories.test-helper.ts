@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -8,7 +8,8 @@ import type { LoadedDefinition } from "./definition-loader.ts";
 import { fakeFsWatch, type FakeFsWatch } from "./fs-watch.test-helper.ts";
 import { watch, type WatchOptions, type WatchRun } from "./watch.ts";
 
-const QUIET_MS = 100;
+// Two looks 100 ms apart must agree before a run, and a periodic look can put the first one off.
+const RUN_WITHIN_MS = 300;
 
 type Started = {
   readonly runs: WatchRun[];
@@ -30,11 +31,16 @@ type WatchFolders = {
   readonly parent: string;
   /** Starts watch and lets its first run end, unless something holds that up. */
   start(overrides?: Partial<WatchOptions>): Promise<Started>;
-  /** Reports a change in `directory`, whose newest watcher must be open, and lets its run end. */
+  /** Reports an event in `directory`, whose newest watcher must be open, and lets any run it prompts end. */
   change(directory: string, filename: string | null): Promise<void>;
+  /** Writes `filename` in `directory`, then reports it as `change` does, or as `reported`. */
+  save(directory: string, filename: string, reported?: string | null): Promise<void>;
 };
 
-/** Real empty folders under a fake `fs.watch` and fake timers, so each test decides every event. */
+/**
+ * Real folders under a fake `fs.watch` and fake timers, so each test decides every event. The clock
+ * stays real, since watch compares it with the files' times.
+ */
 export function useWatchFolders(): WatchFolders {
   let root = "";
   let fsWatch = fakeFsWatch();
@@ -62,10 +68,11 @@ export function useWatchFolders(): WatchFolders {
       return started;
     },
     change: (directory, filename) => change(fsWatch, directory, filename),
+    save: (...args) => save(fsWatch, ...args),
   };
 
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     fsWatch = fakeFsWatch();
     root = mkdtempSync(join(tmpdir(), "smonn-db-watch-folders-"));
     for (const folder of [folders.app, folders.tables, folders.migrations]) {
@@ -151,7 +158,7 @@ export function lockDriver(
 }
 
 /** Files that watch may only read, through `readFile`. */
-export function readOnlyFiles(readFile: () => Promise<string>): FileSystem {
+export function readOnlyFiles(readFile: FileSystem["readFile"]): FileSystem {
   return {
     readFile,
     list: refuse,
@@ -175,5 +182,15 @@ async function change(
   const watcher = fsWatch.on(directory).at(-1);
   if (watcher?.open !== true) throw new Error(`nothing watches ${directory}`);
   watcher.change(filename);
-  await vi.advanceTimersByTimeAsync(QUIET_MS);
+  await vi.advanceTimersByTimeAsync(RUN_WITHIN_MS);
+}
+
+function save(
+  fsWatch: FakeFsWatch,
+  directory: string,
+  filename: string,
+  reported: string | null = filename,
+): Promise<void> {
+  writeFileSync(join(directory, filename), "saved\n");
+  return change(fsWatch, directory, reported);
 }

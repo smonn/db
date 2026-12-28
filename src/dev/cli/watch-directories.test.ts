@@ -1,3 +1,4 @@
+import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { QueryResult } from "../../runtime/ports/index.ts";
@@ -26,16 +27,23 @@ describe("watch's directories", () => {
     expect(open).toStrictEqual([[folders.app, folders.parent, folders.migrations]]);
   });
 
-  it("runs on an event that names no file, with the folder as the change", async () => {
+  it("runs on an event that names no file, with the file that changed", async () => {
     const { runs } = await folders.start();
 
-    await folders.change(folders.migrations, null);
+    await folders.save(folders.migrations, "000001-users.sql", null);
 
-    expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [folders.migrations]]);
+    expect(runs.map(({ changes }) => changes)).toStrictEqual([
+      [],
+      [join(folders.migrations, "000001-users.sql")],
+    ]);
   });
 
-  it("runs when the parent names the migrations folder, and watches the folder afresh", async () => {
+  it("runs when the parent names a migrations folder made again, and watches it afresh", async () => {
     const { runs } = await folders.start();
+    const next = join(folders.app, "next");
+    mkdirSync(next);
+    rmSync(folders.migrations, { recursive: true });
+    renameSync(next, folders.migrations);
 
     await folders.change(folders.parent, "migrations");
 
@@ -49,7 +57,7 @@ describe("watch's directories", () => {
   it("keeps the migrations folder's watcher on a change to anything else", async () => {
     const { runs } = await folders.start();
 
-    await folders.change(folders.app, "definition.ts");
+    await folders.save(folders.app, "definition.ts");
 
     expect(runs).toHaveLength(2);
     expect(folders.fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([true]);
@@ -67,7 +75,7 @@ describe("watch's directories", () => {
       folders.migrations,
       folders.tables,
     ]);
-    await folders.change(folders.tables, "users.ts");
+    await folders.save(folders.tables, "users.ts");
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [users]]);
   });
 
@@ -81,14 +89,29 @@ describe("watch's directories", () => {
     ]);
   });
 
+  it("reports a run that reached a module it can't stat, and counts the module as missing", async () => {
+    const loop = join(folders.app, "loop.ts");
+    symlinkSync(loop, loop);
+    const generate = vi.fn<typeof generateFromCatalog>(keepCurrent);
+    const { runs } = await folders.start({
+      load: () => Promise.resolve(loaded(join(folders.app, "definition.ts"), loop)),
+      generate,
+    });
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(runs.map(({ ok }) => ok)).toStrictEqual([true]);
+  });
+
   it("skips an event on a current.sql that generate kept and nobody changed since", async () => {
     const readFile = vi.fn<() => Promise<string>>(() => Promise.resolve("select 1;\n"));
     const { runs } = await folders.start({ fileSystem: readOnlyFiles(readFile) });
     readFile.mockClear();
 
-    await folders.change(folders.migrations, "current.sql");
+    await folders.save(folders.migrations, "current.sql");
     expect(readFile).toHaveBeenCalledTimes(1);
-    await folders.change(folders.app, "definition.ts");
+    await folders.save(folders.app, "definition.ts");
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([
       [],
@@ -104,6 +127,14 @@ describe("watch's stop", () => {
     await stop();
 
     expect(folders.fsWatch.openDirectories()).toStrictEqual([]);
+  });
+
+  it("leaves no timer behind, so the process can exit", async () => {
+    const { stop } = await folders.start();
+
+    await stop();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("opens no watcher after a run that was in flight", async () => {

@@ -1,13 +1,13 @@
 export type RunLoop = {
-  /** Records a change at `path`. A run starts once no change has come for the quiet time. */
-  changed(path: string): void;
+  /** Records a change. A run starts once no change has come for the quiet time. */
+  changed(): void;
   /** Starts no more runs, and resolves once the run in progress, if any, has ended. */
   stop(): Promise<void>;
 };
 
 export type RunLoopOptions = {
-  /** One run, given the paths that changed since the last one began. Its rejection is its own. */
-  readonly run: (changes: readonly string[]) => Promise<void>;
+  /** One run. Its rejection is its own. */
+  readonly run: () => Promise<void>;
   readonly quietMs: number;
 };
 
@@ -17,17 +17,14 @@ export type RunLoopOptions = {
  * once the changes still arriving settle.
  */
 export function runLoop({ run, quietMs }: RunLoopOptions): RunLoop {
-  const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
   let queued: boolean;
   let stopped = false;
 
   const start = (): void => {
-    const changes = [...pending];
-    pending.clear();
     queued = false;
-    running = run(changes)
+    running = run()
       .catch(() => {})
       .finally(() => {
         running = undefined;
@@ -44,8 +41,7 @@ export function runLoop({ run, quietMs }: RunLoopOptions): RunLoop {
 
   start();
   return {
-    changed(path) {
-      pending.add(path);
+    changed() {
       clearTimeout(timer);
       timer = setTimeout(quiet, quietMs);
     },

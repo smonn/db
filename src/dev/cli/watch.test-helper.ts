@@ -24,8 +24,7 @@ type Watching = {
   untilRuns(count: number): Promise<void>;
   /**
    * Waits for a run, then until every run begun has reported and none begins for a while, and
-   * returns how many have. macOS reports a write made just before a watcher started, so the first
-   * runs can be more than one.
+   * returns how many have.
    */
   quiet(): Promise<number>;
   /** Runs `change` once watch is quiet, and returns the run it causes. */

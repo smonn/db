@@ -71,7 +71,7 @@ The diff runs nothing from a skipped file, so a rename or backfill only it made,
 
 ### Watch
 
-`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. A run starts after 100 ms of quiet, and changes during a run queue one rerun. Watch skips a `current.sql` event while the file holds its own last write. A failed run keeps the last good Dev database, and watch continues. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
+`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. File events and a 250 ms timer prompt file-stat checks, which decide what runs after 100 ms of quiet. Changes mid-run queue one rerun. Watch ignores `current.sql` holding its own last write. A failed run keeps the last good Dev database. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
 
 ## commit
 

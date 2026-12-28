@@ -61,6 +61,7 @@ describe("watch and the locks", () => {
       slug: "widgets",
       accept: [],
     }));
+    await watching.untilRuns(before + 1);
     await watching.quiet();
 
     // A run that begins while commit still holds the Dev lock may fail, but only on the lock.
@@ -128,9 +129,7 @@ describe("watch and a lost lock session", () => {
 
     await expect(watching.watching).rejects.toThrow(LOST);
     await ending;
-    // macOS can report a write made before the watchers started, and its rerun can begin before
-    // the next ping, so only the first run is pinned.
-    expect(watching.runs[0]).toMatchObject({ ok: true, result: { file: "written" } });
+    expect(watching.runs).toMatchObject([{ ok: true, result: { file: "written" } }]);
     expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
   });
 

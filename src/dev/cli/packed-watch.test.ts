@@ -132,10 +132,10 @@ describe("the packed package's generate --watch", () => {
         .split("\n")
         .filter((line) => line !== "")
         .map((line): unknown => JSON.parse(line));
-    const untilEvents = (count: number): Promise<void> =>
+    const untilRun = (expected: { ok: boolean; outcome?: string }): Promise<void> =>
       vi.waitFor(
         () => {
-          expect(events().length).toBeGreaterThanOrEqual(count);
+          expect(events()).toContainEqual(expect.objectContaining({ event: "run", ...expected }));
         },
         { timeout: 20_000, interval: 50 },
       );
@@ -148,12 +148,12 @@ describe("the packed package's generate --watch", () => {
         { timeout: 20_000, interval: 50 },
       );
       await holder.driver.query(`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`);
-      await untilEvents(2);
+      await untilRun({ ok: true, outcome: "initial" });
 
       await writeFile(join(project, "definition.ts"), 'throw new Error("broken definition");\n');
-      await untilEvents(3);
+      await untilRun({ ok: false });
       await writeDefinition("id: c.integer(), label: c.text()");
-      await untilEvents(4);
+      await untilRun({ ok: true, outcome: "fixed" });
       child.kill("SIGINT");
 
       expect(await exited).toStrictEqual([null, "SIGINT"]);
