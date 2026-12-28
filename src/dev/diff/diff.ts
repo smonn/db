@@ -5,7 +5,8 @@ import {
   type Key,
   type Rename,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 import { emit, type Diff } from "./emit.ts";
 import { swapOf } from "./enum-swap.ts";
 import { storageOf } from "./generation.ts";

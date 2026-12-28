@@ -1,5 +1,6 @@
 import type { Key } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 
 type ParentCovers<F> = F extends { readonly parent: Key } ? boolean : false;
 

@@ -9,7 +9,7 @@ import {
 } from "../catalog/index.ts";
 import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
-import type { Catalogs, Steps, Swap, SwapTarget } from "./steps.ts";
+import { step, type Catalogs, type Swap } from "./steps.ts";
 
 type EnumFact = FactOf<"enum">;
 
@@ -81,25 +81,28 @@ function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
 }
 
 /** The statements of a swap beside `create enum`, which creates the new type. */
-export const SWAP_STEPS: Steps<keyof SwapTarget> = {
+export const SWAP_STEPS = {
   // The old type only changes name while its columns move off it, so no app code sees it.
-  "rename enum aside": {
+  "rename enum aside": step<"enum", { readonly swap: Swap }>({
+    walk: "rename",
     render: (type, { from }, { swap }) =>
       `alter type ${qualified(type, from)} rename to ${quoteIdentifier(swap.aside)};`,
     hazards: () => [],
-  },
-  "drop enum aside": {
+  }),
+  "drop enum aside": step<"enum", { readonly swap: Swap }>({
+    walk: "drop",
     render: (type, { from }, { swap }) =>
       `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(swap.aside)};`,
     hazards: () => [],
-  },
+  }),
   // No cast joins two enums, but text reaches both. `enumRetypeUsing` writes the same cast for a retype.
-  "swap retype": {
+  "swap retype": step<"column", { readonly swap: Swap }>({
+    walk: "retype",
     render: (column, { to }) => {
       const { type } = column.payload;
       return `${alterColumn(column, to)} type ${type} using ${quoteIdentifier(column.name)}::text::${type};`;
     },
     // A row holding a removed label fails the statement, but ADR-0023 flags it as data loss.
     hazards: ({ swap }) => (swap.removesLabel ? ["data_loss", ...REWRITE] : REWRITE),
-  },
+  }),
 };

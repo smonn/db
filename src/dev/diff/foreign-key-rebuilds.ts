@@ -6,7 +6,8 @@ import {
   type IndexPayload,
   type Key,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 
 type ForeignKey = Extract<Fact, { readonly kind: "foreign key" }>;
 

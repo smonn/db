@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder } from "../catalog/index.ts";
-import type { ActionKind } from "./steps.ts";
 import { diff } from "./diff.ts";
-import { SCANS, type ScanTable } from "./scans.ts";
-
-/** A kind the diff doesn't have yet, such as a view drop. */
-type Future = ActionKind | "drop view";
+import { STEPS } from "./actions.ts";
 
 const text = { type: "text", notNull: false };
 const code = { base: "text", default: null, defaultVolatile: false, notNull: false };
@@ -26,23 +22,11 @@ const withMood = (labels: readonly string[]): Catalog =>
   });
 
 const kindsOf = (walk: string): string[] =>
-  Object.entries(SCANS)
-    .filter(([, found]) => found === walk)
+  Object.entries(STEPS)
+    .filter(([, found]) => found.walk === walk)
     .map(([kind]) => kind);
 
 describe("the scan of each action kind", () => {
-  it("fails to compile until a new kind names its walk", () => {
-    const complete: ScanTable<Future> = { ...SCANS, "drop view": "drop" };
-
-    // @ts-expect-error -- no walk for the new kind.
-    const none: ScanTable<Future> = { ...SCANS };
-
-    // @ts-expect-error -- a walk the scan doesn't have.
-    const unlisted: ScanTable<Future> = { ...SCANS, "drop view": "cascade" };
-
-    expect([complete, none, unlisted]).toHaveLength(3);
-  });
-
   it("addresses each dropped or retyped object as pg_get_object_address takes it", () => {
     const from = catalog((b) => {
       b.table("app", "users.x");

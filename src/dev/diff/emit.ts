@@ -1,5 +1,6 @@
 import { hazardsOf, render } from "./actions.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 import { renameHints } from "./hints.ts";
 import type { Hazard } from "./hazards.ts";
 import { order } from "./phases.ts";

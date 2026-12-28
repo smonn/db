@@ -2,7 +2,8 @@ import type { Fact, Key } from "../catalog/index.ts";
 import { asideName, enumSwap, enumSwaps } from "./enum-swap.ts";
 import type { HandlingTable } from "./handling.ts";
 import type { FactOf } from "./statements.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 
 type TypeFact = Extract<Fact, { readonly kind: "enum" | "domain" | "domain check" }>;
 

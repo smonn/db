@@ -8,7 +8,8 @@ import {
   type Rename,
   type TableRename,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action } from "./actions.ts";
+import type { Catalogs } from "./steps.ts";
 import { typeRenameAction } from "./type-renames.ts";
 
 /** The names of the fact `from` holds for a rename, under the new name. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActionKind } from "./steps.ts";
+import type { ActionKind } from "./actions.ts";
 import { PLACES, type PlaceTable } from "./phases.ts";
 
 /** A kind the diff doesn't have yet, such as a view rename. */

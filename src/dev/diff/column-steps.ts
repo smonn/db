@@ -8,7 +8,7 @@ import {
 } from "./column-hazards.ts";
 import { REWRITE, type OrderedHazards } from "./hazards.ts";
 import { alterColumn, alterTable, columnDefinition, type FactOf } from "./statements.ts";
-import type { Catalogs, ColumnTarget, Steps } from "./steps.ts";
+import { step, type Catalogs } from "./steps.ts";
 
 type Column = FactOf<"column">;
 
@@ -29,17 +29,19 @@ function addHazards({ fact }: { readonly fact: Column }, { to }: Catalogs): Orde
   return fillsEachRow(fact, to) ? REWRITE : [];
 }
 
-export const COLUMN_STEPS: Steps<keyof ColumnTarget> = {
-  "drop generated column": {
+export const COLUMN_STEPS = {
+  "drop generated column": step<"column">({
+    walk: "drop",
     render: dropColumn,
     hazards: ({ fact }, { to }) => droppedGeneratedHazards(fact, to),
-  },
-  "drop column": { render: dropColumn, hazards: () => ["data_loss"] },
-  "add column": { render: addColumn, hazards: addHazards },
-  "add generated column": { render: addColumn, hazards: addHazards },
-  "alter type": {
+  }),
+  "drop column": step<"column">({ walk: "drop", render: dropColumn, hazards: () => ["data_loss"] }),
+  "add column": step<"column">({ walk: "none", render: addColumn, hazards: addHazards }),
+  "add generated column": step<"column">({ walk: "none", render: addColumn, hazards: addHazards }),
+  "alter type": step<"column", { readonly before: FactOf<"column"> }>({
+    walk: "retype",
     render: (column, catalogs, { before }) =>
       `${alterColumn(column, catalogs.to)} ${retypeClause(before, column, catalogs)};`,
     hazards: ({ before, fact }, catalogs) => columnRetypeHazards(before, fact, catalogs),
-  },
+  }),
 };

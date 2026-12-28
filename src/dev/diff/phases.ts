@@ -1,4 +1,4 @@
-import type { Action, ActionKind } from "./steps.ts";
+import type { Action, ActionKind } from "./actions.ts";
 
 /**
  * The phases `order` sorts actions into, in order. `docs/architecture/diff-engine.md` (Ordering)

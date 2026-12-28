@@ -83,16 +83,10 @@ describe("the swap steps that only rename or drop the old type", () => {
     const { swap, catalogs } = moodSwap();
 
     expect(
-      SWAP_STEPS["rename enum aside"].hazards(
-        { kind: "rename enum aside", fact: swap.before, swap },
-        catalogs,
-      ),
+      SWAP_STEPS["rename enum aside"].hazards({ fact: swap.before, swap }, catalogs),
     ).toStrictEqual([]);
     expect(
-      SWAP_STEPS["drop enum aside"].hazards(
-        { kind: "drop enum aside", fact: swap.before, swap },
-        catalogs,
-      ),
+      SWAP_STEPS["drop enum aside"].hazards({ fact: swap.before, swap }, catalogs),
     ).toStrictEqual([]);
   });
 });
