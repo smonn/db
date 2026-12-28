@@ -237,6 +237,14 @@ describe("failingModule", () => {
     expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":4" });
   });
 
+  it("finds the line of a module that the message names first without one", () => {
+    const error = withStack(
+      `Error: bad ${usersUrl}: nope\n    at ${usersUrl}:2:9\n    at file:///my%20db/definition.ts:3:1`,
+    );
+
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":2" });
+  });
+
   it("picks none when the stack names no module of the graph", () => {
     expect(failingModule(withStack("Error: boom\n    at node:fs:1:1"), graph)).toBeUndefined();
   });

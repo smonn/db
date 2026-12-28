@@ -102,9 +102,12 @@ export function failingModule(
 /** Where `stack` first names `file` with a line, as a URL and as a path. */
 function mentions(stack: string, file: string): Mention[] {
   return [`${pathToFileURL(file).href}:`, `${file}:`].flatMap((needle) => {
-    const at = stack.indexOf(needle);
-    // From the needle's colon on.
-    const line = /^:\d+/u.exec(stack.slice(at + needle.length - 1))?.[0];
-    return at === -1 || line === undefined ? [] : [{ file, at, line }];
+    // The message can name the file without a line before a frame names it with one.
+    for (let at = stack.indexOf(needle); at !== -1; at = stack.indexOf(needle, at + 1)) {
+      // From the needle's colon on.
+      const line = /^:\d+/u.exec(stack.slice(at + needle.length - 1))?.[0];
+      if (line !== undefined) return [{ file, at, line }];
+    }
+    return [];
   });
 }
