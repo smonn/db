@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { DEFAULT_TRACKING_SCHEMA, trackingSchema } from "../../runtime/internal/index.ts";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import type { Rename } from "../catalog/index.ts";
-import { renameInShadow, withRenames } from "./shadow-renames.ts";
+import { withRenames } from "./shadow-renames.ts";
 
 const db = useTestDatabase();
-const tracking = trackingSchema(DEFAULT_TRACKING_SCHEMA);
 
 beforeEach(async () => {
   await db.driver.execute(`
@@ -21,47 +19,6 @@ const renames: Rename[] = [
 ];
 
 const failedRead = (_tx: Queryable): Promise<string> => Promise.reject(new Error("read failed"));
-
-/** Counts the transactions a driver opens, passing them through. */
-function counting(driver: Driver): { driver: Driver; opened: () => number } {
-  let opened = 0;
-  return {
-    driver: {
-      ...driver,
-      transaction: (fn) => {
-        opened += 1;
-        return driver.transaction(fn);
-      },
-    },
-    opened: () => opened,
-  };
-}
-
-describe("renameInShadow", () => {
-  it("reads the catalog under the new names and rolls the renames back", async () => {
-    const result = await renameInShadow(db.driver, renames, tracking);
-
-    expect(result.renames).toStrictEqual(renames);
-    expect([...result.catalog.values()].filter((fact) => fact.kind === "table")).toStrictEqual([
-      expect.objectContaining({ name: "people" }),
-      expect.objectContaining({ name: "sales" }),
-    ]);
-    const { rows } = await db.driver.query(
-      "select table_name from information_schema.tables where table_schema = 'public' order by 1",
-    );
-    expect(rows).toStrictEqual([{ table_name: "orders" }, { table_name: "users" }]);
-  });
-
-  it("opens no transaction of its own when no rename applies", async () => {
-    const { driver, opened } = counting(db.driver);
-    const missing: Rename = { kind: "table", schema: "public", name: "x", was: "nothing" };
-
-    const result = await renameInShadow(driver, [missing], tracking);
-
-    expect(result.renames).toStrictEqual([]);
-    expect(opened()).toBe(1);
-  });
-});
 
 describe("withRenames", () => {
   it("runs no script when there are no renames", async () => {

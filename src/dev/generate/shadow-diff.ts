@@ -1,12 +1,12 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, Queryable } from "../../runtime/ports/index.ts";
-import { namesOf, type Catalog, type CatalogDefinition, type Rename } from "../catalog/index.ts";
-import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
+import { namesOf, type Catalog, type CatalogDefinition } from "../catalog/index.ts";
+import { diff, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
-import { unmodeledBlockers } from "./blockers.ts";
+import { checkedDiff, uncheckedDiff } from "./checked-diff.ts";
 import { replayInShadow, type ReplayBlockers, type ShadowPlan } from "./replay-in-shadow.ts";
-import { renameInShadow, withRenames } from "./shadow-renames.ts";
+import { withRollback, type RollbackTransaction } from "./rollback.ts";
 import { leftoverAfter, verifyInShadow } from "./verify.ts";
 
 export type ShadowDiffOptions = {
@@ -54,30 +54,26 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         await definitionSql(databases.definition, definition.catalog),
       );
       const target = await introspect(databases.definition, tracking);
-      const { catalog, renames } = await renameInShadow(
-        databases.shadow,
-        definition.renames,
+      const scope = <T>(read: (tx: RollbackTransaction) => Promise<T>) =>
+        withRollback(databases.shadow, read);
+      const planned = {
+        to: target,
+        declared: definition.renames,
         tracking,
-      );
-      const result = diff(catalog, target, renames);
+        database: "shadow",
+      } as const;
       if (options.edited !== undefined) {
+        const result = await uncheckedDiff(scope, planned);
         const after = await leftoverAfter(databases.shadow, options.edited, target, {
           tracking,
           handEdited: true,
         });
         return { ...result, ...after, replayBlockers: await finishReplay(options.edited) };
       }
-      await refuseUnreadIndexes(definition.catalog, target, {
-        shadow: databases.shadow,
-        catalog,
-        renames,
+      const result = await checkedDiff(scope, {
+        ...planned,
+        refuse: (tx, from) => refuseUnreadIndexes(definition.catalog, target, { tx, from }),
       });
-      refuseTypeChanges({ from: catalog, to: target });
-      // The scan names objects as the diff does, so it reads the Shadow with the renames run.
-      const blockers = await withRenames(databases.shadow, renames, (tx) =>
-        unmodeledBlockers(tx, result.scans),
-      );
-      if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
       const shadow = await verifyInShadow(databases.shadow, result.sql, target, tracking);
       return { ...result, shadow, replayBlockers: await finishReplay(result.sql) };
     },
@@ -86,10 +82,9 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
 }
 
 type ShadowState = {
-  readonly shadow: Driver;
-  /** The Shadow's catalog with the renames run. */
-  readonly catalog: Catalog;
-  readonly renames: readonly Rename[];
+  /** The Shadow with the renames run, and its catalog. */
+  readonly tx: Queryable;
+  readonly from: Catalog;
 };
 
 /**
@@ -108,9 +103,9 @@ async function refuseUnreadIndexes(
   // Stryker disable next-line ConditionalExpression: 1 survivor: equivalent, since no unread index refuses nothing; the check only saves a query.
   if (unread.length === 0) return;
   const names = unread.map(([, fact]) => namesOf(declared, fact));
-  const held = await withRenames(state.shadow, state.renames, (tx) => shadowIndexes(tx, names));
+  const held = await shadowIndexes(state.tx, names);
   const skipped = unread
-    .filter(([key], i) => state.catalog.has(key) || !held.has(i))
+    .filter(([key], i) => state.from.has(key) || !held.has(i))
     .map(([, fact]) => `  index ${namesOf(declared, fact).join(".")}`);
   if (skipped.length === 0) return;
   throw new UnmodeledBlockerError(

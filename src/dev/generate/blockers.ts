@@ -186,7 +186,7 @@ const VERBS: Readonly<Record<string, string>> = {
 /** Who the blocker message blames, and the fix it gives. */
 export type BlockerWording = { readonly subject: string; readonly fix: string };
 
-const SHADOW_WORDING: BlockerWording = {
+export const SHADOW_WORDING: BlockerWording = {
   subject: "Unmodeled objects block what the Current migration drops or retypes",
   fix: "Hand edit the Current migration to drop or change each one before the statement it blocks.",
 };

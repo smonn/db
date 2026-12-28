@@ -7,6 +7,7 @@ import {
 import * as migrator from "../../runtime/migrator/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
 import { catalogBuilder, type Rename } from "../catalog/index.ts";
+import { diff } from "../diff/index.ts";
 import * as shadows from "../shadow/index.ts";
 import * as devDiff from "./dev-diff.ts";
 import { emptyDatabase } from "./recorded-queryable.test-helper.ts";
@@ -87,7 +88,7 @@ function renameScan() {
   const shadow = catalog.build();
   const endpoint = vi
     .spyOn(devDiff, "diffToShadow")
-    .mockResolvedValue({ from: shadow, renames: [] });
+    .mockResolvedValue({ renames: [], result: diff(shadow, shadow) });
   return { target: { ...replayTarget(), declared, shadow }, kept, endpoint };
 }
 
