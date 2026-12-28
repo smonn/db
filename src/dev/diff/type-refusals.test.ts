@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import type { Catalog } from "../catalog/index.ts";
 import { introspect } from "../introspect/index.ts";
+import { diff } from "./diff.ts";
 import { relabeled, ungenerated } from "./enums.test-helper.ts";
-import { refuseTypeChanges } from "./type-refusals.ts";
+import type { Refusal } from "./type-refusals.ts";
 
 const db = useTestDatabase();
 
@@ -18,16 +19,22 @@ async function swapped(sql: string): Promise<{ from: Catalog; to: Catalog }> {
   return { from, to: relabeled(from, ["c", "b", "a"]) };
 }
 
-/** What `expect(...).toThrow` calls, so a void call isn't an arrow function's result. */
-function refusing(catalogs: { from: Catalog; to: Catalog }): () => void {
-  return () => {
-    refuseTypeChanges(catalogs);
+function refusalsOf({ from, to }: { from: Catalog; to: Catalog }): readonly Refusal[] {
+  return diff(from, to).refusals;
+}
+
+/** The refusal of a swap of `mood` under the stored generated columns `columns`. */
+function swapUnder(columns: string): Refusal {
+  return {
+    reason: `Generate can't remove or reorder a label of the enum "public"."mood" while a stored generated column has its type: ${columns}. Postgres can't retype a generated column with USING, which the swap needs`,
+    byHand:
+      "write this one by hand, dropping each column before the swap and adding it again after, or drop the columns in an earlier migration.",
   };
 }
 
 const MOOD = "create type mood as enum ('a', 'b', 'c');";
 
-describe("refuseTypeChanges for an enum swap under a stored generated column", () => {
+describe("the diff's refusal of an enum swap under a stored generated column", () => {
   it("refuses a column of the enum, naming the table and column", async () => {
     const catalogs = await swapped(`${MOOD}
       create table users (
@@ -37,9 +44,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
         other mood
       )`);
 
-    expect(refusing(catalogs)).toThrow(
-      /^Generate can't remove or reorder a label of the enum "public"\."mood" while a stored generated column has its type: "public"\."users"\."feeling"\. Postgres can't retype a generated column with USING, which the swap needs\. Generate wrote no migration: write this one by hand, dropping each column before the swap and adding it again after, or drop the columns in an earlier migration\.$/u,
-    );
+    expect(refusalsOf(catalogs)).toStrictEqual([swapUnder('"public"."users"."feeling"')]);
   });
 
   it("refuses a column of an array of the enum", async () => {
@@ -49,9 +54,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
         feelings mood[] generated always as (array['a'::mood]) stored
       )`);
 
-    expect(refusing(catalogs)).toThrow(
-      /while a stored generated column has its type: "public"\."users"\."feelings"\./u,
-    );
+    expect(refusalsOf(catalogs)).toStrictEqual([swapUnder('"public"."users"."feelings"')]);
   });
 
   it("names every such column, across tables", async () => {
@@ -59,23 +62,29 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       create table users (mood mood, feeling mood generated always as ('a') stored);
       create table pets (mood mood, feelings mood[] generated always as (array['a'::mood]) stored)`);
 
-    expect(refusing(catalogs)).toThrow(
-      /: "public"\."pets"\."feelings", "public"\."users"\."feeling"\. /u,
-    );
+    expect(refusalsOf(catalogs)).toStrictEqual([
+      swapUnder('"public"."pets"."feelings", "public"."users"."feeling"'),
+    ]);
   });
 
   it("leaves a column that reads a column the swap retypes, which the diff rebuilds", async () => {
     const catalogs = await swapped(`${MOOD}
       create table users (mood mood, feeling mood generated always as (mood) stored)`);
 
-    expect(refusing(catalogs)).not.toThrow();
+    const { sql, refusals } = diff(catalogs.from, catalogs.to);
+
+    expect(refusals).toStrictEqual([]);
+    expect(sql).toContain(`alter table "public"."users" drop column "feeling";`);
+    expect(sql).toContain(
+      `alter table "public"."users" add column "feeling" public.mood generated always as (mood) stored;`,
+    );
   });
 
   it("leaves a swap beside a generated column of another type", async () => {
     const catalogs = await swapped(`${MOOD}
       create table users (mood mood, n integer, doubled integer generated always as (n * 2) stored)`);
 
-    expect(refusing(catalogs)).not.toThrow();
+    expect(refusalsOf(catalogs)).toStrictEqual([]);
   });
 
   it("leaves a generated column of an enum that doesn't swap", async () => {
@@ -83,14 +92,17 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       create type size as enum ('s', 'm');
       create table users (mood mood, big size generated always as ('m') stored)`);
 
-    expect(refusing(catalogs)).not.toThrow();
+    expect(refusalsOf(catalogs)).toStrictEqual([]);
   });
 
   it("leaves a column the Definition makes plain, since the diff drops its expression first", async () => {
     const { from, to } = await swapped(`${MOOD}
       create table users (mood mood, feeling mood generated always as ('a') stored)`);
 
-    expect(refusing({ from, to: ungenerated(to) })).not.toThrow();
+    const { sql, refusals } = diff(from, ungenerated(to));
+
+    expect(refusals).toStrictEqual([]);
+    expect(sql).toContain(`alter table "public"."users" alter column "feeling" drop expression;`);
   });
 
   it("leaves a column the Definition drops", async () => {
@@ -100,7 +112,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       [...to].filter(([key]) => !String(key).startsWith("public\0users\0feeling")),
     );
 
-    expect(refusing({ from, to: gone })).not.toThrow();
+    expect(refusalsOf({ from, to: gone })).toStrictEqual([]);
   });
 
   it("leaves a column the Definition gives another type, which the swap doesn't retype", async () => {
@@ -111,7 +123,7 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       alter table users add column feeling text generated always as ('m') stored`);
     const to = relabeled(await introspect(db.driver), ["c", "b", "a"]);
 
-    expect(refusing({ from, to })).not.toThrow();
+    expect(refusalsOf({ from, to })).toStrictEqual([]);
   });
 
   it("leaves an enum change that ADD VALUE reaches", async () => {
@@ -119,14 +131,14 @@ describe("refuseTypeChanges for an enum swap under a stored generated column", (
       create table users (mood mood, feeling mood generated always as ('a') stored)`);
     const from = await introspect(db.driver);
 
-    expect(refusing({ from, to: relabeled(from, ["a", "b", "c", "d"]) })).not.toThrow();
+    expect(refusalsOf({ from, to: relabeled(from, ["a", "b", "c", "d"]) })).toStrictEqual([]);
   });
 
   it("matches the failure Postgres gives the retype", async () => {
     const catalogs = await swapped(`${MOOD}
       create table users (mood mood, feeling mood generated always as ('a') stored)`);
 
-    expect(refusing(catalogs)).toThrow(/a stored generated column/u);
+    expect(refusalsOf(catalogs)).toStrictEqual([swapUnder('"public"."users"."feeling"')]);
     await expect(
       db.driver.execute(
         `alter type mood rename to mood_old;

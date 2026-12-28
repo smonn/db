@@ -173,4 +173,19 @@ describe("generate and a Dev database that holds the other kind of type", () => 
     );
     expect(fileSystem.files.get(CURRENT)).toContain("create domain");
   });
+
+  it("refuses it before it names an Unmodeled object that blocks the enum's drop", async () => {
+    const fileSystem = memoryFileSystem();
+    await generateWith(fileSystem, defineDatabase({ public: { mood: defineEnum(["a"]) } }));
+    await db.driver.execute("create domain public.moods as public.mood[]");
+
+    const failure = generateWith(
+      fileSystem,
+      defineDatabase({ public: { mood: defineDomain((c) => c.text()) } }),
+    );
+
+    await expect(failure).rejects.toThrow(
+      /^the Dev database didn't catch up, so it was left as it was: Generate can't replace the enum /u,
+    );
+  });
 });
