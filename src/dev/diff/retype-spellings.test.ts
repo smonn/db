@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HAZARD_KINDS, retypeHazards } from "./hazards.ts";
+import { HAZARD_KINDS } from "./hazards.ts";
+import { retypeHazards } from "./retype.ts";
 
 const rewrite = ["rewrite", "access_exclusive_lock"];
 
