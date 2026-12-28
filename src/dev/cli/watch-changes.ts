@@ -28,7 +28,7 @@ export function watchChanges(
   migrations: string,
 ): WatchChanges {
   const currentPath = join(migrations, CURRENT_FILENAME);
-  let looked = takeSnapshot([], migrations);
+  let looked = takeSnapshot(new Set(), migrations);
   /** The files as the last run found them, before it read any, plus watch's own write. */
   let seen: WatchSnapshot | undefined;
   /** What `current.sql` held before the last run, and what that run left in it. */

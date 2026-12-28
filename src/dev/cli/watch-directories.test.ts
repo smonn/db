@@ -114,6 +114,14 @@ describe("watch's stop", () => {
     expect(folders.fsWatch.openDirectories()).toStrictEqual([]);
   });
 
+  it("leaves no timer behind, so the process can exit", async () => {
+    const { stop } = await folders.start();
+
+    await stop();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("opens no watcher after a run that was in flight", async () => {
     const load = Promise.withResolvers<LoadedDefinition>();
     const { abort, watching } = await folders.start({ load: () => load.promise });

@@ -38,12 +38,30 @@ describe("watch and late events", () => {
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [users]]);
   });
 
-  it("skips an event on a migrations folder nobody touched", async () => {
+  it("skips an event on a migrations folder nobody touched, but watches it afresh", async () => {
     const { runs } = await folders.start();
 
     await folders.change(folders.parent, "migrations");
 
     expect(runs.map(({ changes }) => changes)).toStrictEqual([[]]);
+    expect(folders.fsWatch.on(folders.migrations).map(({ open }) => open)).toStrictEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("runs while events keep coming for a file the Definition doesn't import", async () => {
+    const definition = join(folders.app, "definition.ts");
+    const { runs } = await folders.start();
+    const logging = setInterval(() => {
+      folders.fsWatch.on(folders.app)[0]!.change("app.log");
+    }, 90);
+
+    writeFileSync(definition, "saved\n");
+    await vi.advanceTimersByTimeAsync(1000);
+    clearInterval(logging);
+
+    expect(runs.map(({ changes }) => changes)).toStrictEqual([[], [definition]]);
   });
 });
 

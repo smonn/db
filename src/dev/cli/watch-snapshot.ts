@@ -28,7 +28,7 @@ export function takeSnapshot(files: Iterable<string>, migrations: string): Watch
     takenAt: Date.now(),
     modules: stampAll(files),
     folder: stamp(migrations),
-    entries: stampAll(entriesOf(migrations)),
+    entries: stampEntries(migrations),
   };
 }
 
@@ -71,12 +71,17 @@ function stampAll(paths: Iterable<string>): Stamps {
   return new Map([...paths].map((path) => [path, stamp(path)]));
 }
 
-function entriesOf(directory: string): string[] {
+function stampEntries(directory: string): Stamps {
+  const stamps = new Map<string, Stamp>();
   try {
-    return readdirSync(directory).map((name) => join(directory, name));
+    for (const name of readdirSync(directory)) {
+      const path = join(directory, name);
+      stamps.set(path, stamp(path));
+    }
   } catch {
-    return [];
+    // A missing folder holds nothing.
   }
+  return stamps;
 }
 
 function stamp(path: string): Stamp {
@@ -87,8 +92,9 @@ function stamp(path: string): Stamp {
     // Every write moves the ctime, which no tool can set back.
     return `${stat.ino}:${stat.ctimeNs}:${stat.size}`;
   } catch {
-    return undefined;
+    // Missing or unreadable.
   }
+  return undefined;
 }
 
 function writtenSince(file: string, time: number): boolean {
