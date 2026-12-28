@@ -65,17 +65,18 @@ function repeat(file: string, runs: number, coverage: boolean, directory: string
     );
   }
   const counts: Counts = new Map();
-  let failed = false;
+  let failed = 0;
   for (let run = 1; run <= runs; run++) {
     const report = join(directory, `run-${run}.json`);
     const result = runOnce(file, run, report, args);
-    failed ||= result.failed;
+    failed += Number(result.failed);
     tally(counts, result.assertions);
+    console.log(`Runs after ${run} of ${runs}: ${run - failed} passed, ${failed} failed`);
   }
   for (const count of counts.values()) {
     console.log(`${count.label}: ${count.passed} passed, ${count.failed} failed`);
   }
-  return failed ? 1 : 0;
+  return failed > 0 ? 1 : 0;
 }
 
 function resolveFile(path: string): string {

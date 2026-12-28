@@ -105,6 +105,19 @@ test.each([
   expect(spawn.mock.calls[1]?.[1]?.at(-1)).toMatch(/\/run-2\.json$/u);
 });
 
+test("prints the run totals after each run, so a stopped command still shows them", () => {
+  run(1, ["connect", "failed"], ["reconnect", "failed"]);
+  run(0, ["connect", "passed"], ["reconnect", "passed"]);
+  spawn.mockImplementationOnce(() => {
+    throw new Error("stopped");
+  });
+  main([file, "3"]);
+  expect(vi.mocked(console.log).mock.calls).toStrictEqual([
+    ["Runs after 1 of 3: 0 passed, 1 failed"],
+    ["Runs after 2 of 3: 1 passed, 1 failed"],
+  ]);
+});
+
 test("reports duplicate test names separately and cleans up the reports", () => {
   run(0, ["connect", "passed"], ["connect", "passed"]);
   run(1, ["connect", "failed"], ["connect", "passed"]);
