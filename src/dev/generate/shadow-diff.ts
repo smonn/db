@@ -1,7 +1,7 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, Queryable } from "../../runtime/ports/index.ts";
 import { namesOf, type Catalog, type CatalogDefinition, type Rename } from "../catalog/index.ts";
-import { diff, refuseTypeChanges, type Diff } from "../diff/index.ts";
+import { diff, type Diff, type Refusal } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { unmodeledBlockers } from "./blockers.ts";
@@ -72,7 +72,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         catalog,
         renames,
       });
-      refuseTypeChanges({ from: catalog, to: target });
+      refuseFirst(result.refusals);
       // The scan names objects as the diff does, so it reads the Shadow with the renames run.
       const blockers = await withRenames(databases.shadow, renames, (tx) =>
         unmodeledBlockers(tx, result.scans),
@@ -83,6 +83,11 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
     },
     options.shadowOptions,
   );
+}
+
+function refuseFirst([refusal]: readonly Refusal[]): void {
+  if (refusal === undefined) return;
+  throw new Error(`${refusal.reason}. Generate wrote no migration: ${refusal.byHand}`);
 }
 
 type ShadowState = {

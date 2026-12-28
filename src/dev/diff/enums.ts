@@ -1,4 +1,3 @@
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { elementOf, parentOf, typeName, type Catalog, type Fact } from "../catalog/index.ts";
 
 type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
@@ -15,23 +14,19 @@ export function enumTypes(...catalogs: readonly Catalog[]): ReadonlySet<string> 
 }
 
 /**
- * The ` using` clause of a retype from `before` to `after`, or `""`. Postgres has no implicit cast
- * from a string type or an enum to an enum, nor between their arrays, but every enum reads and
- * writes as text, so the cast goes through it (ADR-0023). Any other pair needs no cast or a hand
- * edit.
+ * Whether a retype from `before` to `after` casts through text. Postgres has no implicit cast from
+ * a string type or an enum to an enum, nor between their arrays, but every enum reads and writes as
+ * text (ADR-0023). Any other pair needs no cast or a hand edit.
  */
-export function enumRetypeUsing(
-  column: string,
+export function castsThroughText(
   before: string,
   after: string,
   enums: ReadonlySet<string>,
-): string {
-  if ((elementOf(before) === undefined) !== (elementOf(after) === undefined)) return "";
+): boolean {
+  if ((elementOf(before) === undefined) !== (elementOf(after) === undefined)) return false;
   const from = withoutArray(before);
   const fromText = enums.has(from) || STRING_TYPE.test(from);
-  return fromText && enums.has(withoutArray(after))
-    ? ` using ${quoteIdentifier(column)}::text::${after}`
-    : "";
+  return fromText && enums.has(withoutArray(after));
 }
 
 /** `text`, `varchar`, and `char`, with or without a length, as `format_type` spells them. */

@@ -1,62 +1,51 @@
 import {
   arePayloadsEqual,
+  keyAt,
   type Catalog,
   type Fact,
   type Key,
   type Rename,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Catalogs, Plan } from "./steps.ts";
 import { emit, type Diff } from "./emit.ts";
-import { swapOf } from "./enum-swap.ts";
 import { storageOf } from "./generation.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
 import { foreignKeysAround } from "./foreign-key-rebuilds.ts";
-import { rebuiltColumns, retyped, without } from "./rebuilt.ts";
+import { planOf, retypes } from "./plan-of.ts";
+import { withoutRebuilt } from "./rebuilt.ts";
 import { renameAction, renameByPayload } from "./renames.ts";
-import { replacedTypes, TYPE_HANDLING } from "./type-handling.ts";
+import { TYPE_HANDLING } from "./type-handling.ts";
 
 /**
  * The SQL that turns a database with catalog `from` into one with catalog `to`. With `renames`,
  * `from` is the catalog after those renames ran, and the SQL opens with them.
  */
 export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []): Diff {
-  const catalogs = { from, to };
-  // A column Postgres can't convert in place drops and adds back, so each side sees it, what it
-  // holds, and the keys on it as absent from the other.
-  const rebuilt = rebuiltColumns(catalogs);
+  const plan = planOf(from, to, renames);
   // A name that changes kind (a table for an enum) drops the old fact whole and creates the new
   // one whole, so neither side sees what the other holds under that name.
-  const switched = kindSwitches(catalogs);
-  const unrebuiltFrom = without(from, rebuilt, columnsNamedBy);
-  const unrebuiltTo = without(to, rebuilt, columnsNamedBy);
+  const switched = kindSwitches(plan);
+  // A column Postgres can't convert in place drops and adds back, so each side sees it, what it
+  // holds, and the keys on it as absent from the other.
+  const unrebuiltFrom = withoutRebuilt(from, plan, columnsNamedBy);
+  const unrebuiltTo = withoutRebuilt(to, plan, columnsNamedBy);
   const keptFrom = withoutSwitched(unrebuiltFrom, switched);
   const keptTo = withoutSwitched(unrebuiltTo, switched);
-  const tableTypes = replacedTypes(catalogs);
-  const actions = renames.map((rename) => renameAction(rename, from));
+  const actions = plan.renames.map((rename) => renameAction(rename, from));
   for (const [key, fact] of from) {
-    const old = tableTypes.get(key);
-    actions.push(
-      ...(old === undefined
-        ? sourceActions(fact, keptTo.get(key), keptTo, catalogs)
-        : ([
-            { kind: "rename replaced type", fact: old.type, aside: old.aside },
-            { kind: "drop replaced type", fact: old.type, aside: old.aside },
-          ] satisfies Action[])),
-    );
+    actions.push(...sourceActions(fact, keptTo.get(key), keptTo, plan));
   }
   for (const [key, fact] of to) {
     const before = keptFrom.get(key);
     actions.push(
-      ...(before === undefined
-        ? created(fact, keptFrom, catalogs)
-        : altered(before, fact, catalogs)),
+      ...(before === undefined ? created(fact, keptFrom, plan) : altered(before, fact, plan)),
     );
   }
-  const renamed = renameByPayload(actions, catalogs, [
+  const renamed = renameByPayload(actions, plan, [
     ...removedFacts(from, unrebuiltFrom),
     ...removedFacts(to, unrebuiltTo),
   ]);
-  return emit(foreignKeysAround(renamed, catalogs), catalogs);
+  return emit(foreignKeysAround(renamed, plan), plan);
 }
 
 /** The facts of `catalog` that `kept` leaves out. */
@@ -77,17 +66,12 @@ function withoutSwitched(catalog: Catalog, switched: ReadonlySet<Key>): Catalog 
 }
 
 /** What the source pass does with one fact of `from`, given its counterpart `after` in `keptTo`. */
-function sourceActions(
-  fact: Fact,
-  after: Fact | undefined,
-  keptTo: Catalog,
-  catalogs: Catalogs,
-): Action[] {
+function sourceActions(fact: Fact, after: Fact | undefined, keptTo: Catalog, plan: Plan): Action[] {
   // A fact whose kind switched is absent from `keptTo`. Some can't change payload in place either:
   // the old one drops here, and `altered` adds the new one.
-  if (after === undefined || replaced(fact, after)) return dropped(fact, keptTo, catalogs);
+  if (after === undefined || replaced(fact, after)) return dropped(fact, keptTo, plan);
   // Postgres refuses to retype a column whose default can't be cast, so it goes first.
-  if (fact.kind === "default" && retyped(fact.parent, catalogs)) {
+  if (fact.kind === "default" && retypes(plan, fact.parent)) {
     return [{ kind: "drop default", fact }];
   }
   return [];
@@ -127,14 +111,8 @@ export const HANDLING: HandlingTable<Fact> = {
       { kind: storageOf(to, fact) === undefined ? "add column" : "add generated column", fact },
     ],
     replacedOnChange: false,
-    alter: (before, after, catalogs) => {
-      const actions: Action[] = [];
-      if (before.payload.type === after.payload.type) {
-        const swap = swapOf(after.payload.type, catalogs);
-        if (swap !== undefined) actions.push({ kind: "swap retype", fact: after, swap });
-      } else {
-        actions.push({ kind: "alter type", fact: after, before });
-      }
+    alter: (before, after, plan) => {
+      const actions = typeChange(after, plan);
       if (before.payload.notNull !== after.payload.notNull) {
         actions.push({
           kind: after.payload.notNull ? "set not null" : "drop not null",
@@ -151,9 +129,9 @@ export const HANDLING: HandlingTable<Fact> = {
     parentCreateCovers: true,
     create: (fact) => [{ kind: "set default", fact }],
     replacedOnChange: false,
-    alter: (before, after, catalogs) =>
+    alter: (before, after, plan) =>
       // A retyped column's default was dropped first, whether or not it changed.
-      arePayloadsEqual(before.payload, after.payload) && !retyped(after.parent, catalogs)
+      arePayloadsEqual(before.payload, after.payload) && !retypes(plan, after.parent)
         ? []
         : [{ kind: "set default", fact: after }],
     columnsNamed: () => [],
@@ -179,7 +157,7 @@ export const HANDLING: HandlingTable<Fact> = {
   },
   generated: {
     parentDropCovers: true,
-    // Only a stored column converts in place; `rebuiltColumns` sends the rest to `drop column`.
+    // Only a stored column converts in place; the plan rebuilds the rest with `drop column`.
     drop: (fact) => [{ kind: "drop expression", fact }],
     parentCreateCovers: true,
     // Postgres can't make a plain column generated, so a new expression is on a rebuilt column,
@@ -243,20 +221,26 @@ function handlingOf<K extends Kind>(fact: FactOf<K>): Handling<FactOf<K>> {
   return HANDLING[fact.kind];
 }
 
+/** The retype of a column that both catalogs hold and the plan doesn't rebuild, if any. */
+function typeChange(column: FactOf<"column">, plan: Plan): Action[] {
+  const fate = plan.columns.get(keyAt(column.parent, column.name));
+  if (fate?.fate === "retyped") return [{ kind: "alter type", fact: column, retype: fate }];
+  if (fate?.fate === "swapped") return [{ kind: "swap retype", fact: column, swap: fate.swap }];
+  return [];
+}
+
 /**
  * Dropping a table or column drops what it holds, so its children emit nothing. A schema drop
  * without CASCADE refuses to drop what it holds, so its tables drop on their own first.
  */
-function dropped(fact: Fact, to: Catalog, catalogs: Catalogs): Action[] {
+function dropped(fact: Fact, to: Catalog, plan: Plan): Action[] {
   const handling = handlingOf(fact);
-  return handling.parentDropCovers && parentAbsent(fact, to) ? [] : handling.drop(fact, catalogs);
+  return handling.parentDropCovers && parentAbsent(fact, to) ? [] : handling.drop(fact, plan);
 }
 
-function created(fact: Fact, from: Catalog, catalogs: Catalogs): Action[] {
+function created(fact: Fact, from: Catalog, plan: Plan): Action[] {
   const handling = handlingOf(fact);
-  return handling.parentCreateCovers && parentAbsent(fact, from)
-    ? []
-    : handling.create(fact, catalogs);
+  return handling.parentCreateCovers && parentAbsent(fact, from) ? [] : handling.create(fact, plan);
 }
 
 /**
@@ -267,10 +251,10 @@ function parentAbsent(fact: Fact, catalog: ReadonlyMap<Key | undefined, Fact>): 
   return !catalog.has(fact.parent);
 }
 
-function altered(before: Fact, after: Fact, catalogs: Catalogs): Action[] {
+function altered(before: Fact, after: Fact, plan: Plan): Action[] {
   // The source pass dropped the old fact, so the new one is created whole.
-  if (replaced(before, after)) return created(after, catalogs.from, catalogs);
-  return handlingOf(before).alter(before, after, catalogs);
+  if (replaced(before, after)) return created(after, plan.from, plan);
+  return handlingOf(before).alter(before, after, plan);
 }
 
 /** Whether the fact at one key changed a payload its kind can't alter. */

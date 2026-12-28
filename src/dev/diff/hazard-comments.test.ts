@@ -244,6 +244,7 @@ describe("hazard comments", () => {
       hazards: [],
       hints: [],
       scans: [],
+      refusals: [],
     });
   });
 });

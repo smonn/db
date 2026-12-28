@@ -4,7 +4,7 @@ import { DERIVED_STEPS } from "./derived-renames.ts";
 import { SWAP_STEPS } from "./enum-swap.ts";
 import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type OrderedHazards } from "./hazards.ts";
 import { renameSql } from "./rename-sql.ts";
-import type { Action, ActionKind, Catalogs, Steps } from "./steps.ts";
+import type { Action, ActionKind, Catalogs, Plan, Steps } from "./steps.ts";
 import { TYPE_STEPS } from "./type-steps.ts";
 import { createIndex, dropIndex } from "./index-statements.ts";
 import {
@@ -122,8 +122,8 @@ const STEPS: Steps = {
   },
 };
 
-export function render<A extends ActionKind>(action: Action<A>, catalogs: Catalogs): string {
-  return STEPS[action.kind].render(action.fact, catalogs, action);
+export function render<A extends ActionKind>(action: Action<A>, plan: Plan): string {
+  return STEPS[action.kind].render(action.fact, plan, action);
 }
 
 function renameStatement(
@@ -135,11 +135,8 @@ function renameStatement(
 }
 
 /** Each step declares its hazards in `HAZARD_KINDS` order, so the `-- hazard:` comments above a statement always read alike. */
-export function hazardsOf<A extends ActionKind>(
-  action: Action<A>,
-  catalogs: Catalogs,
-): OrderedHazards {
-  return STEPS[action.kind].hazards(action, catalogs);
+export function hazardsOf<A extends ActionKind>(action: Action<A>, plan: Plan): OrderedHazards {
+  return STEPS[action.kind].hazards(action, plan);
 }
 
 /**

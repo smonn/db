@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Fact } from "../catalog/index.ts";
-import { asideName, enumSwaps, SWAP_STEPS } from "./enum-swap.ts";
-import type { Catalogs, Swap } from "./steps.ts";
+import { SWAP_STEPS } from "./enum-swap.ts";
+import type { Plan, Swap } from "./plan.ts";
+import { planOf } from "./plan-of.ts";
+import { asideName } from "./type-fates.ts";
 
 type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
 
@@ -22,10 +24,11 @@ function enumsWith(enums: readonly [string, string][], labels: readonly string[]
   return builder.build();
 }
 
+const swapsOf = (plan: Plan): Swap[] =>
+  [...plan.types.values()].filter((fate) => fate.fate === "swapped");
+
 const asides = (enums: readonly [string, string][]): string[] =>
-  [...enumSwaps({ from: enumsWith(enums, FROM), to: enumsWith(enums, TO) }).values()].map(
-    (swap) => swap.aside,
-  );
+  swapsOf(planOf(enumsWith(enums, FROM), enumsWith(enums, TO))).map((swap) => swap.aside);
 
 describe("the aside of each enum swap", () => {
   it("gives two names that shorten to one aside different ones in a schema", () => {
@@ -50,12 +53,9 @@ describe("the aside of each enum swap", () => {
 });
 
 /** The swap of `public.mood` from `a, b, c` to `c, b, a`. */
-function moodSwap(): { swap: Swap; catalogs: Catalogs } {
-  const catalogs = {
-    from: enumsWith([["public", "mood"]], FROM),
-    to: enumsWith([["public", "mood"]], TO),
-  };
-  return { swap: [...enumSwaps(catalogs).values()][0]!, catalogs };
+function moodSwap(): { swap: Swap; plan: Plan } {
+  const plan = planOf(enumsWith([["public", "mood"]], FROM), enumsWith([["public", "mood"]], TO));
+  return { swap: swapsOf(plan)[0]!, plan };
 }
 
 describe("asideName", () => {
@@ -80,18 +80,18 @@ describe("asideName", () => {
 
 describe("the swap steps that only rename or drop the old type", () => {
   it("carry no hazard", () => {
-    const { swap, catalogs } = moodSwap();
+    const { swap, plan } = moodSwap();
 
     expect(
       SWAP_STEPS["rename enum aside"].hazards(
         { kind: "rename enum aside", fact: swap.before, swap },
-        catalogs,
+        plan,
       ),
     ).toStrictEqual([]);
     expect(
       SWAP_STEPS["drop enum aside"].hazards(
         { kind: "drop enum aside", fact: swap.before, swap },
-        catalogs,
+        plan,
       ),
     ).toStrictEqual([]);
   });

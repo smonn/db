@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog } from "../catalog/index.ts";
-import { refuseTypeChanges } from "./type-refusals.ts";
+import { refuseTypeChanges } from "./refusals.test-helper.ts";
 
 /** What `expect(...).toThrow` calls, so a void call isn't an arrow function's result. */
 function refusing(from: Catalog, to: Catalog): () => void {

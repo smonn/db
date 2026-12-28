@@ -6,7 +6,7 @@ import {
   type IndexPayload,
   type Key,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Plan } from "./steps.ts";
 
 type ForeignKey = Extract<Fact, { readonly kind: "foreign key" }>;
 
@@ -16,11 +16,11 @@ type ForeignKey = Extract<Fact, { readonly kind: "foreign key" }>;
  * under it (#381). A blocked rename gives way to a drop of the old name and an add of the new one.
  * `planned` already drops a foreign key that changes itself or names a rebuilt column.
  */
-export function foreignKeysAround(planned: readonly Action[], catalogs: Catalogs): Action[] {
-  const changed = changedColumns(planned);
+export function foreignKeysAround(planned: readonly Action[], plan: Plan): Action[] {
+  const changed = changedColumns(plan);
   const blocked = (key: ForeignKey): boolean => isBlocked(key, planned, changed);
   const renames = blockedRenames(planned, blocked);
-  const unchanged = unchangedFacts(catalogs.from, catalogs.to, "foreign key")
+  const unchanged = unchangedFacts(plan.from, plan.to, "foreign key")
     .filter(([key]) => !dropsForeignKey(planned, key) && blocked(key))
     .flatMap(([before, after]) => rebuild(before, after));
   return [
@@ -67,33 +67,29 @@ function dropsForeignKey(planned: readonly Action[], foreignKey: ForeignKey): bo
 function isBlocked(
   { parent, payload }: ForeignKey,
   planned: readonly Action[],
-  changed: ReadonlySet<string>,
+  changed: ReadonlySet<Key>,
 ): boolean {
   const target = keyAt(payload.target.schema, payload.target.table);
   return (
-    payload.columns.some((column) => changed.has(columnId(parent, column))) ||
-    payload.target.columns.some((column) => changed.has(columnId(target, column))) ||
+    payload.columns.some((column) => changed.has(keyAt(parent, column))) ||
+    payload.target.columns.some((column) => changed.has(keyAt(target, column))) ||
     dropsKeyOn(planned, target, payload.target.columns)
   );
 }
 
-/** The columns an action retypes in a way that breaks a foreign key on them. */
-function changedColumns(planned: readonly Action[]): ReadonlySet<string> {
-  const changed = new Set<string>();
-  for (const action of planned) {
+/** The columns the plan retypes in a way that breaks a foreign key on them. */
+function changedColumns(plan: Plan): ReadonlySet<Key> {
+  const changed = new Set<Key>();
+  for (const [key, fate] of plan.columns) {
     if (
-      action.kind === "swap retype" ||
-      (action.kind === "alter type" &&
-        !keepsForeignKey(action.before.payload.type, action.fact.payload.type))
+      fate.fate === "swapped" ||
+      (fate.fate === "retyped" &&
+        !keepsForeignKey(fate.before.payload.type, fate.after.payload.type))
     ) {
-      changed.add(columnId(action.fact.parent, action.fact.name));
+      changed.add(key);
     }
   }
   return changed;
-}
-
-function columnId(table: Key, column: string): string {
-  return `${table}\0${column}`;
 }
 
 /** Whether `planned` drops a key of `table` that a foreign key to `columns` could stand on. */

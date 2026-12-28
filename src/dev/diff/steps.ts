@@ -1,5 +1,4 @@
 import type {
-  Catalog,
   ColumnRename,
   DomainRename,
   EnumRename,
@@ -7,7 +6,10 @@ import type {
   TableRename,
 } from "../catalog/index.ts";
 import type { OrderedHazards } from "./hazards.ts";
+import type { Plan, Retype, Swap } from "./plan.ts";
 import type { FactOf } from "./statements.ts";
+
+export type { Catalogs, Plan } from "./plan.ts";
 
 export type TypeTarget = {
   "create enum": "enum";
@@ -63,22 +65,7 @@ export type ColumnTarget = {
 };
 
 type ColumnCarries = {
-  /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-  "alter type": { readonly before: FactOf<"column"> };
-};
-
-/**
- * An enum whose labels `ADD VALUE` can't reach, since one was removed or moved: the old type
- * renames to `aside`, a new one takes its name, and each column using it retypes (ADR-0023).
- */
-export type Swap = {
-  /** The enum as `from` has it. */
-  readonly before: FactOf<"enum">;
-  readonly after: FactOf<"enum">;
-  /** The name the old type takes while its columns move to the new one. */
-  readonly aside: string;
-  /** Whether a label is gone, so a row holding it can't convert. */
-  readonly removesLabel: boolean;
+  "alter type": { readonly retype: Retype };
 };
 
 export type SwapTarget = {
@@ -140,13 +127,11 @@ export type Action<A extends ActionKind = ActionKind> = {
     : unknown);
 }[A];
 
-export type Catalogs = { readonly from: Catalog; readonly to: Catalog };
-
 type Step<A extends ActionKind> = {
   /** Most steps read only their fact; a step that also needs what its action carries takes the action. */
-  readonly render: (fact: FactOf<Target[A]>, catalogs: Catalogs, action: Action<A>) => string;
-  /** Classified from the catalogs the action reads, never from the SQL it renders. */
-  readonly hazards: (action: Action<A>, catalogs: Catalogs) => OrderedHazards;
+  readonly render: (fact: FactOf<Target[A]>, plan: Plan, action: Action<A>) => string;
+  /** Classified from the plan and the facts the action reads, never from the SQL it renders. */
+  readonly hazards: (action: Action<A>, plan: Plan) => OrderedHazards;
 };
 
 export type Steps<K extends ActionKind = ActionKind> = { readonly [A in K]: Step<A> };

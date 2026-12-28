@@ -1,15 +1,14 @@
-import { childrenOf, childrenOfKind, type Catalog } from "../catalog/index.ts";
+import { quoteIdentifier } from "../../runtime/internal/index.ts";
+import { childrenOf, childrenOfKind, keyAt, type Catalog } from "../catalog/index.ts";
 import { domainTypes, type DeclaredDomain } from "./domains.ts";
-import { enumRetypeUsing, enumTypes } from "./enums.ts";
+import { enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
 import { retypeHazards, type OrderedHazards } from "./hazards.ts";
+import type { Catalogs, Plan, Retype } from "./plan.ts";
 import type { FactOf } from "./statements.ts";
-import type { Catalogs } from "./steps.ts";
 
-/** The hazards of retyping `before` to `after`, a column as `from` and as `to` have it. */
 export function columnRetypeHazards(
-  before: FactOf<"column">,
-  after: FactOf<"column">,
+  { before, after }: Retype,
   { from, to }: Catalogs,
 ): OrderedHazards {
   return retypeHazards(
@@ -20,15 +19,10 @@ export function columnRetypeHazards(
   );
 }
 
-/** The `type` clause of retyping `before` to `after`, with the `using` an enum needs. */
-export function retypeClause(
-  before: FactOf<"column">,
-  after: FactOf<"column">,
-  { from, to }: Catalogs,
-): string {
+/** The `type` clause of a retype, with the `using` an enum needs. */
+export function retypeClause({ after, throughText }: Retype): string {
   const { type } = after.payload;
-  const using = enumRetypeUsing(after.name, before.payload.type, type, enumTypes(from, to));
-  return `type ${type}${using}`;
+  return `type ${type}${throughText ? ` using ${quoteIdentifier(after.name)}::text::${type}` : ""}`;
 }
 
 /**
@@ -47,12 +41,10 @@ export function fillsEachRow(column: FactOf<"column">, to: Catalog): boolean {
   );
 }
 
-/**
- * Dropping a generated column loses data unless `to` adds it back with an expression, which
- * computes the same values from the columns it reads.
- */
-export function droppedGeneratedHazards(column: FactOf<"column">, to: Catalog): OrderedHazards {
-  return storageOf(to, column) === undefined ? ["data_loss"] : [];
+/** Dropping a generated column loses data unless it comes back and recomputes its values. */
+export function droppedGeneratedHazards(column: FactOf<"column">, plan: Plan): OrderedHazards {
+  const fate = plan.columns.get(keyAt(column.parent, column.name));
+  return fate?.fate === "rebuilt" && fate.recomputes ? [] : ["data_loss"];
 }
 
 /** A column with no default, identity, or expression of its own takes its domain's default. */

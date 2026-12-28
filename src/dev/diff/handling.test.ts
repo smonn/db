@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { catalogBuilder, type Catalog, type Fact, type Key } from "../catalog/index.ts";
 import { HANDLING } from "./diff.ts";
+import { planOf } from "./plan-of.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
 
 /** A kind the diff doesn't know yet, such as a view. */
@@ -139,7 +140,7 @@ describe("what the diff does with each fact kind", () => {
 
   it("creates no action for a generated fact, which only a rebuilt column adds", () => {
     expect(
-      HANDLING.generated.create(first(everyKind, "generated"), { from: everyKind, to: everyKind }),
+      HANDLING.generated.create(first(everyKind, "generated"), planOf(everyKind, everyKind)),
     ).toStrictEqual([]);
   });
 });

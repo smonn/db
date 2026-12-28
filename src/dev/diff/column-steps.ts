@@ -32,14 +32,13 @@ function addHazards({ fact }: { readonly fact: Column }, { to }: Catalogs): Orde
 export const COLUMN_STEPS: Steps<keyof ColumnTarget> = {
   "drop generated column": {
     render: dropColumn,
-    hazards: ({ fact }, { to }) => droppedGeneratedHazards(fact, to),
+    hazards: ({ fact }, plan) => droppedGeneratedHazards(fact, plan),
   },
   "drop column": { render: dropColumn, hazards: () => ["data_loss"] },
   "add column": { render: addColumn, hazards: addHazards },
   "add generated column": { render: addColumn, hazards: addHazards },
   "alter type": {
-    render: (column, catalogs, { before }) =>
-      `${alterColumn(column, catalogs.to)} ${retypeClause(before, column, catalogs)};`,
-    hazards: ({ before, fact }, catalogs) => columnRetypeHazards(before, fact, catalogs),
+    render: (column, { to }, { retype }) => `${alterColumn(column, to)} ${retypeClause(retype)};`,
+    hazards: ({ retype }, catalogs) => columnRetypeHazards(retype, catalogs),
   },
 };

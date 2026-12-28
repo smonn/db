@@ -3,7 +3,7 @@ import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-h
 import type { Catalog } from "../catalog/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { relabeled, ungenerated } from "./enums.test-helper.ts";
-import { refuseTypeChanges } from "./type-refusals.ts";
+import { refuseTypeChanges } from "./refusals.test-helper.ts";
 
 const db = useTestDatabase();
 

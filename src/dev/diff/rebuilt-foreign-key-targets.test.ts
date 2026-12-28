@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog } from "../catalog/index.ts";
 import { FK, PLAIN } from "./foreign-keys.test-helper.ts";
 import { foreignKeysAround } from "./foreign-key-rebuilds.ts";
+import { planOf } from "./plan-of.ts";
 import { drop, NOTHING, statements, world, type Hook } from "./rebuilt-foreign-keys.test-helper.ts";
 
 const uniqueOn =
@@ -68,7 +69,7 @@ describe("a foreign key to a table the catalog lacks", () => {
       [...full].filter(([, fact]) => !["users", "id", "users_pkey"].includes(fact.name)),
     );
 
-    expect(foreignKeysAround([], { from: dangling, to: dangling })).toStrictEqual([]);
+    expect(foreignKeysAround([], planOf(dangling, dangling))).toStrictEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog, type CatalogBuilder, type Key } from "../catalog/index.ts";
 import { bareDiff } from "./bare-sql.test-helper.ts";
-import { rebuiltColumns, retyped } from "./rebuilt.ts";
+import { planOf, retypes } from "./plan-of.ts";
 
 type Spec = { readonly columns?: readonly string[]; readonly type?: string };
 
@@ -20,29 +20,29 @@ function keyOf(catalog: Catalog, kind: string): Key {
   return found[0];
 }
 
-describe("retyped", () => {
+describe("retypes", () => {
   const withColumn = tableWith({ columns: ["c"] });
   const column = keyOf(withColumn, "column");
 
   it("is true when the column's type changes, and false when it keeps it", () => {
     const changed = tableWith({ columns: ["c"], type: "bigint" });
 
-    expect(retyped(column, { from: withColumn, to: changed })).toBe(true);
-    expect(retyped(column, { from: withColumn, to: withColumn })).toBe(false);
+    expect(retypes(planOf(withColumn, changed), column)).toBe(true);
+    expect(retypes(planOf(withColumn, withColumn), column)).toBe(false);
   });
 
   it("is false when either catalog lacks the column", () => {
     const without = tableWith({});
 
-    expect(retyped(column, { from: withColumn, to: without })).toBe(false);
-    expect(retyped(column, { from: without, to: withColumn })).toBe(false);
-    expect(retyped(column, { from: without, to: without })).toBe(false);
+    expect(retypes(planOf(withColumn, without), column)).toBe(false);
+    expect(retypes(planOf(without, withColumn), column)).toBe(false);
+    expect(retypes(planOf(without, without), column)).toBe(false);
   });
 
   it("is false for a key that isn't a column", () => {
     const table = keyOf(withColumn, "table");
 
-    expect(retyped(table, { from: withColumn, to: withColumn })).toBe(false);
+    expect(retypes(planOf(withColumn, withColumn), table)).toBe(false);
   });
 });
 
@@ -69,11 +69,13 @@ function chain(aGenerated: boolean): Catalog {
   return builder.build();
 }
 
-describe("rebuiltColumns", () => {
+describe("the columns a plan rebuilds", () => {
   it("rebuilds a generated column that reads a rebuilt one declared after it, in table order", () => {
-    const rebuilt = rebuiltColumns({ from: chain(false), to: chain(true) });
+    const fates = [...planOf(chain(false), chain(true)).columns.values()];
 
-    expect([...rebuilt.values()].map((column) => column.name)).toStrictEqual(["g", "a"]);
+    expect(
+      fates.filter(({ fate }) => fate === "rebuilt").map(({ before }) => before.name),
+    ).toStrictEqual(["g", "a"]);
   });
 });
 

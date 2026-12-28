@@ -1,7 +1,7 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { keyAt, namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
 import { render } from "./actions.ts";
-import type { Action, ActionKind, Catalogs } from "./steps.ts";
+import type { Action, ActionKind, Plan } from "./steps.ts";
 
 /**
  * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every
@@ -91,24 +91,24 @@ export const SCANS: ScanTable<ActionKind> = {
  * fact in `from`, which is what the Shadow holds, and a retype's column has the same names in both
  * catalogs. A swap's old type drops under its aside, which its rename gave it.
  */
-export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] {
+export function scansOf(actions: readonly Action[], plan: Plan): Scan[] {
   return actions.flatMap((action): Scan[] => {
     const walk = SCANS[action.kind];
     if (walk === "none") return [];
-    if (walk === "rename") return [{ walk, sql: render(action, catalogs) }];
+    if (walk === "rename") return [{ walk, sql: render(action, plan) }];
     const object =
       action.kind === "drop enum aside" || action.kind === "drop replaced type"
-        ? asideAddress(action, catalogs.from)
-        : addressOf(action.fact, catalogs.from);
-    return [{ walk: rebuilds(action, catalogs) ? "rebuild" : walk, object }];
+        ? asideAddress(action, plan.from)
+        : addressOf(action.fact, plan.from);
+    return [{ walk: rebuilds(action, plan) ? "rebuild" : walk, object }];
   });
 }
 
-/** Whether the action drops a column that `to` still holds, which the plan then adds back. */
-function rebuilds({ kind, fact }: Action, { to }: Catalogs): boolean {
+/** Whether the action drops a column the plan then adds back. */
+function rebuilds({ kind, fact }: Action, plan: Plan): boolean {
   return (
     (kind === "drop column" || kind === "drop generated column") &&
-    to.get(keyAt(fact.parent, fact.name))?.kind === "column"
+    plan.columns.get(keyAt(fact.parent, fact.name))?.fate === "rebuilt"
   );
 }
 
