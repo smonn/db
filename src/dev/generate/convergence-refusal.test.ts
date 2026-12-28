@@ -34,11 +34,12 @@ describe("documentedRefusal", () => {
   });
 
   it("reads the type from a failed Dev catch-up, which adds the way out after it", () => {
-    const { message } = uncast;
-    const caughtUp = new Error(`the Dev database didn't catch up: ${message}; run smonndb reset`, {
-      cause: uncast,
-    });
-    expect(documentedRefusal(caughtUp, swapping, swapped)).toBe(false);
+    const error = failure("42804", 'column "a" cannot be cast automatically to type boolean');
+    const caughtUp = new Error(
+      `the Dev database didn't catch up: ${error.message}; run smonndb reset`,
+      { cause: error },
+    );
+    expect(documentedRefusal(caughtUp, from, to)).toBe(true);
   });
 
   it("rejects a cast that names no retyped column", () => {
