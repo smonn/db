@@ -95,7 +95,10 @@ class WalkedCatalog extends Map<Key, Fact> {
   }
 }
 
-/** `count` enums holding `labels`, each the type of a column of `public.t` that has a default. */
+/**
+ * `count` enums holding `labels`, each the type of a column of `public.t` that has a default and
+ * that a generated column reads.
+ */
 function enumColumns(count: number, labels: readonly string[]): WalkedCatalog {
   const builder = catalogBuilder();
   builder.schema("public");
@@ -105,6 +108,12 @@ function enumColumns(count: number, labels: readonly string[]): WalkedCatalog {
     const type = `public.mood${index}`;
     builder.column("public", "t", `c${index}`, { type, notNull: false });
     builder.columnDefault("public", "t", `c${index}`, { expression: "'a'", volatile: false });
+    builder.column("public", "t", `g${index}`, { type: "text", notNull: false });
+    builder.columnGenerated("public", "t", `g${index}`, {
+      expression: `(c${index})`,
+      storage: "stored",
+      reads: [`c${index}`],
+    });
   }
   return new WalkedCatalog(builder.build());
 }
