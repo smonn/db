@@ -58,9 +58,10 @@ type CatchUpMarkers = {
 };
 
 /**
- * Takes the migrator's lock on the Dev lock's connection, which keeps it until the run ends, so
- * every read and the catch-up after it see the Database as this check did. Refuses a Database that
- * isn't a Dev database (ADR-0016). `lock` passes `signal` and `onWait` to `acquireMigrationLock`.
+ * Takes the migrator's lock on the Dev lock's connection, which keeps it until the run ends, so a
+ * runtime `migrate` can't change the Database between this check and the catch-up. Refuses a
+ * Database that isn't a Dev database (ADR-0016). `lock` passes `signal` and `onWait` to
+ * `acquireMigrationLock`.
  */
 export async function lockDevDatabase(
   driver: Driver,
@@ -94,7 +95,7 @@ export async function catchUp(
     case "none":
       return path;
     case "reset":
-      await resetDevDatabase(driver, source, tracking, { current });
+      await resetDevDatabase(driver, source, tracking, { guard: "generate", current });
       return path;
     case "replay":
       return replayNew(target, { migrations: path.pending, current });

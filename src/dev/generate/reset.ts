@@ -67,9 +67,10 @@ export async function requireDevDatabase(
 }
 
 type ResetSteps = {
+  /** The command that refuses a Database that isn't a Dev database, or `erase` to wipe it anyway. */
+  readonly guard: keyof typeof REFUSALS | "erase";
   /** The Current migration to replay after the Committed ones. */
   readonly current?: CurrentMigration | undefined;
-  readonly afterLock?: ((session: Queryable) => Promise<void>) | undefined;
   /** Stops the wait for the migrator's lock. */
   readonly signal?: AbortSignal | undefined;
   /** Receives the line printed when the migrator's lock is held. */
@@ -88,21 +89,22 @@ type ResetSteps = {
  * waits instead of running on a Dev database mid-reset. A transaction-scoped lock wouldn't last
  * across the break.
  *
- * `afterLock` runs on the locked session before the wipe, so a check there sees the Database as a
- * runtime `migrate` left it.
+ * Unless `guard` is `erase`, it refuses a Database that isn't a Dev database (ADR-0016) right
+ * before the wipe, in its transaction. A caller's earlier check isn't enough: a client that takes
+ * no lock can have changed the Database since.
  */
 export async function resetDevDatabase(
   driver: Driver,
   committed: MigrationSource,
   tracking: TrackingSchema,
-  { current, afterLock, signal, log }: ResetSteps = {},
+  { guard, current, signal, log }: ResetSteps,
 ): Promise<void> {
   // A broken chain would otherwise fail the replay after the wipe.
   const migrations = await loadVerifiedMigrations(committed);
   await driver.session(async (session) => {
     await acquireMigrationLock(session, { signal, onWait: lockWaitNotice(log) });
-    await afterLock?.(session);
     let rest = await session.transaction(async (tx) => {
+      if (guard !== "erase") await requireDevDatabase(tx, tracking, guard);
       await wipe(tx, tracking);
       return replayInTransaction(session, tx, replaySteps(migrations, tracking, current));
     });
@@ -244,10 +246,10 @@ async function resetLocked(options: ResetOptions): Promise<ResetResult> {
     current = { body, hash: await currentHash(body) };
   }
   await resetDevDatabase(driver, source, tracking, {
+    guard: erase ? "erase" : "reset",
     current,
     signal,
     log,
-    afterLock: erase ? undefined : (session) => requireDevDatabase(session, tracking, "reset"),
   });
   return { committed: committed.length, current: current !== undefined };
 }
