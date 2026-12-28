@@ -509,7 +509,7 @@ Run `smonndb verify` and check the applied and pending files in the plan before 
 
 The driver prepares each query and caches the statement per connection by its SQL text, so a pool that was open before DDL changed a type holds stale statements. A query sent on its own recovers: postgres.js prepares it again and runs it. Some cases don't, so call `await sql.close()` after `generate` or `migrate` changes a column's type, renames a column, or recreates an enum or domain. It closes the connections once their queries finish, and the pool opens new ones. Until then:
 
-- The first transaction on each connection that uses a stale statement fails, with an error such as `cached plan must not change result type` or `invalid input syntax for type integer`. Running it again works. A query outside a transaction fails the same way if you send another behind it without awaiting the first, in one session or on a pool with `max: 1`.
+- A transaction that uses a stale statement fails, with an error such as `cached plan must not change result type` or `invalid input syntax for type integer`. Running it again works, after one failure per connection for each stale statement in it. A query outside a transaction fails the same way if you send another behind it without awaiting the first, in one session or on a pool with `max: 1`.
 - A param can still convert to the column's old type first, with no error. After an `integer` column becomes `text`, an insert cached before the change stores `1` for `"001"`.
 
 ### Enums and domains

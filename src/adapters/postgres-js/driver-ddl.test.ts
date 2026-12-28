@@ -1,12 +1,13 @@
 import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Driver } from "../../runtime/ports/index.ts";
+import type { Driver, Queryable } from "../../runtime/ports/index.ts";
 import { postgresJsDriver } from "./driver.ts";
 import { useTestDatabase } from "./test-database.test-helper.ts";
 import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
 const db = useTestDatabase();
 const stale = "cached plan must not change result type";
+type Send = (target: Queryable) => Promise<unknown>;
 
 // The README's "Changing types under a live pool" states what these show.
 describe("postgresJsDriver when DDL changes a type under its cached statements", () => {
@@ -115,30 +116,50 @@ describe("postgresJsDriver when DDL changes a type under its cached statements",
     await expect(read()).resolves.toMatchObject({ rows: [] });
   });
 
-  // Running the insert again here would put it after the update (porsager/postgres#1438).
-  it("fails a stale insert with an update sent behind it in a session, and not the next", async () => {
-    const insert = "insert into resized_behind values ($1) returning v";
-    const update = "update resized_behind set v = 'b'";
-    await db.driver.execute("create table resized_behind (v varchar(10))");
-    await driver.query(insert, ["a"]);
-    await driver.query(update);
-    await db.driver.execute(
-      "truncate resized_behind; alter table resized_behind alter v type varchar(20)",
-    );
-    const write = () =>
-      driver.session((session) =>
-        Promise.allSettled([session.query(insert, ["a"]), session.query(update)]),
-      );
+  it("fails a transaction once for each stale statement in it", async () => {
+    const first = "select v from resized_twice";
+    const second = "select v as w from resized_twice";
+    await db.driver.execute("create table resized_twice (v varchar(10))");
+    await driver.query(first);
+    await driver.query(second);
+    await db.driver.execute("alter table resized_twice alter v type varchar(20)");
+    const read = () =>
+      driver.transaction(async (tx) => {
+        await tx.query(first);
+        await tx.query(second);
+      });
 
-    await expect(write()).resolves.toMatchObject([
-      { status: "rejected", reason: { message: stale } },
-      { status: "fulfilled", value: { count: 0 } },
-    ]);
-    await expect(write()).resolves.toMatchObject([
-      { status: "fulfilled", value: { rows: [{ v: "a" }] } },
-      { status: "fulfilled", value: { count: 1 } },
-    ]);
+    await expect(read()).rejects.toThrow(stale);
+    await expect(read()).rejects.toThrow(stale);
+    await expect(read()).resolves.toBeUndefined();
   });
+
+  // Running the insert again here would put it after the update (porsager/postgres#1438).
+  it.each([
+    ["in a session", "behind_session", (run: Send) => driver.session(run)],
+    ["on a pool of one connection", "behind_pool", (run: Send) => run(driver)],
+  ])(
+    "fails a stale insert with an update sent behind it %s, and not the next",
+    async (_name, table, on) => {
+      const insert = `insert into ${table} values ($1) returning v`;
+      const update = `update ${table} set v = 'b'`;
+      await db.driver.execute(`create table ${table} (v varchar(10))`);
+      await driver.query(insert, ["a"]);
+      await driver.query(update);
+      await db.driver.execute(`truncate ${table}; alter table ${table} alter v type varchar(20)`);
+      const write = () =>
+        on((target) => Promise.allSettled([target.query(insert, ["a"]), target.query(update)]));
+
+      await expect(write()).resolves.toMatchObject([
+        { status: "rejected", reason: { message: stale } },
+        { status: "fulfilled", value: { count: 0 } },
+      ]);
+      await expect(write()).resolves.toMatchObject([
+        { status: "fulfilled", value: { rows: [{ v: "a" }] } },
+        { status: "fulfilled", value: { count: 1 } },
+      ]);
+    },
+  );
 
   it("converts a param to the column's old type until the connection closes", async () => {
     const insert = "insert into reworded values ($1)";
