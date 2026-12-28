@@ -1,8 +1,8 @@
 import type { Fact, Key } from "../catalog/index.ts";
-import { asideName, enumSwap, enumSwaps } from "./enum-swap.ts";
+import { asideName, enumSwap } from "./enum-swap.ts";
 import type { HandlingTable } from "./handling.ts";
 import type { FactOf } from "./statements.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Compared } from "./steps.ts";
 
 type TypeFact = Extract<Fact, { readonly kind: "enum" | "domain" | "domain check" }>;
 
@@ -17,9 +17,9 @@ export type Replaced = {
 };
 
 /** The types `to` replaces with a table, by the key they and the table share. */
-export function replacedTypes(catalogs: Catalogs): ReadonlyMap<Key, Replaced> {
+export function replacedTypes(catalogs: Compared): ReadonlyMap<Key, Replaced> {
   const replaced = new Map<Key, Replaced>();
-  const swaps = [...enumSwaps(catalogs).values()];
+  const swaps = [...catalogs.swaps.values()];
   for (const [key, type] of catalogs.from) {
     if (type.kind !== "enum" && type.kind !== "domain") continue;
     if (catalogs.to.get(key)?.kind !== "table") continue;

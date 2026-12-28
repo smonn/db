@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { catalogBuilder, type Catalog, type CatalogBuilder, type Fact } from "../catalog/index.ts";
+import {
+  catalogBuilder,
+  type Catalog,
+  type CatalogBuilder,
+  type Fact,
+  type Key,
+} from "../catalog/index.ts";
+import { diff } from "./diff.ts";
 import { asideName, enumSwaps, SWAP_STEPS } from "./enum-swap.ts";
 import type { Catalogs, Swap } from "./steps.ts";
 
@@ -75,6 +82,55 @@ describe("asideName", () => {
 
   it("starts from _old when the catalogs lack the type's schema", () => {
     expect(asideName(moodSwap().swap.before, [catalogBuilder().build()], [])).toBe("mood_old");
+  });
+});
+
+/** A catalog that counts the walks over it. Finding the enum swaps is one walk of `from`. */
+class WalkedCatalog extends Map<Key, Fact> {
+  walks = 0;
+
+  override [Symbol.iterator](): MapIterator<[Key, Fact]> {
+    this.walks += 1;
+    return super[Symbol.iterator]();
+  }
+}
+
+/**
+ * `count` enums holding `labels`, each the type of a column of `public.t` that has a default and
+ * that a generated column reads.
+ */
+function enumColumns(count: number, labels: readonly string[]): WalkedCatalog {
+  const builder = catalogBuilder();
+  builder.schema("public");
+  builder.table("public", "t");
+  for (let index = 0; index < count; index += 1) {
+    builder.enumType("public", `mood${index}`, { labels });
+    const type = `public.mood${index}`;
+    builder.column("public", "t", `c${index}`, { type, notNull: false });
+    builder.columnDefault("public", "t", `c${index}`, { expression: "'a'", volatile: false });
+    builder.column("public", "t", `g${index}`, { type: "text", notNull: false });
+    builder.columnGenerated("public", "t", `g${index}`, {
+      expression: `(c${index})`,
+      storage: "stored",
+      reads: [`c${index}`],
+    });
+  }
+  return new WalkedCatalog(builder.build());
+}
+
+/** How often one diff of `count` columns walks each catalog, with the enum labels changed to `to`. */
+function walks(count: number, to: readonly string[]): number[] {
+  const catalogs = [enumColumns(count, FROM), enumColumns(count, to)] as const;
+  diff(...catalogs);
+  return catalogs.map((catalog) => catalog.walks);
+}
+
+describe("the work of one diff", () => {
+  it.each([
+    ["kept", FROM],
+    ["swapped", TO],
+  ])("walks the catalogs no more often for more columns, with every enum %s", (_name, to) => {
+    expect(walks(8, to)).toStrictEqual(walks(2, to));
   });
 });
 

@@ -7,11 +7,11 @@ import {
   type Catalog,
   type Fact,
 } from "../catalog/index.ts";
-import { enumSwaps } from "./enum-swap.ts";
+import { withSwaps } from "./enum-swap.ts";
 import { enumRetypeUsing, enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
 import { rebuiltColumns } from "./rebuilt.ts";
-import type { Catalogs } from "./steps.ts";
+import type { Catalogs, Compared } from "./steps.ts";
 
 type Domain = Extract<Fact, { readonly kind: "domain" }>;
 
@@ -45,9 +45,10 @@ export function refuseTypeChanges(catalogs: Catalogs, against: Against = "shadow
       staying.push(before);
     }
   }
-  refuseSwapUnderDomains(catalogs, staying, against);
-  const stored = storedThroughout(catalogs);
-  refuseSwapUnderGeneratedColumns(catalogs, stored, against);
+  const compared = withSwaps(catalogs);
+  refuseSwapUnderDomains(compared, staying, against);
+  const stored = storedThroughout(compared);
+  refuseSwapUnderGeneratedColumns(compared, stored, against);
   refuseUsingOnGeneratedColumns(catalogs, stored, against);
 }
 
@@ -89,11 +90,11 @@ function refuseNewBase(before: Domain, after: Domain, { from }: Catalogs, agains
  * `staying` holds the domains both catalogs have, as `from` has them.
  */
 function refuseSwapUnderDomains(
-  catalogs: Catalogs,
+  catalogs: Compared,
   staying: readonly Domain[],
   against: Against,
 ): void {
-  for (const [type, { before }] of enumSwaps(catalogs)) {
+  for (const [type, { before }] of catalogs.swaps) {
     const domains = staying.filter((domain) => domain.payload.base === type);
     if (domains.length === 0) continue;
     throw new Error(
@@ -114,7 +115,7 @@ type StoredColumn = [before: Column, after: Column];
  * doesn't rebuild. Postgres rejects `USING` on such a column, so it can't take a retype that needs
  * one; a column the Definition makes plain loses its expression first.
  */
-function storedThroughout(catalogs: Catalogs): StoredColumn[] {
+function storedThroughout(catalogs: Compared): StoredColumn[] {
   const { from, to } = catalogs;
   const rebuilt = new Set(rebuiltColumns(catalogs).values());
   return unchangedFacts(from, to, "column").filter(
@@ -127,12 +128,12 @@ function storedThroughout(catalogs: Catalogs): StoredColumn[] {
  * swap retypes, drops and is added back around it, so only one it keeps is in the way.
  */
 function refuseSwapUnderGeneratedColumns(
-  catalogs: Catalogs,
+  catalogs: Compared,
   stored: readonly StoredColumn[],
   against: Against,
 ): void {
-  const { from } = catalogs;
-  for (const [type, { before }] of enumSwaps(catalogs)) {
+  const { from, swaps } = catalogs;
+  for (const [type, { before }] of swaps) {
     const columns = stored
       .filter(([column, after]) => holds(column.payload.type, after.payload.type, type))
       .map(([column]) => column);
