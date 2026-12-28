@@ -7,8 +7,9 @@ import {
   type Key,
 } from "../catalog/index.ts";
 import { diff } from "./diff.ts";
-import { asideName, enumSwaps, SWAP_STEPS } from "./enum-swap.ts";
+import { asideName, enumSwaps } from "./enum-swap.ts";
 import type { Catalogs, Swap } from "./steps.ts";
+import { TYPE_STEPS } from "./type-steps.ts";
 
 type EnumFact = Extract<Fact, { readonly kind: "enum" }>;
 
@@ -134,19 +135,19 @@ describe("the work of one diff", () => {
   });
 });
 
-describe("the swap steps that only rename or drop the old type", () => {
+describe("the steps that rename a swapped type aside and drop it", () => {
   it("carry no hazard", () => {
     const { swap, catalogs } = moodSwap();
 
     expect(
-      SWAP_STEPS["rename enum aside"].hazards(
-        { kind: "rename enum aside", fact: swap.before, swap },
+      TYPE_STEPS["rename type aside"].hazards(
+        { kind: "rename type aside", fact: swap.before, aside: swap.aside },
         catalogs,
       ),
     ).toStrictEqual([]);
     expect(
-      SWAP_STEPS["drop enum aside"].hazards(
-        { kind: "drop enum aside", fact: swap.before, swap },
+      TYPE_STEPS["drop type aside"].hazards(
+        { kind: "drop type aside", fact: swap.before, aside: swap.aside },
         catalogs,
       ),
     ).toStrictEqual([]);
