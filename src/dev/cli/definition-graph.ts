@@ -73,7 +73,9 @@ async function importNamingModule(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const failing = failingModule(error, graph) ?? file;
-    throw new Error(`${relative(process.cwd(), failing)}: ${message}`, { cause: error });
+    throw new Error(`${relative(process.cwd(), failing)}${lineIn(error, failing)}: ${message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -89,6 +91,13 @@ export function failingModule(error: unknown, graph: ReadonlySet<string>): strin
     .filter(({ at }) => at !== -1)
     .toSorted((a, b) => a.at - b.at);
   return named[0]?.file;
+}
+
+/** The `:line` that `error`'s stack gives `file`, or nothing. PROTOTYPE for #1007. */
+function lineIn(error: unknown, file: string): string {
+  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  const at = firstMention(stack, file);
+  return at === -1 ? "" : (/:\d+/u.exec(stack.slice(at + "file://".length))?.[0] ?? "");
 }
 
 /** Where `stack` first names `file`, as a URL or a path followed by its line, or -1. */
