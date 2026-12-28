@@ -73,9 +73,9 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         renames,
       });
       refuseTypeChanges({ from: catalog, to: target });
-      // The scan names objects as the diff does, so it reads the Shadow with the renames run.
-      const blockers = await withRenames(databases.shadow, renames, (tx) =>
-        unmodeledBlockers(tx, result.scans),
+      // With no renames of its own this only rolls back: the scan runs them.
+      const blockers = await withRenames(databases.shadow, [], (tx) =>
+        unmodeledBlockers(tx, renames, result.scans),
       );
       if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
       const shadow = await verifyInShadow(databases.shadow, result.sql, target, tracking);

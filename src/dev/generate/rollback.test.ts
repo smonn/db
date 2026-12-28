@@ -31,7 +31,7 @@ it("rolls back the scan before the caller catches a read error and commits", asy
   await db.driver.transaction(async (tx) => {
     await expect(
       withScanSavepoint(tx, async (scan) => {
-        await unmodeledBlockers(scan, scans);
+        await unmodeledBlockers(scan, [], scans);
         throw failure;
       }),
     ).rejects.toBe(failure);
@@ -44,7 +44,7 @@ it("rolls back the scan before the caller catches a read error and commits", asy
 it("returns the read result and rolls back its rename before commit", async () => {
   await db.driver.transaction(async (tx) => {
     const result = await withScanSavepoint(tx, async (scan) => {
-      await unmodeledBlockers(scan, scans);
+      await unmodeledBlockers(scan, [], scans);
       return "read";
     });
     expect(result).toBe("read");
@@ -59,8 +59,8 @@ it("rolls back the outer rename when a nested scan has already rolled back", asy
   await db.driver.transaction(async (tx) => {
     await expect(
       withScanSavepoint(tx, async (scan) => {
-        await unmodeledBlockers(scan, scans);
-        await blockersIn(scan, []);
+        await unmodeledBlockers(scan, [], scans);
+        await blockersIn(scan, [], []);
         throw failure;
       }),
     ).rejects.toBe(failure);
@@ -73,7 +73,7 @@ it("rolls back the outer rename when a nested scan has already rolled back", asy
 it("cannot rename through a scan handle returned to the committing transaction", async () => {
   const error = await db.driver.transaction(async (tx) => {
     const escaped = await withScanSavepoint(tx, (scan) => Promise.resolve(scan));
-    const result = await unmodeledBlockers(escaped, scans).catch((cause: unknown) => cause);
+    const result = await unmodeledBlockers(escaped, [], scans).catch((cause: unknown) => cause);
     await tx.execute("insert into public.commits values (1)");
     return result;
   });

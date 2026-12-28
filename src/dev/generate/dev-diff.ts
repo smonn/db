@@ -27,9 +27,13 @@ export async function diffToShadow(
   return { from, renames };
 }
 
-/** The objects in `tx`'s database that block `scans`. Reads only: the renames roll back. */
-export function blockersIn(tx: Queryable, scans: readonly Scan[]): Promise<readonly Blocker[]> {
-  return withScanSavepoint(tx, (scan) => blockersOf(scan, scans));
+/** `blockersOf` in `tx`'s database. Reads only: the renames roll back. */
+export function blockersIn(
+  tx: Queryable,
+  renames: readonly Rename[],
+  scans: readonly Scan[],
+): Promise<readonly Blocker[]> {
+  return withScanSavepoint(tx, (scan) => blockersOf(scan, renames, scans));
 }
 
 /**
@@ -47,7 +51,7 @@ export async function applyDevDiff(
   // Stryker disable next-line StringLiteral: 1 survivor: equivalent, since `refuseTypeChanges` only tells "shadow" from anything else.
   refuseTypeChanges({ from, to: shadow }, "dev");
   const { sql, hazards, scans } = diff(from, shadow, renames);
-  const blocked = blockerMessage(await blockersIn(tx, scans), DEV_WORDING);
+  const blocked = blockerMessage(await blockersIn(tx, renames, scans), DEV_WORDING);
   if (blocked !== undefined) throw new UnmodeledBlockerError(blocked);
   await tx.execute(sql);
   const left = diff(await introspectIn(tx, tracking), shadow).sql;
