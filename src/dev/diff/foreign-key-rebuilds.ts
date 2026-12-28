@@ -6,6 +6,7 @@ import {
   type IndexPayload,
   type Key,
 } from "../catalog/index.ts";
+import { keepsForeignKey } from "./retype.ts";
 import type { Action, Catalogs } from "./steps.ts";
 
 type ForeignKey = Extract<Fact, { readonly kind: "foreign key" }>;
@@ -120,22 +121,4 @@ function droppedKeyColumns(action: Action): readonly string[] | undefined {
 function uniqueIndexColumns({ unique, keys, where }: IndexPayload): readonly string[] | undefined {
   const plain = plainKeyColumns(keys);
   return unique && where === undefined && plain.length === keys.length ? plain : undefined;
-}
-
-/**
- * Types Postgres compares across, so a retype within one leaves a foreign key in place: the
- * integers, and text with varchar. Any other type is its own, whatever its modifiers.
- */
-const FAMILIES: readonly (readonly string[])[] = [
-  ["smallint", "integer", "bigint"],
-  ["text", "character varying"],
-];
-
-function keepsForeignKey(before: string, after: string): boolean {
-  return familyOf(before) === familyOf(after);
-}
-
-function familyOf(type: string): string {
-  const base = type.replace(/\(.*\)$/u, "");
-  return FAMILIES.find((family) => family.includes(base))?.[0] ?? base;
 }

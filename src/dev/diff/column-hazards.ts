@@ -1,8 +1,9 @@
 import { childrenOf, childrenOfKind, type Catalog } from "../catalog/index.ts";
 import { domainTypes, type DeclaredDomain } from "./domains.ts";
-import { enumRetypeUsing, enumTypes } from "./enums.ts";
+import { enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
-import { retypeHazards, type OrderedHazards } from "./hazards.ts";
+import type { OrderedHazards } from "./hazards.ts";
+import { enumRetypeUsing, retypeHazards } from "./retype.ts";
 import type { FactOf } from "./statements.ts";
 import type { Catalogs } from "./steps.ts";
 

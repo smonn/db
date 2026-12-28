@@ -8,8 +8,9 @@ import {
   type Fact,
   type Key,
 } from "../catalog/index.ts";
-import { enumRetypeUsing, enumTypes } from "./enums.ts";
+import { enumTypes } from "./enums.ts";
 import { storageOf } from "./generation.ts";
+import { enumRetypeUsing } from "./retype.ts";
 import type { Catalogs, Compared } from "./steps.ts";
 
 type Domain = Extract<Fact, { readonly kind: "domain" }>;
