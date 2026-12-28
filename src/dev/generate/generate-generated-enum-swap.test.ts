@@ -22,6 +22,14 @@ function run(
   return generate(generateOptions(db, fileSystem, definition));
 }
 
+/** The statements of `body`, without their Hazard comments. */
+function bare(body: string | undefined): string[] {
+  return String(body)
+    .replaceAll(/^-- hazard: .*\n/gmu, "")
+    .trim()
+    .split("\n\n");
+}
+
 describe("an enum swap under a stored generated column", () => {
   const MOOD = `create type public.mood as enum ('a', 'b', 'c');
 create table public.users (mood public.mood, fixed public.mood generated always as ('a') stored);
@@ -29,7 +37,7 @@ insert into public.users (mood) values ('c'), ('a');
 `;
   const reordered = defineEnum(["c", "b", "a"]);
 
-  it("refuses a column the swap would retype, which Postgres can't do with USING", async () => {
+  it("rebuilds a column the swap would retype, which Postgres can't do with USING", async () => {
     const kept = defineDatabase({
       public: {
         mood: reordered,
@@ -40,9 +48,54 @@ insert into public.users (mood) values ('c'), ('a');
       },
     });
 
-    await expect(run(await committed(MOOD), kept)).rejects.toThrow(
-      `Generate can't remove or reorder a label of the enum "public"."mood" while a stored generated column has its type: "public"."users"."fixed".`,
+    const result = await run(await committed(MOOD), kept);
+
+    expect(result.sql).toContain(`alter table "public"."users" drop column "fixed";`);
+    expect(result.sql).toContain(
+      `add column "fixed" public.mood generated always as ('a'::public.mood) stored;`,
     );
+    const { rows } = await db.driver.query("select fixed::text as fixed from public.users");
+    expect(rows.map((row) => row["fixed"])).toStrictEqual(["a", "a"]);
+  });
+
+  it("rebuilds the keys, indexes, and foreign keys on such a column, and loses no data", async () => {
+    const start = `create type public.mood as enum ('a', 'b', 'c');
+create table public.users (id integer, fixed public.mood generated always as ('a') stored unique);
+create index users_id_fixed_idx on public.users (id, fixed);
+create table public.posts (fixed public.mood references public.users (fixed));
+insert into public.users (id) values (1);
+insert into public.posts values ('a');
+`;
+    const users = defineTable(
+      (c) => ({ id: c.integer(), fixed: c.enum(reordered).generatedAs().unique() }),
+      (t) => ({ generated: { fixed: sql`'a'` }, indexes: [{ columns: [t.id, t.fixed] }] }),
+    );
+    const posts = defineTable((c) => ({
+      fixed: c.enum(reordered).references(() => users.columns.fixed),
+    }));
+
+    const result = await run(
+      await committed(start),
+      defineDatabase({ public: { mood: reordered, users, posts } }),
+    );
+
+    expect(result.hazards.map(({ kind }) => kind)).not.toContain("data_loss");
+    expect(bare(result.sql)).toStrictEqual([
+      `alter type "public"."mood" rename to "mood_old";`,
+      `alter table "public"."posts" drop constraint "posts_fixed_fkey";`,
+      `drop index "public"."users_id_fixed_idx";`,
+      `alter table "public"."users" drop constraint "users_fixed_key";`,
+      `alter table "public"."users" drop column "fixed";`,
+      `create type "public"."mood" as enum ('c', 'b', 'a');`,
+      `alter table "public"."posts" alter column "fixed" type public.mood using "fixed"::text::public.mood;`,
+      `alter table "public"."users" add column "fixed" public.mood generated always as ('a'::public.mood) stored;`,
+      `alter table "public"."users" add constraint "users_fixed_key" unique ("fixed");`,
+      `create index "users_id_fixed_idx" on "public"."users" ("id", "fixed");`,
+      `alter table "public"."posts" add constraint "posts_fixed_fkey" foreign key ("fixed") references "public"."users" ("fixed");`,
+      `drop type "public"."mood_old";`,
+    ]);
+    const { rows } = await db.driver.query("select fixed::text as fixed from public.posts");
+    expect(rows.map((row) => row["fixed"])).toStrictEqual(["a"]);
   });
 
   it("rebuilds a column that reads a column the swap retypes", async () => {
@@ -96,7 +149,7 @@ describe("a retype to an enum under a stored generated column", () => {
 create table public.users (label text, code text generated always as ('a') stored);
 `;
 
-  it("refuses one from text, since Postgres can't retype a generated column with USING", async () => {
+  it("rebuilds one from text, since Postgres can't retype a generated column with USING", async () => {
     const retyped = defineDatabase({
       public: {
         mood,
@@ -107,9 +160,12 @@ create table public.users (label text, code text generated always as ('a') store
       },
     });
 
-    await expect(run(await committed(START), retyped)).rejects.toThrow(
-      `Generate can't retype the stored generated column "public"."users"."code" from text to public.mood: Postgres can't retype a generated column with USING, which a retype to an enum needs. Generate wrote no migration: write this one by hand, dropping the column and adding it again with its new type, or drop it in an earlier migration.`,
-    );
+    const result = await run(await committed(START), retyped);
+
+    expect(bare(result.sql)).toStrictEqual([
+      `alter table "public"."users" drop column "code";`,
+      `alter table "public"."users" add column "code" public.mood generated always as ('a'::public.mood) stored;`,
+    ]);
   });
 
   it("rebuilds one that reads a column retyped beside it", async () => {

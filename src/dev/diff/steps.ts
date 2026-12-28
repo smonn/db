@@ -83,12 +83,8 @@ type ColumnCarries = {
     readonly before: FactOf<"column">;
     /** The ` using` clause the retype needs, or `""`. */
     readonly using: string;
-    readonly stored: StaysStored;
   };
 };
-
-/** Whether both catalogs have the column stored generated, which Postgres won't retype with `USING`. */
-type StaysStored = boolean;
 
 /**
  * An enum whose labels `ADD VALUE` can't reach, since one was removed or moved: the old type
@@ -112,11 +108,7 @@ export type SwapTarget = {
   "swap retype": "column";
 };
 
-type SwapCarries = {
-  "rename enum aside": { readonly swap: Swap };
-  "drop enum aside": { readonly swap: Swap };
-  "swap retype": { readonly swap: Swap; readonly stored: StaysStored };
-};
+type SwapCarries = { readonly [A in keyof SwapTarget]: { readonly swap: Swap } };
 
 /** How a column both catalogs hold changes type: the action that retypes it, without its fact. */
 export type Retype = {

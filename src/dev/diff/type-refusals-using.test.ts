@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogBuilder, type Catalog } from "../catalog/index.ts";
+import { bareDiff } from "./bare-sql.test-helper.ts";
 import { refuseTypeChanges } from "./refusals.test-helper.ts";
 
 /** What `expect(...).toThrow` calls, so a void call isn't an arrow function's result. */
@@ -38,13 +39,15 @@ function withCode({ type, storage, label = "text" }: Code): Catalog {
 }
 
 describe("refuseTypeChanges for a retype with USING", () => {
-  it("refuses a stored generated column retyped from text to an enum, naming it", () => {
+  it("rebuilds a stored generated column retyped from text to an enum", () => {
     const from = withCode({ type: "text", storage: "stored" });
     const to = withCode({ type: "public.mood", storage: "stored" });
 
-    expect(refusing(from, to)).toThrow(
-      `Generate can't retype the stored generated column "public"."users"."code" from text to public.mood: Postgres can't retype a generated column with USING, which a retype to an enum needs. Generate wrote no migration: `,
-    );
+    expect(refusing(from, to)).not.toThrow();
+    expect(bareDiff(from, to).trim().split("\n\n")).toStrictEqual([
+      `alter table "public"."users" drop column "code";`,
+      `alter table "public"."users" add column "code" public.mood generated always as (label) stored;`,
+    ]);
   });
 
   it.each<[string, Code, Code]>([

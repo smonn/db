@@ -21,16 +21,15 @@ export function retypedColumns(
 ): ReadonlyMap<Key, Retype> {
   const retypes = new Map<Key, Retype>();
   for (const [before, after] of unchangedFacts(from, to, "column")) {
-    const stored = storageOf(from, before) === "stored" && storageOf(to, after) === "stored";
     const was = before.payload.type;
     const { type } = after.payload;
     const swap = swaps.get(elementOf(type) ?? type);
     const key = keyAt(after.parent, after.name);
     if (was !== type) {
       const using = enumRetypeUsing(after.name, was, type, enums);
-      retypes.set(key, { kind: "alter type", before, using, stored });
+      retypes.set(key, { kind: "alter type", before, using });
     } else if (swap !== undefined) {
-      retypes.set(key, { kind: "swap retype", swap, stored });
+      retypes.set(key, { kind: "swap retype", swap });
     }
   }
   return retypes;
@@ -40,7 +39,8 @@ export function retypedColumns(
  * The columns `ALTER COLUMN` can't convert: Postgres can't make a plain column generated, switch
  * a column between stored and virtual, or drop the expression of a virtual one. A column that stays
  * generated rebuilds too when a column its expression reads drops, changes type, or rebuilds, since
- * Postgres refuses each under the expression. Keeps catalog order.
+ * Postgres refuses each under the expression, and so does one that stays stored under a retype with
+ * `USING`, which Postgres rejects on a generated column. Keeps catalog order.
  */
 export function rebuiltColumns(
   catalogs: Catalogs,
@@ -77,9 +77,14 @@ function needsRebuild(
   const was = storageOf(catalogs.from, before);
   const now = storageOf(catalogs.to, after);
   if (was !== now) return !(now === undefined && was === "stored");
+  if (was === "stored" && needsUsing(retypes.get(keyAt(after.parent, after.name)))) return true;
   return readsOf(catalogs.from, before).some(
     (read) => catalogs.to.get(read)?.kind !== "column" || retypes.has(read) || rebuilt.has(read),
   );
+}
+
+function needsUsing(retype: Retype | undefined): boolean {
+  return retype?.kind === "swap retype" || (retype?.kind === "alter type" && retype.using !== "");
 }
 
 /**
