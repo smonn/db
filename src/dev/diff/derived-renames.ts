@@ -14,16 +14,19 @@ function schemaOf(fact: Fact, catalog: Catalog): string {
  */
 export const DERIVED_STEPS: Steps<keyof DerivedTarget> = {
   "rename constraint": {
+    walk: "none",
     render: (key, { to }, { was }) =>
       `${alterTable(key, to)} rename constraint ${quoteIdentifier(was)} to ${quoteIdentifier(key.name)};`,
     hazards: () => [],
   },
   "rename index": {
+    walk: "none",
     render: (index, { to }, { was }) =>
       `alter index ${schemaOf(index, to)}.${quoteIdentifier(was)} rename to ${quoteIdentifier(index.name)};`,
     hazards: () => [],
   },
   "rename sequence": {
+    walk: "none",
     render: (identity, { to }, { was }) =>
       `alter sequence ${schemaOf(identity, to)}.${quoteIdentifier(was)} rename to ${quoteIdentifier(identity.payload.sequence)};`,
     hazards: () => [],

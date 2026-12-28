@@ -142,7 +142,20 @@ export type Action<A extends ActionKind = ActionKind> = {
 
 export type Catalogs = { readonly from: Catalog; readonly to: Catalog };
 
+/**
+ * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every
+ * dependent transitively, `retype` reads the column's direct dependents as `ALTER COLUMN ... TYPE`
+ * does, `remove` walks nothing but marks a generation expression the plan drops before its drops and
+ * retypes, so their walks leave it out, `rename` runs its statement before the walks, so they name
+ * what it renames as the plan does, and `none` scans nothing. A declared rename is `none`, since
+ * the Shadow runs those before the diff. `rebuild` is no kind's walk: `scansOf` gives it to the drop
+ * of a column the plan adds back, which walks as `drop` and also blocks on what would drop with the
+ * column and not come back.
+ */
+export type Walk = "drop" | "retype" | "remove" | "rename" | "rebuild" | "none";
+
 type Step<A extends ActionKind> = {
+  readonly walk: Exclude<Walk, "rebuild">;
   /** Most steps read only their fact; a step that also needs what its action carries takes the action. */
   readonly render: (fact: FactOf<Target[A]>, catalogs: Catalogs, action: Action<A>) => string;
   /** Classified from the catalogs the action reads, never from the SQL it renders. */

@@ -4,7 +4,7 @@ import { DERIVED_STEPS } from "./derived-renames.ts";
 import { SWAP_STEPS } from "./enum-swap.ts";
 import { INDEX_LOCK, LONG_LOCK, REWRITE, WRITE_LOCK, type OrderedHazards } from "./hazards.ts";
 import { renameSql } from "./rename-sql.ts";
-import type { Action, ActionKind, Catalogs, Steps } from "./steps.ts";
+import type { Action, ActionKind, Catalogs, Steps, Walk } from "./steps.ts";
 import { TYPE_STEPS } from "./type-steps.ts";
 import { createIndex, dropIndex } from "./index-statements.ts";
 import {
@@ -32,75 +32,89 @@ const always =
  */
 const STEPS: Steps = {
   // Only the catalog changes, but app code on the old name breaks until it deploys (ADR-0024).
-  "rename table": { render: renameStatement, hazards: always("rename") },
-  "rename column": { render: renameStatement, hazards: always("rename") },
-  "drop foreign key": { render: dropConstraint, hazards: none },
-  "drop unique": { render: dropConstraint, hazards: none },
+  "rename table": { walk: "none", render: renameStatement, hazards: always("rename") },
+  "rename column": { walk: "none", render: renameStatement, hazards: always("rename") },
+  "drop foreign key": { walk: "drop", render: dropConstraint, hazards: none },
+  "drop unique": { walk: "drop", render: dropConstraint, hazards: none },
   // Only the catalog changes, like dropping a key.
-  "drop index": { render: dropIndex, hazards: none },
-  "drop primary key": { render: dropConstraint, hazards: none },
+  "drop index": { walk: "drop", render: dropIndex, hazards: none },
+  "drop primary key": { walk: "drop", render: dropConstraint, hazards: none },
   ...COLUMN_STEPS,
   "drop table": {
+    walk: "drop",
     render: (table, { from }) => `drop table ${qualified(table, from)};`,
     hazards: always("data_loss"),
   },
   "drop schema": {
+    walk: "drop",
     render: (schema, { from }) => `drop schema ${qualified(schema, from)};`,
     hazards: none,
   },
   "create schema": {
+    walk: "none",
     render: (schema, { to }) => `create schema ${qualified(schema, to)};`,
     hazards: none,
   },
   ...TYPE_STEPS,
   ...DERIVED_STEPS,
   ...SWAP_STEPS,
-  "create table": { render: createTable, hazards: none },
+  "create table": { walk: "none", render: createTable, hazards: none },
   "drop default": {
+    walk: "none",
     render: (fact, { from }) => `${alterColumn(fact, from)} drop default;`,
     hazards: none,
   },
   "drop identity": {
+    walk: "none",
     render: (fact, { from }) => `${alterColumn(fact, from)} drop identity;`,
     hazards: none,
   },
   // Keeps the stored values, so the table is not rewritten.
   "drop expression": {
+    walk: "remove",
     render: (fact, { from }) => `${alterColumn(fact, from)} drop expression;`,
     hazards: none,
   },
   // Reads every row under the lock to prove none is null.
   "set not null": {
+    walk: "none",
     render: (column, { to }) => `${alterColumn(column, to)} set not null;`,
     hazards: always(...LONG_LOCK),
   },
   "drop not null": {
+    walk: "none",
     render: (column, { to }) => `${alterColumn(column, to)} drop not null;`,
     hazards: none,
   },
   "set default": {
+    walk: "none",
     render: (fact, { to }) => `${alterColumn(fact, to)} set default ${defaultClause(fact)};`,
     hazards: none,
   },
   // Recomputes a stored column under the lock; a virtual one computes on read.
   "set expression": {
+    walk: "none",
     render: (fact, { to }) =>
       `${alterColumn(fact, to)} set expression as (${fact.payload.expression});`,
     hazards: ({ fact }) => (fact.payload.storage === "stored" ? REWRITE : []),
   },
   "add identity": {
+    walk: "none",
     render: (fact, { to }) => `${alterColumn(fact, to)} add ${identityClause(fact)};`,
     hazards: none,
   },
   "set identity mode": {
+    walk: "none",
     render: (fact, { to }) => `${alterColumn(fact, to)} set generated ${fact.payload.generated};`,
     hazards: none,
   },
   "add primary key": {
+    walk: "none",
     render: (key, { to }) => addConstraint(key, "primary key", key.payload.columns, to),
     hazards: indexBuild,
   },
   "add unique": {
+    walk: "none",
     render: (key, { to }) =>
       addConstraint(
         key,
@@ -111,11 +125,13 @@ const STEPS: Steps = {
     hazards: indexBuild,
   },
   "add index": {
+    walk: "none",
     render: (index, { to }) => createIndex(index, to),
     // A table created in the same migration is empty, so only an existing table has rows to read.
     hazards: ({ fact }, { from }) => (holdsRows(from, fact.parent) ? INDEX_LOCK : []),
   },
   "add foreign key": {
+    walk: "none",
     render: addForeignKey,
     // A table created in the same migration is empty, so only an existing table has rows to scan.
     hazards: ({ fact }, { from }) => (holdsRows(from, fact.parent) ? WRITE_LOCK : []),
@@ -151,4 +167,8 @@ function indexBuild(
   { from }: Catalogs,
 ): OrderedHazards {
   return holdsRows(from, fact.parent) ? LONG_LOCK : [];
+}
+
+export function walkOf({ kind }: Action): Exclude<Walk, "rebuild"> {
+  return STEPS[kind].walk;
 }

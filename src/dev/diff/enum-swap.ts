@@ -84,17 +84,20 @@ function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
 export const SWAP_STEPS: Steps<keyof SwapTarget> = {
   // The old type only changes name while its columns move off it, so no app code sees it.
   "rename enum aside": {
+    walk: "rename",
     render: (type, { from }, { swap }) =>
       `alter type ${qualified(type, from)} rename to ${quoteIdentifier(swap.aside)};`,
     hazards: () => [],
   },
   "drop enum aside": {
+    walk: "drop",
     render: (type, { from }, { swap }) =>
       `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(swap.aside)};`,
     hazards: () => [],
   },
   // No cast joins two enums, but text reaches both. `enumRetypeUsing` writes the same cast for a retype.
   "swap retype": {
+    walk: "retype",
     render: (column, { to }) => {
       const { type } = column.payload;
       return `${alterColumn(column, to)} type ${type} using ${quoteIdentifier(column.name)}::text::${type};`;

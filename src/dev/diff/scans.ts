@@ -1,22 +1,7 @@
 import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { keyAt, namesOf, parentOf, qualified, type Catalog, type Fact } from "../catalog/index.ts";
-import { render } from "./actions.ts";
-import type { Action, ActionKind, Catalogs } from "./steps.ts";
-
-/**
- * Which `pg_depend` walk finds the objects that block an action (ADR-0025): `drop` follows every
- * dependent transitively, `retype` reads the column's direct dependents as `ALTER COLUMN ... TYPE`
- * does, `remove` walks nothing but marks a generation expression the plan drops before its drops and
- * retypes, so their walks leave it out, `rename` runs its statement before the walks, so they name
- * what it renames as the plan does, and `none` scans nothing. A declared rename is `none`, since
- * the Shadow runs those before the diff. `rebuild` is no kind's walk: `scansOf` gives it to the drop
- * of a column the plan adds back, which walks as `drop` and also blocks on what would drop with the
- * column and not come back.
- */
-type Walk = "drop" | "retype" | "remove" | "rename" | "rebuild" | "none";
-
-/** One `Walk` per kind of `K`; the test widens `K` to prove a new kind has to name its walk. */
-export type ScanTable<K extends string> = { readonly [A in K]: Exclude<Walk, "rebuild"> };
+import { render, walkOf } from "./actions.ts";
+import type { Action, Catalogs, Walk } from "./steps.ts";
 
 /** An object as `pg_get_object_address` takes it, so the scan finds it without parsing names. */
 export type ObjectAddress = {
@@ -33,59 +18,6 @@ export type Scan =
   | { readonly walk: Exclude<Walk, "rename" | "none">; readonly object: ObjectAddress }
   | { readonly walk: "rename"; readonly sql: string };
 
-/** Defaults, identity, NOT NULL, and expression changes never blocked in #372's fixture. */
-export const SCANS: ScanTable<ActionKind> = {
-  "rename table": "none",
-  "rename column": "none",
-  "rename enum": "none",
-  "rename enum label": "none",
-  "rename domain": "none",
-  "rename enum aside": "rename",
-  "rename replaced type": "rename",
-  "rename domain check": "none",
-  "rename constraint": "none",
-  "rename index": "none",
-  "rename sequence": "none",
-  "drop foreign key": "drop",
-  "drop index": "drop",
-  "drop unique": "drop",
-  "drop primary key": "drop",
-  "drop generated column": "drop",
-  "drop column": "drop",
-  "drop table": "drop",
-  "create schema": "none",
-  "create enum": "none",
-  "add enum value": "none",
-  "create domain": "none",
-  "drop domain check": "drop",
-  "alter domain default": "none",
-  "alter domain not null": "none",
-  "add domain check": "none",
-  "create table": "none",
-  "add column": "none",
-  "add generated column": "none",
-  "drop default": "none",
-  "drop identity": "none",
-  "drop expression": "remove",
-  "alter type": "retype",
-  "swap retype": "retype",
-  "set not null": "none",
-  "drop not null": "none",
-  "set default": "none",
-  "set expression": "none",
-  "add identity": "none",
-  "set identity mode": "none",
-  "add primary key": "none",
-  "add unique": "none",
-  "add index": "none",
-  "add foreign key": "none",
-  "drop domain": "drop",
-  "drop enum": "drop",
-  "drop enum aside": "drop",
-  "drop replaced type": "drop",
-  "drop schema": "drop",
-};
-
 /**
  * The objects the actions drop, retype, or remove, and the renames to run first. A drop names its
  * fact in `from`, which is what the Shadow holds, and a retype's column has the same names in both
@@ -93,7 +25,7 @@ export const SCANS: ScanTable<ActionKind> = {
  */
 export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] {
   return actions.flatMap((action): Scan[] => {
-    const walk = SCANS[action.kind];
+    const walk = walkOf(action);
     if (walk === "none") return [];
     if (walk === "rename") return [{ walk, sql: render(action, catalogs) }];
     const object =
