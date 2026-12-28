@@ -33,6 +33,19 @@ describe("documentedRefusal", () => {
     expect(documentedRefusal(uncast, swapping, swapped)).toBe(false);
   });
 
+  it("reads the type from a failed Dev catch-up, which adds the way out after it", () => {
+    const { message } = uncast;
+    const caughtUp = new Error(`the Dev database didn't catch up: ${message}; run smonndb reset`, {
+      cause: uncast,
+    });
+    expect(documentedRefusal(caughtUp, swapping, swapped)).toBe(false);
+  });
+
+  it("rejects a cast that names no retyped column", () => {
+    const error = failure("42804", 'column "a" cannot be cast automatically to type bigint');
+    expect(documentedRefusal(error, from, to)).toBe(false);
+  });
+
   it("accepts it when another table's column of that name and type gets no USING", () => {
     const before = { ...swapping, tables: [...swapping.tables, other("boolean")] };
     const after = { ...swapped, tables: [...swapped.tables, other("e0")] };

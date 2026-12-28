@@ -41,8 +41,9 @@ function swaps(before: readonly string[], after: readonly string[]): boolean {
 
 type Cast = { readonly column: string; readonly type: string };
 
+// A failed Dev catch-up adds `; run smonndb reset ...` after the type.
 function castOf(message: string): Cast | undefined {
-  const match = /column "(\w+)" cannot be cast automatically to type (\S+)/u.exec(message);
+  const match = /column "(\w+)" cannot be cast automatically to type ([^\s;]+)/u.exec(message);
   return match === null
     ? undefined
     : { column: match[1]!, type: match[2]!.replace(/^public\./u, "") };
@@ -51,11 +52,12 @@ function castOf(message: string): Cast | undefined {
 const spelling = (spec: ColumnSpec): string => `${spec.type}${spec.array ? "[]" : ""}`;
 
 /**
- * Whether generate writes `USING` for every retype `cast` can name (ADR-0023): to an enum from text
- * or an enum, between arrays of them, or across an enum swap. Postgres names the column and the new
- * type, not the table, so a second table's column of that name and type makes the failure ambiguous.
+ * Whether `cast` can name a retype that generate writes no `USING` for. It writes one (ADR-0023) to
+ * an enum from text or an enum, between arrays of them, or across an enum swap. Postgres names the
+ * column and the new type, not the table, so a second table's column of that name and type makes the
+ * failure ambiguous.
  */
-function alwaysUsing(from: Spec, to: Spec, cast: Cast): boolean {
+function canLackUsing(from: Spec, to: Spec, cast: Cast): boolean {
   const retypes = to.tables.flatMap((table) => {
     const after = table.columns.find((spec) => spec.name === cast.column);
     if (after === undefined || spelling(after) !== cast.type) return [];
@@ -65,11 +67,8 @@ function alwaysUsing(from: Spec, to: Spec, cast: Cast): boolean {
     return before === undefined ? [] : [{ before, after }];
   });
   // A column that keeps its type gets no statement, so it can't be the one that failed.
-  const changed = retypes.filter(
-    ({ before, after }) => usesUsing(before, after, from, to) || !keepsType(before, after, to),
-  );
-  return (
-    changed.length > 0 && changed.every((each) => usesUsing(each.before, each.after, from, to))
+  return retypes.some(
+    ({ before, after }) => !usesUsing(before, after, from, to) && !keepsType(before, after, to),
   );
 }
 
@@ -90,14 +89,14 @@ function usesUsing(before: ColumnSpec, after: ColumnSpec, from: Spec, to: Spec):
  * Whether generate refused the pair in a way the ADRs document, so the pair passes:
  * - `55P04`: a label added and used in one migration (ADR-0023).
  * - `42804`: a retype with no implicit cast, which needs a hand edit (diff-engine.md's SQL rules),
- *   unless generate writes `USING` for every retype it can name.
+ *   when it can name a retype generate writes no `USING` for.
  */
 export function documentedRefusal(error: unknown, from: Spec, to: Spec): boolean {
   const code = codeOf(error);
   if (code === "55P04") return true;
   if (code !== "42804") return false;
   const cast = castOf(error instanceof Error ? error.message : "");
-  return cast !== undefined && !alwaysUsing(from, to, cast);
+  return cast !== undefined && canLackUsing(from, to, cast);
 }
 
 /**
