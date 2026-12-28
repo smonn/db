@@ -6,7 +6,6 @@ import {
   type IndexPayload,
   type Key,
 } from "../catalog/index.ts";
-import { keepsForeignKey } from "./retype.ts";
 import type { Action, Catalogs } from "./steps.ts";
 
 type ForeignKey = Extract<Fact, { readonly kind: "foreign key" }>;
@@ -84,8 +83,7 @@ function changedColumns(planned: readonly Action[]): ReadonlySet<string> {
   for (const action of planned) {
     if (
       action.kind === "swap retype" ||
-      (action.kind === "alter type" &&
-        !keepsForeignKey(action.before.payload.type, action.fact.payload.type))
+      (action.kind === "alter type" && !action.retype.keepsForeignKey)
     ) {
       changed.add(columnId(action.fact.parent, action.fact.name));
     }

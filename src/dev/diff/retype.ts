@@ -1,4 +1,3 @@
-import { quoteIdentifier } from "../../runtime/internal/index.ts";
 import { elementOf } from "../catalog/index.ts";
 import {
   builtInRetypeHazards,
@@ -22,8 +21,31 @@ type NamedTypes = {
   readonly domains: ReadonlyMap<string, DomainType>;
 };
 
+/** What one change of a column's type means, which the `alter type` action carries. */
+export type Retype = {
+  /** The statement casts with `USING col::text::<type>`. */
+  readonly using: boolean;
+  readonly hazards: OrderedHazards;
+  /** A foreign key on the column can stay through the change. */
+  readonly keepsForeignKey: boolean;
+};
+
 /** `text`, `varchar`, and `char`, with or without a length, as `format_type` spells them. */
 const STRING_TYPE = /^(?:text|character varying|character)(?:\(\d+\))?$/u;
+
+/** The retype from `before` to `after`, with the enums and domains the catalogs declare. */
+export function retypeOf(
+  before: string,
+  after: string,
+  enums: ReadonlySet<string>,
+  domains: ReadonlyMap<string, DomainType>,
+): Retype {
+  return {
+    using: needsUsing(before, after, enums),
+    hazards: retypeHazards(before, after, enums, domains),
+    keepsForeignKey: familyOf(before) === familyOf(after),
+  };
+}
 
 /**
  * The hazards of `alter column ... type` from `before` to `after`, with no `USING`. `enums` holds
@@ -110,23 +132,14 @@ function enumRetypeHazards(
 }
 
 /**
- * The ` using` clause of a retype from `before` to `after`, or `""`. Postgres has no implicit cast
- * from a string type or an enum to an enum, nor between their arrays, but every enum reads and
- * writes as text, so the cast goes through it (ADR-0023). Any other pair needs no cast or a hand
- * edit.
+ * Postgres has no implicit cast from a string type or an enum to an enum, nor between their arrays,
+ * but every enum reads and writes as text, so the cast goes through it (ADR-0023). Any other pair
+ * needs no cast or a hand edit.
  */
-export function enumRetypeUsing(
-  column: string,
-  before: string,
-  after: string,
-  enums: ReadonlySet<string>,
-): string {
-  if ((elementOf(before) === undefined) !== (elementOf(after) === undefined)) return "";
+function needsUsing(before: string, after: string, enums: ReadonlySet<string>): boolean {
+  if ((elementOf(before) === undefined) !== (elementOf(after) === undefined)) return false;
   const from = withoutArray(before);
-  const fromText = enums.has(from) || STRING_TYPE.test(from);
-  return fromText && enums.has(withoutArray(after))
-    ? ` using ${quoteIdentifier(column)}::text::${after}`
-    : "";
+  return (enums.has(from) || STRING_TYPE.test(from)) && enums.has(withoutArray(after));
 }
 
 const withoutArray = (type: string): string => elementOf(type) ?? type;
@@ -139,10 +152,6 @@ const FAMILIES: readonly (readonly string[])[] = [
   ["smallint", "integer", "bigint"],
   ["text", "character varying"],
 ];
-
-export function keepsForeignKey(before: string, after: string): boolean {
-  return familyOf(before) === familyOf(after);
-}
 
 function familyOf(type: string): string {
   const base = type.replace(/\(.*\)$/u, "");

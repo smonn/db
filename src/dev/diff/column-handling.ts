@@ -1,3 +1,4 @@
+import { columnRetype } from "./column-hazards.ts";
 import { storageOf } from "./generation.ts";
 import { swapOf } from "./enum-swap.ts";
 import type { Handling } from "./handling.ts";
@@ -21,7 +22,8 @@ export const COLUMN_HANDLING: Handling<FactOf<"column">> = {
       const swap = swapOf(after.payload.type, catalogs.swaps);
       if (swap !== undefined) actions.push({ kind: "swap retype", fact: after, swap });
     } else {
-      actions.push({ kind: "alter type", fact: after, before });
+      const retype = columnRetype(before, after, catalogs);
+      actions.push({ kind: "alter type", fact: after, before, retype });
     }
     if (before.payload.notNull !== after.payload.notNull) {
       actions.push({

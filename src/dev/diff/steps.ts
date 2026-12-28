@@ -7,6 +7,7 @@ import type {
   TableRename,
 } from "../catalog/index.ts";
 import type { OrderedHazards } from "./hazards.ts";
+import type { Retype } from "./retype.ts";
 import type { FactOf } from "./statements.ts";
 
 export type TypeTarget = {
@@ -63,8 +64,8 @@ export type ColumnTarget = {
 };
 
 type ColumnCarries = {
-  /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-  "alter type": { readonly before: FactOf<"column"> };
+  /** The column as the `from` catalog has it, and what the change to its type means. */
+  "alter type": { readonly before: FactOf<"column">; readonly retype: Retype };
 };
 
 /**

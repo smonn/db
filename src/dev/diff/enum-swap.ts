@@ -92,7 +92,7 @@ export const SWAP_STEPS: Steps<keyof SwapTarget> = {
       `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(swap.aside)};`,
     hazards: () => [],
   },
-  // No cast joins two enums, but text reaches both. `enumRetypeUsing` in retype.ts writes the same cast for a retype.
+  // No cast joins two enums, but text reaches both. An `alter type` to an enum writes the same cast.
   "swap retype": {
     render: (column, { to }) => {
       const { type } = column.payload;
