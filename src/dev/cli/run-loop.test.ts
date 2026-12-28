@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runLoop } from "./run-loop.ts";
 
-/** A run that records its changes and waits for the test to finish it. */
+/** A run that counts itself and waits for the test to finish it. */
 function recorder() {
-  const runs: (readonly string[])[] = [];
+  const runs = { count: 0 };
   const gates: PromiseWithResolvers<void>[] = [];
   return {
     runs,
-    run: (changes: readonly string[]): Promise<void> => {
-      runs.push(changes);
+    run: (): Promise<void> => {
+      runs.count += 1;
       const next = Promise.withResolvers<void>();
       gates.push(next);
       return next.promise;
@@ -30,123 +30,111 @@ afterEach(() => {
 });
 
 describe("runLoop", () => {
-  it("runs once at start, with no changes", () => {
+  it("runs once at start", () => {
     const { runs, run } = recorder();
 
     runLoop({ run, quietMs: 100 });
 
-    expect(runs).toStrictEqual([[]]);
+    expect(runs.count).toBe(1);
   });
 
-  it("starts a run after the quiet time, with every change since the last one", async () => {
+  it("starts one run once the quiet time has passed since the last change", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
     await runs.finish();
 
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(60);
-    loop.changed("b.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(99);
-    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs.count).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(runs.runs).toStrictEqual([[], ["a.ts", "b.ts"]]);
+    expect(runs.runs.count).toBe(2);
   });
 
-  it("names a path once however often it changed", async () => {
+  it("runs again for a change after the last run", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
     await runs.finish();
-
-    loop.changed("a.ts");
-    loop.changed("a.ts");
-    await vi.advanceTimersByTimeAsync(100);
-
-    expect(runs.runs.at(-1)).toStrictEqual(["a.ts"]);
-  });
-
-  it("hands each run only the changes since the one before", async () => {
-    const runs = recorder();
-    const loop = runLoop({ run: runs.run, quietMs: 100 });
-    await runs.finish();
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
     await runs.finish();
 
-    loop.changed("b.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(runs.runs).toStrictEqual([[], ["a.ts"], ["b.ts"]]);
+    expect(runs.runs.count).toBe(3);
   });
 
   it("queues at most one rerun for changes during a run, and starts it when the run ends", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
 
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
-    loop.changed("b.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
-    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs.count).toBe(1);
     await runs.finish();
 
-    expect(runs.runs).toStrictEqual([[], ["a.ts", "b.ts"]]);
+    expect(runs.runs.count).toBe(2);
     await runs.finish();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(runs.runs).toHaveLength(2);
+    expect(runs.runs.count).toBe(2);
   });
 
   it("leaves a queued rerun to the quiet timer while changes are still arriving", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
-    loop.changed("b.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(50);
 
     await runs.finish();
-    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs.count).toBe(1);
     await vi.advanceTimersByTimeAsync(100);
-    expect(runs.runs).toStrictEqual([[], ["a.ts", "b.ts"]]);
+    expect(runs.runs.count).toBe(2);
     await runs.finish();
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(runs.runs).toHaveLength(2);
+    expect(runs.runs.count).toBe(2);
   });
 
   it("waits for quiet before a queued rerun that is still changing", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
 
-    loop.changed("a.ts");
+    loop.changed();
     await runs.finish();
-    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs.count).toBe(1);
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(runs.runs).toStrictEqual([[], ["a.ts"]]);
+    expect(runs.runs.count).toBe(2);
   });
 
   it("keeps running after a run rejects", async () => {
-    const runs: (readonly string[])[] = [];
+    let runs = 0;
     const loop = runLoop({
-      run: (changes) => {
-        runs.push(changes);
+      run: () => {
+        runs += 1;
         return Promise.reject(new Error("boom"));
       },
       quietMs: 100,
     });
     await vi.advanceTimersByTimeAsync(0);
 
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(runs).toStrictEqual([[], ["a.ts"]]);
+    expect(runs).toBe(2);
   });
 
   it("drops a queued rerun once stopped, and resolves when the run in progress ends", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(100);
 
     let stopped = false;
@@ -158,14 +146,14 @@ describe("runLoop", () => {
     await runs.finish();
 
     expect(stopped).toBe(true);
-    expect(runs.runs).toStrictEqual([[]]);
+    expect(runs.runs.count).toBe(1);
   });
 
   it("leaves no timer behind once stopped, so the process can exit", async () => {
     const runs = recorder();
     const loop = runLoop({ run: runs.run, quietMs: 100 });
     await runs.finish();
-    loop.changed("a.ts");
+    loop.changed();
 
     await loop.stop();
 
@@ -178,9 +166,9 @@ describe("runLoop", () => {
     await runs.finish();
     await loop.stop();
 
-    loop.changed("a.ts");
+    loop.changed();
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(runs.runs).toStrictEqual([[]]);
+    expect(runs.runs.count).toBe(1);
   });
 });

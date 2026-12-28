@@ -70,12 +70,7 @@ describe("main generate --watch --json", () => {
       .trimEnd()
       .split("\n")
       .map((line): unknown => JSON.parse(line));
-    // macOS can report a write made before the watchers started, so more than one run can report.
-    expect(events.slice(0, -1)).toMatchObject([
-      { event: "started" },
-      ...events.slice(1, -1).map(() => ({ event: "run" })),
-    ]);
-    expect(events.length).toBeGreaterThan(2);
+    expect(events.slice(0, -1)).toMatchObject([{ event: "started" }, { event: "run" }]);
     expect(events.at(-1)).toStrictEqual({
       command: "generate",
       ok: false,

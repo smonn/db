@@ -1,13 +1,11 @@
 import { once } from "node:events";
 import { watch as fsWatch } from "node:fs";
 import { dirname, join } from "node:path";
-import { CURRENT_FILENAME, writeCurrent } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, FileSystem } from "../../runtime/ports/index.ts";
 import {
   CatchUpFailedError,
   generateFromCatalog,
   withWatchLock,
-  type GeneratedFiles,
   type GenerateResult,
 } from "../generate/index.ts";
 import type { OnInterrupt } from "../shadow/index.ts";
@@ -18,6 +16,7 @@ import {
 } from "./definition-loader.ts";
 import { directoryWatchers, type WatchDirectory } from "./directory-watchers.ts";
 import { runLoop } from "./run-loop.ts";
+import { watchChanges, type WatchChanges } from "./watch-changes.ts";
 
 /** One run of `generate --watch`, as `report` receives it. */
 export type WatchRun = {
@@ -69,8 +68,9 @@ type WiredOptions = WatchOptions & Required<Pick<WatchOptions, "generate" | "wat
 // How long the files stay unchanged before a run starts (ADR-0032).
 const QUIET_MS = 100;
 
-/** `current.sql`'s content is unknown, so any event on it starts a run. */
-const UNKNOWN: unique symbol = Symbol("unknown");
+// How often watch looks at the files without an event: a busy macOS drops events for good, and a
+// save can land before its folder is watched (#1039).
+const LOOK_MS = 250;
 
 /**
  * Runs generate once, then again after each change to the Definition's module graph or the
@@ -94,21 +94,17 @@ export function watch(options: WatchOptions): Promise<void> {
 type WatchState = {
   /** The files whose folders are watched, and the only ones whose events count there: the module graph, or after a failed load the Definition and the files it reached. */
   files: ReadonlySet<string>;
-  /** What watch's last run left in `current.sql`. */
-  written: string | undefined | typeof UNKNOWN;
 };
 
 async function watchLocked(options: WiredOptions): Promise<void> {
   const { migrations, signal } = options;
-  const state: WatchState = {
-    files: new Set([options.definition]),
-    written: UNKNOWN,
-  };
+  const state: WatchState = { files: new Set([options.definition]) };
+  const changes = watchChanges(options.fileSystem, migrations);
   const watchers = directoryWatchers(options.watchDirectory, (directory, filename) => {
     const path = filename === null ? directory : join(directory, filename);
     // Linux can give a folder made again its old inode number, so the inode alone can't tell.
     if (path === migrations) watchers.forget(migrations);
-    if (counts(state, migrations, directory, path)) loop.changed(path);
+    if (counts(state, migrations, directory, path)) loop.changed();
   });
   // The migrations folder's parent too: a watcher follows the folder's inode on Linux, so only
   // the parent sees the folder deleted and made again, as a checkout can.
@@ -117,15 +113,21 @@ async function watchLocked(options: WiredOptions): Promise<void> {
     dirname(migrations),
     ...[...state.files].map((file) => dirname(file)),
   ];
-  const run = async (changes: readonly string[]): Promise<void> => {
-    await runOnce(options, state, changes);
+  const run = async (): Promise<void> => {
+    const look = await changes.look(state.files);
+    if (look === "changing") loop.changed();
+    else if (look !== "unchanged") await runOnce(options, state, changes, look);
     if (!signal.aborted) watchers.rebuild(directories());
   };
 
   watchers.rebuild(directories());
   options.onWatching?.();
   const loop = runLoop({ run, quietMs: QUIET_MS });
+  const looking = setInterval(() => {
+    loop.changed();
+  }, LOOK_MS);
   if (!signal.aborted) await once(signal, "abort");
+  clearInterval(looking);
   watchers.close();
   await loop.stop();
 }
@@ -139,48 +141,28 @@ function counts(state: WatchState, migrations: string, directory: string, path: 
   return state.files.has(path);
 }
 
-/** One run: loads the Definition, generates, and reports, unless `changes` are watch's own write. */
+/** One run for the `paths` that changed: loads the Definition, generates, and reports. */
 async function runOnce(
   options: WiredOptions,
   state: WatchState,
-  changes: readonly string[],
+  changes: WatchChanges,
+  paths: readonly string[],
 ): Promise<void> {
-  const currentPath = join(options.migrations, CURRENT_FILENAME);
-  if (await isOwnWrite(options.fileSystem, currentPath, state.written, changes)) return;
   const startedAt = new Date();
   const started = performance.now();
-  const timing = () => ({ changes, startedAt, durationMs: performance.now() - started });
-  const before = await options.fileSystem.readFile(currentPath);
+  const timing = () => ({ changes: paths, startedAt, durationMs: performance.now() - started });
   try {
     const loaded = await loadGraph(options, state);
     const result = await options.generate({ ...options, definition: loaded });
-    state.written = await contentAfter(result, before);
+    await changes.ran(state.files, result);
     options.report({ ...timing(), ok: true, result });
   } catch (error) {
     // A failed catch-up still left `current.sql` as generate settled it.
-    state.written =
-      error instanceof CatchUpFailedError ? await contentAfter(error.generated, before) : UNKNOWN;
-    if (!options.signal.aborted || error instanceof CatchUpFailedError)
+    const generated = error instanceof CatchUpFailedError ? error.generated : undefined;
+    await changes.ran(state.files, generated);
+    if (!options.signal.aborted || generated !== undefined)
       options.report({ ...timing(), ok: false, error });
   }
-}
-
-/**
- * Whether every change is to `current.sql`, which still holds what watch last left there, or to
- * the migrations folder itself, which macOS can name in the same burst. Only the run at start has
- * no changes, and nothing is written before it.
- */
-export async function isOwnWrite(
-  fileSystem: Pick<FileSystem, "readFile">,
-  currentPath: string,
-  written: WatchState["written"],
-  changes: readonly string[],
-): Promise<boolean> {
-  return (
-    changes.includes(currentPath) &&
-    changes.every((path) => path === currentPath || path === dirname(currentPath)) &&
-    (await fileSystem.readFile(currentPath)) === written
-  );
 }
 
 /** Loads the Definition in a fresh Worker and records its module graph in `state`. */
@@ -201,13 +183,4 @@ async function loadGraph(options: WatchOptions, state: WatchState): Promise<Load
 function filesOf(error: unknown): string[] {
   const files: unknown = error instanceof Error ? Reflect.get(error, "files") : undefined;
   return Array.isArray(files) ? files.filter((file) => typeof file === "string") : [];
-}
-
-/** What `current.sql` holds after a run: what generate wrote, or what it left there. */
-async function contentAfter(
-  result: GeneratedFiles,
-  before: string | undefined,
-): Promise<string | undefined> {
-  if (result.file === "written") return (await writeCurrent(result.sql!)).content;
-  return result.file === "removed" ? undefined : before;
 }
