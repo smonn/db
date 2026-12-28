@@ -1,6 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { HAZARD_KINDS } from "./hazards.ts";
-import { retypeHazards } from "./retype.ts";
+import { retypeHazards, retypeOf, type DomainType } from "./retype.ts";
+
+describe("retypeOf", () => {
+  const enums = new Set(["public.mood", "public.feeling"]);
+  const domains = new Map<string, DomainType>([
+    ["public.calm", { base: "public.mood", constrained: false }],
+  ]);
+  const retype = (before: string, after: string) => retypeOf(before, after, enums, domains);
+  const rewrite = ["rewrite", "access_exclusive_lock"];
+
+  it.each([
+    ["text", "public.mood"],
+    ["character(3)", "public.mood"],
+    ["character varying(9)[]", "public.mood[]"],
+    ["public.feeling", "public.mood"],
+  ])("casts %s to %s with USING", (before, after) => {
+    expect(retype(before, after)).toStrictEqual({
+      using: true,
+      hazards: rewrite,
+      keepsForeignKey: false,
+    });
+  });
+
+  it.each([
+    ["public.mood", "text"],
+    ["text", "public.mood[]"],
+    ["integer", "public.mood"],
+    ["citext", "public.mood"],
+    ["text", "public.calm"],
+  ])("casts %s to %s with no USING", (before, after) => {
+    expect(retype(before, after).using).toBe(false);
+  });
+
+  it.each([
+    ["integer", "bigint"],
+    ["text", "character varying(9)"],
+    ["numeric(10,2)", "numeric(12,2)"],
+  ])("keeps a foreign key from %s to %s", (before, after) => {
+    expect(retype(before, after).keepsForeignKey).toBe(true);
+  });
+
+  it.each([
+    ["integer", "citext"],
+    ["citext", "text"],
+    ["public.nothing", "public.other"],
+    ["citext[]", "text[]"],
+  ])("gives a type it doesn't know, %s to %s, every Hazard and no foreign key", (before, after) => {
+    expect(retype(before, after)).toStrictEqual({
+      using: false,
+      hazards: HAZARD_KINDS,
+      keepsForeignKey: false,
+    });
+  });
+});
 
 describe("retypeHazards for arrays", () => {
   const rewrite = ["rewrite", "access_exclusive_lock"];
