@@ -1,9 +1,11 @@
 import {
   defineDatabase,
+  defineDomain,
   defineEnum,
   defineTable,
   type Column,
   type ColumnFactories,
+  type Domain,
   type Enum,
   type TableDefinition,
 } from "../../runtime/definition/index.ts";
@@ -34,6 +36,7 @@ type LooseColumn = Pick<Column<unknown>, "state" | "~codec"> & {
   default(expression: string): unknown;
   primaryKey(): unknown;
   unique(): unknown;
+  renamedFrom(oldName: string): unknown;
 };
 
 // "~types" exists only in types, so the check reads what a column holds at run time.
@@ -53,26 +56,38 @@ const SCALARS: Readonly<Record<string, (c: ColumnFactories) => LooseColumn>> = {
   boolean: (c) => loose(c.boolean()),
 };
 
+type Types = {
+  readonly enums: ReadonlyMap<string, Enum>;
+  readonly domains: ReadonlyMap<string, Domain>;
+};
+
+/** `renamedFrom` as the options of `defineEnum`, `defineDomain`, and `defineTable` take it. */
+const marker = ({ renamedFrom }: { readonly renamedFrom?: string }) =>
+  renamedFrom === undefined ? {} : { renamedFrom };
+
 const onlyOn = (key: KeySpec | undefined, column: string): boolean =>
   key?.columns.length === 1 && key.columns[0] === column;
 
-function typed(
-  c: ColumnFactories,
-  spec: ColumnSpec,
-  enums: ReadonlyMap<string, Enum>,
-): LooseColumn {
-  const enumType = enums.get(spec.type);
-  const column = enumType === undefined ? SCALARS[spec.type]!(c) : loose(c.enum(enumType));
+function typed(c: ColumnFactories, spec: ColumnSpec, types: Types): LooseColumn {
+  const column = scalarOrNamed(c, spec.type, types);
   return spec.array ? loose(column.array()) : column;
+}
+
+function scalarOrNamed(c: ColumnFactories, type: string, types: Types): LooseColumn {
+  const enumType = types.enums.get(type);
+  if (enumType !== undefined) return loose(c.enum(enumType));
+  const domain = types.domains.get(type);
+  return domain === undefined ? SCALARS[type]!(c) : loose(c.domain(domain));
 }
 
 function columnOf(
   c: ColumnFactories,
   spec: ColumnSpec,
   table: TableSpec,
-  enums: ReadonlyMap<string, Enum>,
+  types: Types,
 ): LooseColumn {
-  let column = typed(c, spec, enums);
+  let column = typed(c, spec, types);
+  if (spec.renamedFrom !== undefined) column = loose(column.renamedFrom(spec.renamedFrom));
   if (spec.notNull) column = loose(column.notNull());
   if (spec.default !== undefined) column = loose(column.default(spec.default));
   if (onlyOn(table.primaryKey, spec.name)) return loose(column.primaryKey());
@@ -94,16 +109,17 @@ function pairOf<R>(refs: readonly (R | undefined)[]): readonly [R, R, ...R[]] {
   return [first, second, ...rest];
 }
 
-function tableOf(spec: TableSpec, enums: ReadonlyMap<string, Enum>): TableDefinition {
+function tableOf(spec: TableSpec, types: Types): TableDefinition {
   return defineTable(
     (c) =>
       Object.fromEntries(
-        spec.columns.map((column) => [column.name, columnOf(c, column, spec, enums)]),
+        spec.columns.map((column) => [column.name, columnOf(c, column, spec, types)]),
       ),
     (t) => {
       const refs = (key: KeySpec) => key.columns.map((name) => t[name]);
       const { primaryKey } = spec;
       return {
+        ...marker(spec),
         ...(primaryKey !== undefined && several(primaryKey)
           ? { primaryKey: pairOf(refs(primaryKey)) }
           : {}),
@@ -128,11 +144,24 @@ function isDefinitionTables(value: unknown): value is DefinitionTables {
   return typeof value === "object" && value !== null && "public" in value;
 }
 
+function domainOf(spec: Spec["domains"][number]): Domain {
+  return spec.base === "integer"
+    ? defineDomain((c) => c.integer(), marker(spec))
+    : defineDomain((c) => c.text(), marker(spec));
+}
+
 export function definitionOf(spec: Spec): DefinitionTables {
-  const enums = new Map(spec.enums.map((entry) => [entry.name, defineEnum(entry.labels)]));
-  const entries: [string, Enum | TableDefinition][] = [
+  const enums = new Map(
+    spec.enums.map((entry) => [entry.name, defineEnum(entry.labels, marker(entry))]),
+  );
+  const domains = new Map(spec.domains.map((entry) => [entry.name, domainOf(entry)]));
+  const entries: [string, Domain | Enum | TableDefinition][] = [
     ...enums,
-    ...spec.tables.map((table): [string, TableDefinition] => [table.name, tableOf(table, enums)]),
+    ...domains,
+    ...spec.tables.map((table): [string, TableDefinition] => [
+      table.name,
+      tableOf(table, { enums, domains }),
+    ]),
   ];
   const database: unknown = defineDatabase({ public: Object.fromEntries(entries) });
   if (!isDefinitionTables(database)) throw new TypeError("expected a Definition");

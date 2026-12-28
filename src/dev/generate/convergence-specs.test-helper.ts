@@ -1,8 +1,10 @@
 import * as fc from "fast-check";
 
-export type ColumnSpec = {
-  readonly name: string;
-  /** A key of `SCALARS`, or the name of one of the Definition's enums. */
+/** `renamedFrom` is the name the other Definition of the pair holds, as a Definition declares it. */
+type Named = { readonly name: string; readonly renamedFrom?: string };
+
+export type ColumnSpec = Named & {
+  /** A key of `SCALARS`, or the name of one of the Definition's enums or domains. */
   readonly type: string;
   readonly array: boolean;
   readonly notNull: boolean;
@@ -11,21 +13,23 @@ export type ColumnSpec = {
 
 export type KeySpec = { readonly columns: readonly string[] };
 
-export type TableSpec = {
-  readonly name: string;
+export type TableSpec = Named & {
   readonly columns: readonly ColumnSpec[];
   readonly primaryKey: KeySpec | undefined;
   readonly uniques: readonly (KeySpec & { readonly nullsNotDistinct: boolean })[];
   readonly indexes: readonly (KeySpec & { readonly unique: boolean })[];
 };
 
-type EnumSpec = { readonly name: string; readonly labels: readonly string[] };
+type EnumSpec = Named & { readonly labels: readonly string[] };
+// A base follows its domain's name, since generate refuses a changed base.
+type DomainSpec = Named & { readonly base: "integer" | "text" };
+type Types = { readonly enums: readonly EnumSpec[]; readonly domains: readonly DomainSpec[] };
 
 /** A Definition as plain data, so fast-check can print and shrink it. */
-export type Spec = { readonly enums: readonly EnumSpec[]; readonly tables: readonly TableSpec[] };
+export type Spec = Types & { readonly tables: readonly TableSpec[] };
 
 // Each scalar type with the defaults a column of it may take. The name pools stay small, so the
-// two Definitions of a pair often share a table, column, or enum.
+// two Definitions of a pair often share a table, column, enum, or domain.
 const SCALARS: Readonly<Record<string, readonly string[]>> = {
   integer: ["0", "1"],
   bigint: ["0"],
@@ -33,7 +37,7 @@ const SCALARS: Readonly<Record<string, readonly string[]>> = {
   boolean: ["true", "false"],
 };
 
-export const isScalar = (type: string): boolean => Object.hasOwn(SCALARS, type);
+const isScalar = (type: string): boolean => Object.hasOwn(SCALARS, type);
 
 const LABELS = ["x", "y", "z"];
 
@@ -45,20 +49,29 @@ const enumSpecs: fc.Arbitrary<EnumSpec[]> = fc.uniqueArray(
   { selector: (spec) => spec.name, maxLength: 2 },
 );
 
-function defaultsOf(type: string, array: boolean, enums: readonly EnumSpec[]): readonly string[] {
+const domainSpecs: fc.Arbitrary<DomainSpec[]> = fc.subarray<DomainSpec>([
+  { name: "d0", base: "integer" },
+  { name: "d1", base: "text" },
+]);
+
+function defaultsOf(type: string, array: boolean, types: Types): readonly string[] {
   if (array) return ["'{}'"];
-  const spec = enums.find((entry) => entry.name === type);
+  const spec = types.enums.find((entry) => entry.name === type);
   if (spec !== undefined) return spec.labels.map((label) => `'${label}'`);
-  return SCALARS[type]!;
+  return SCALARS[types.domains.find((entry) => entry.name === type)?.base ?? type]!;
 }
 
-function columnSpec(name: string, enums: readonly EnumSpec[]): fc.Arbitrary<ColumnSpec> {
-  const types = [...Object.keys(SCALARS), ...enums.map((spec) => spec.name)];
+function columnSpec(name: string, types: Types): fc.Arbitrary<ColumnSpec> {
+  const names = [...types.enums, ...types.domains].map((spec) => spec.name);
   return fc
-    .record({ type: fc.constantFrom(...types), array: fc.boolean(), notNull: fc.boolean() })
+    .record({
+      type: fc.constantFrom(...Object.keys(SCALARS), ...names),
+      array: fc.boolean(),
+      notNull: fc.boolean(),
+    })
     .chain(({ type, array, notNull }) =>
       fc
-        .option(fc.constantFrom(...defaultsOf(type, array, enums)), { nil: undefined })
+        .option(fc.constantFrom(...defaultsOf(type, array, types)), { nil: undefined })
         .map((value) => ({ name, type, array, notNull, default: value })),
     );
 }
@@ -108,13 +121,13 @@ const uniques = (names: readonly string[]): fc.Arbitrary<TableSpec["uniques"]> =
 const indexes = (names: readonly string[]): fc.Arbitrary<TableSpec["indexes"]> =>
   keys(names, (columns) => fc.record({ columns, unique: fc.boolean() }));
 
-function tableSpec(name: string, enums: readonly EnumSpec[]): fc.Arbitrary<TableSpec> {
+function tableSpec(name: string, types: Types): fc.Arbitrary<TableSpec> {
   return fc
     .uniqueArray(fc.constantFrom("a", "b", "c"), { minLength: 1, maxLength: 3 })
     .chain((names) =>
       fc.record({
         name: fc.constant(name),
-        columns: fc.tuple(...names.map((column) => columnSpec(column, enums))),
+        columns: fc.tuple(...names.map((column) => columnSpec(column, types))),
         primaryKey: primaryKeys(names),
         uniques: uniques(names),
         indexes: indexes(names),
@@ -125,20 +138,25 @@ function tableSpec(name: string, enums: readonly EnumSpec[]): fc.Arbitrary<Table
 
 const TABLES = ["t0", "t1"];
 
-const specs: fc.Arbitrary<Spec> = enumSpecs.chain((enums) =>
-  fc
-    .uniqueArray(fc.constantFrom(...TABLES), { maxLength: 2 })
-    .chain((names) => fc.tuple(...names.map((name) => tableSpec(name, enums))))
-    .map((tables) => ({ enums, tables })),
-);
+export const specs: fc.Arbitrary<Spec> = fc
+  .record({ enums: enumSpecs, domains: domainSpecs })
+  .chain((types) =>
+    fc
+      .uniqueArray(fc.constantFrom(...TABLES), { maxLength: 2 })
+      .chain((names) => fc.tuple(...names.map((name) => tableSpec(name, types))))
+      .map((tables) => Object.assign({ tables }, types)),
+  );
 
 const keepOr = <T>(value: T, fresh: fc.Arbitrary<T>): fc.Arbitrary<T> =>
   fc.oneof(fc.constant(value), fresh);
 
-/** A kept column whose enum or default label `enums` lost falls back to text, or loses the default. */
-function fitted(column: ColumnSpec, enums: readonly EnumSpec[]): ColumnSpec {
-  if (isScalar(column.type)) return column;
-  const labels = enums.find((spec) => spec.name === column.type)?.labels;
+const keepsType = (type: string, types: Types): boolean =>
+  isScalar(type) || types.domains.some((spec) => spec.name === type);
+
+/** A kept column whose type or default label `types` lost falls back to text, or loses the default. */
+function fitted(column: ColumnSpec, types: Types): ColumnSpec {
+  if (keepsType(column.type, types)) return column;
+  const labels = types.enums.find((spec) => spec.name === column.type)?.labels;
   if (labels === undefined) return { ...column, type: "text", default: undefined };
   return column.default === undefined || labels.some((label) => `'${label}'` === column.default)
     ? column
@@ -146,32 +164,32 @@ function fitted(column: ColumnSpec, enums: readonly EnumSpec[]): ColumnSpec {
 }
 
 /** `column` kept, with one attribute changed, or drawn again. */
-function columnVariant(column: ColumnSpec, enums: readonly EnumSpec[]): fc.Arbitrary<ColumnSpec> {
-  const kept = fitted(column, enums);
-  const defaults = defaultsOf(kept.type, kept.array, enums);
+function columnVariant(column: ColumnSpec, types: Types): fc.Arbitrary<ColumnSpec> {
+  const kept = fitted(column, types);
+  const defaults = defaultsOf(kept.type, kept.array, types);
   return fc.oneof(
     fc.constant(kept),
     fc.constant({ ...kept, notNull: !kept.notNull }),
     fc
       .option(fc.constantFrom(...defaults), { nil: undefined })
       .map((value) => Object.assign({}, kept, { default: value })),
-    columnSpec(kept.name, enums),
+    columnSpec(kept.name, types),
   );
 }
 
 /** The keys that read only `columns`, since Postgres drops a key with its column. */
-function within<T extends KeySpec>(entries: readonly T[], columns: readonly string[]): T[] {
+export function within<T extends KeySpec>(entries: readonly T[], columns: readonly string[]): T[] {
   return entries.filter((key) => key.columns.every((name) => columns.includes(name)));
 }
 
 /** `table` with each column kept, changed, or dropped, and each kind of key kept or drawn again. */
-function variant(table: TableSpec, enums: readonly EnumSpec[]): fc.Arbitrary<TableSpec> {
+function variant(table: TableSpec, types: Types): fc.Arbitrary<TableSpec> {
   const names = table.columns.map((column) => column.name);
   return fc
     .record({
       name: fc.constant(table.name),
       columns: fc
-        .tuple(...table.columns.map((column) => columnVariant(column, enums)))
+        .tuple(...table.columns.map((column) => columnVariant(column, types)))
         .chain((columns) => fc.subarray(columns, { minLength: 1 })),
       primaryKey: keepOr(table.primaryKey, primaryKeys(names)),
       uniques: keepOr(table.uniques, uniques(names)),
@@ -219,18 +237,21 @@ function nearEnums(enums: readonly EnumSpec[]): fc.Arbitrary<readonly EnumSpec[]
   return fc.oneof(fc.constant(enums), enumSpecs, ...edited);
 }
 
-/** `from` with a few parts changed, so the pair shares most of its tables, columns, and enums. */
-function near(from: Spec): fc.Arbitrary<Spec> {
-  return nearEnums(from.enums).chain((enums) =>
+/** `from` with a few parts changed, so the pair shares most of its tables, columns, and types. */
+export function near(from: Spec): fc.Arbitrary<Spec> {
+  const domains = fc.oneof(fc.constant(from.domains), domainSpecs);
+  return fc.record({ enums: nearEnums(from.enums), domains }).chain((types) =>
     fc
       .tuple(
         ...TABLES.map((name) => {
           const table = from.tables.find((entry) => entry.name === name);
-          const fresh = fc.option(tableSpec(name, enums), { nil: undefined });
-          return table === undefined ? fresh : fc.oneof(variant(table, enums), fresh);
+          const fresh = fc.option(tableSpec(name, types), { nil: undefined });
+          return table === undefined ? fresh : fc.oneof(variant(table, types), fresh);
         }),
       )
-      .map((tables) => ({ enums, tables: tables.filter((table) => table !== undefined) })),
+      .map((tables) =>
+        Object.assign({ tables: tables.filter((table) => table !== undefined) }, types),
+      ),
   );
 }
 
@@ -238,24 +259,14 @@ function near(from: Spec): fc.Arbitrary<Spec> {
  * `from` with one label of one enum added, removed, or moved and every table kept, so a column on
  * that enum stays and its type changes under it. Without an enum, `near`.
  */
-function relabelled(from: Spec): fc.Arbitrary<Spec> {
+export function relabelled(from: Spec): fc.Arbitrary<Spec> {
   const edits = labelEdits(from.enums);
   if (edits.length === 0) return near(from);
-  return fc.constantFrom(...edits).map((enums) => ({
-    enums,
-    tables: from.tables.map((table) => ({
-      ...table,
-      columns: table.columns.map((column) => fitted(column, enums)),
-    })),
-  }));
+  return fc.constantFrom(...edits).map((enums) => {
+    const types = { enums, domains: from.domains };
+    const tables = from.tables.map((table) =>
+      Object.assign({}, table, { columns: table.columns.map((column) => fitted(column, types)) }),
+    );
+    return Object.assign({ tables }, types);
+  });
 }
-
-/**
- * Two Definitions: drawn apart, the second near the first, or the second the first with one enum
- * label changed. Generate migrates from one to the other.
- */
-export const pairs: fc.Arbitrary<[Spec, Spec]> = fc.oneof(
-  fc.tuple(specs, specs),
-  specs.chain((from) => near(from).map((to): [Spec, Spec] => [from, to])),
-  specs.chain((from) => relabelled(from).map((to): [Spec, Spec] => [from, to])),
-);
