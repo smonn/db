@@ -30,7 +30,7 @@ const always =
  * Each kind also declares its Hazards, so a new kind can't compile without a decision. A table
  * created in the same migration is empty, so only changes to a table `from` has can be slow.
  */
-const STEPS: Steps = {
+export const STEPS: Steps = {
   // Only the catalog changes, but app code on the old name breaks until it deploys (ADR-0024).
   "rename table": { walk: "none", render: renameStatement, hazards: always("rename") },
   "rename column": { walk: "none", render: renameStatement, hazards: always("rename") },
