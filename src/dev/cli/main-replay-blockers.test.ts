@@ -44,7 +44,7 @@ describe.each(objects)("Dev-only $name", ({ sql, name }) => {
 const protect = objects.map((o) => o.sql).join("");
 const names = objects.map((o) => o.name);
 const move =
-  "alter table users rename column email to tmp; alter table users add column email text;";
+  "alter table users rename column email to tmp; alter table users add column email text; update users set email=tmp;";
 const local =
   "alter table users add column local text; comment on column users.local is 'private';";
 
@@ -77,13 +77,16 @@ it.each([
   },
 );
 
-it.each(["select 1;"])("keeps an unrelated Dev-only column across %s", async (sql) => {
-  const generate = await setup(local);
-  expect(await generate([sql])).toMatchObject({
-    code: 0,
-    document: { devDatabase: { kind: "replayed" } },
-  });
-});
+it.each(["select 1;", "update public.users set id=$$new$$;", "update public.users set id='new';"])(
+  "keeps an unrelated Dev-only column across %s",
+  async (sql) => {
+    const generate = await setup(local);
+    expect(await generate([sql])).toMatchObject({
+      code: 0,
+      document: { devDatabase: { kind: "replayed" } },
+    });
+  },
+);
 
 it("names the original and last observed column when Current drops the renamed slot", async () => {
   const generate = await setup(protect);
@@ -98,6 +101,16 @@ it("names the original and last observed column when Current drops the renamed s
     ...names,
   );
   expect(await state()).toStrictEqual(before);
+});
+
+it("allows a live original beside its namesake", async () => {
+  const generate = await setup(protect);
+  expect(await generate([move], "alter table users rename column tmp to old_email;")).toMatchObject(
+    { code: 0, document: { devDatabase: { kind: "replayed" } } },
+  );
+  expect((await db.driver.query("select old_email, email from users")).rows).toStrictEqual([
+    { old_email: "secret", email: "secret" },
+  ]);
 });
 
 it("allows replacing a column with only file-owned objects", async () => {

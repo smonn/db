@@ -16,7 +16,7 @@ function proofContext(): ReplayContext {
     ddl: true,
     builtinText: true,
     publicPath: true,
-    tables: new Map([["public.audit", { columns }]]),
+    tables: new Map([["public.audit", { columns, writable: true }]]),
     dropped: new Set(),
     indexes: new Set(),
   };
@@ -148,4 +148,71 @@ it.each([
 
   expect(survives("public.audit.id")).toBe(expected);
   expect(context.indexes.has("public.by_id")).toBe(!expected);
+});
+
+function updateProofContext(columns: Readonly<Record<string, number>>): ReplayContext {
+  return {
+    dev: {
+      ...emptyDatabase(),
+      query: () => Promise.resolve({ rows: [{ identifier: true }], count: 1 }),
+    },
+    tracking: "smonn_db",
+    ddl: true,
+    builtinText: true,
+    publicPath: true,
+    tables: new Map([
+      [
+        "public.audit",
+        {
+          columns: new Map(Object.entries(columns).map(([name, type]) => [name, { type }])),
+          writable: true,
+        },
+      ],
+    ]),
+    dropped: new Set(),
+    indexes: new Set(),
+  };
+}
+
+it.each([
+  ["as target set id = 'new'", { id: TEXT }],
+  ["set id = 'new' where id = 'old'", { id: TEXT }],
+  ["set id = 'new'", {}],
+  ["set id = 'new'", { id: INTEGER }],
+  ["set id = source", { id: TEXT, source: INTEGER }],
+  ["set id = 'two words'", { id: TEXT }],
+])("requires proof for UPDATE %s on the resolved Dev columns", async (action, columns) => {
+  const survives = await survivesReplay(
+    `update public.audit ${action};`,
+    updateProofContext(columns),
+  );
+
+  expect(survives("public.users.email")).toBe(false);
+});
+
+it("proves a simple assignment between known text columns", async () => {
+  const survives = await survivesReplay("update public.audit set id = source;", {
+    ...updateProofContext({ id: TEXT, source: TEXT }),
+    ddl: false,
+  });
+
+  expect(survives("public.users.email")).toBe(true);
+});
+
+it("leaves writes in the tracking schema to the marker proof", async () => {
+  const survives = await survivesReplay("update public.audit set id = 'new';", {
+    ...updateProofContext({ id: TEXT }),
+    tracking: "public",
+  });
+
+  expect(survives("public.users.email")).toBe(false);
+});
+
+it.each([
+  "explain update public.audit set id = 'new';",
+  "insert into public.audit values ('new');",
+])("cannot prove the effects of %s", async (sql) => {
+  const survives = await survivesReplay(sql, updateProofContext({ id: TEXT }));
+
+  expect(survives("public.users.email")).toBe(false);
 });
