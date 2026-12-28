@@ -93,12 +93,12 @@ export const TYPE_STEPS: Steps<keyof TypeTarget> = {
     hazards: none,
   },
   // The old type only changes name while its columns move off it, so no app code sees it.
-  "rename replaced type": {
+  "rename type aside": {
     render: (type, { from }, { aside }) =>
       `alter type ${qualified(type, from)} rename to ${quoteIdentifier(aside)};`,
     hazards: none,
   },
-  "drop replaced type": {
+  "drop type aside": {
     render: (type, { from }, { aside }) =>
       `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(aside)};`,
     hazards: none,

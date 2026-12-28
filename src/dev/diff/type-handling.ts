@@ -48,9 +48,9 @@ export const TYPE_HANDLING: HandlingTable<TypeFact> = {
       const swap = enumSwap(before, catalogs);
       if (swap !== undefined) {
         return [
-          { kind: "rename enum aside", fact: before, swap },
+          { kind: "rename type aside", fact: before, aside: swap.aside },
           { kind: "create enum", fact: after },
-          { kind: "drop enum aside", fact: before, swap },
+          { kind: "drop type aside", fact: before, aside: swap.aside },
         ];
       }
       return after.payload.labels

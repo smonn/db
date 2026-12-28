@@ -39,8 +39,8 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
       ...(old === undefined
         ? sourceActions(fact, keptTo.get(key), keptTo, catalogs)
         : ([
-            { kind: "rename replaced type", fact: old.type, aside: old.aside },
-            { kind: "drop replaced type", fact: old.type, aside: old.aside },
+            { kind: "rename type aside", fact: old.type, aside: old.aside },
+            { kind: "drop type aside", fact: old.type, aside: old.aside },
           ] satisfies Action[])),
     );
   }
