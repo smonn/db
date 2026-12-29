@@ -181,9 +181,9 @@ defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
   });
 
   it("treats a rejection that an imported file never awaited as a throw there", async () => {
-    const check = await write("a.ts", `void (async () => { await 0; throw new Error("no"); })();`);
+    const bad = await write("a.ts", `for (const _ of "ab") void Promise.reject(new Error("no"));`);
     const file = await write("definition.ts", `import "./a.ts";\nexport default { public: {} };`);
-    const expected = { message: `${relative(process.cwd(), check)}:1: no`, files: [file, check] };
+    const expected = { message: `${relative(process.cwd(), bad)}:1: no`, files: [file, bad] };
     await expect(loadDefinitionInWorker(file)).rejects.toMatchObject(expected);
   });
 

@@ -12,7 +12,7 @@ export type ModuleLoader = {
   readonly importDefault: (file: string) => Promise<unknown>;
   /** Emits `unhandledRejection` for a promise the Definition never awaited. */
   readonly process: {
-    once(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
+    on(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
   };
 };
 
@@ -76,7 +76,8 @@ async function importNamingModule(
   // A check deep in this package would push the Definition's frame past the 10 that Node keeps.
   Error.stackTraceLimit = Infinity;
   const rejected = new Promise<never>((_resolve, reject) => {
-    loader.process.once("unhandledRejection", reject);
+    // Not `once`: a second rejection in the same tick would then end the Worker before the load fails.
+    loader.process.on("unhandledRejection", reject);
   });
   try {
     const value = await Promise.race([loader.importDefault(file), rejected]);

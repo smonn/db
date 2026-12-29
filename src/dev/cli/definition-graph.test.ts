@@ -19,7 +19,7 @@ const registered = new Set<ModuleHooks>();
 // errors. This one is Node's own, as in the Worker.
 const loader: ModuleLoader = {
   // Vitest fails the run on a real unhandled rejection, so a test plays one.
-  process: { once: () => {} },
+  process: { on: () => {} },
   async importDefault(file) {
     const url = JSON.stringify(pathToFileURL(file).href);
     const value: unknown = await runInThisContext(`import(${url}).then((m) => m.default)`, {
@@ -142,7 +142,7 @@ export default { [schema]: {} };
       ...loader,
       importDefault,
       process: {
-        once(event, listener) {
+        on(event, listener) {
           expect(event).toBe("unhandledRejection");
           setImmediate(listener, new Error("boom"));
         },
