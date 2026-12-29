@@ -18,6 +18,8 @@ const registered = new Set<ModuleHooks>();
 // Vitest rewrites `import()` to its own module runner, which skips Node's hooks and reports other
 // errors. This one is Node's own, as in the Worker.
 const loader: ModuleLoader = {
+  // Vitest fails the run on a real unhandled rejection, so a test plays one.
+  process: { once: () => {} },
   async importDefault(file) {
     const url = JSON.stringify(pathToFileURL(file).href);
     const value: unknown = await runInThisContext(`import(${url}).then((m) => m.default)`, {
@@ -130,6 +132,24 @@ export default { [schema]: {} };
       message: `${relative(process.cwd(), file)}: bad table`,
       files: [file],
     });
+  });
+
+  it.each([
+    ["while the import still runs", () => new Promise(() => {})],
+    ["once the import is done", () => Promise.resolve({ public: {} })],
+  ])("fails on a rejection nothing awaited %s", async (_when, importDefault) => {
+    const loading = loadDefinition(join(dir, "definition.ts"), {
+      ...loader,
+      importDefault,
+      process: {
+        once(event, listener) {
+          expect(event).toBe("unhandledRejection");
+          setImmediate(listener, new Error("boom"));
+        },
+      },
+    });
+
+    await expect(loading).rejects.toMatchObject({ cause: { message: "boom" } });
   });
 
   it("keeps a relative import that doesn't exist yet among the files", async () => {

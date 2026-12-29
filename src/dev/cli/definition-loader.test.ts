@@ -180,10 +180,11 @@ defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
     );
   });
 
-  it("rejects when a check the Definition never awaited fails", async () => {
-    const check = `void (async () => { await null; throw new Error("check failed"); })();\n`;
-    const file = await write("definition.ts", `${check}export default { public: {} };\n`);
-    await expect(loadDefinitionInWorker(file)).rejects.toThrow("check failed");
+  it("treats a rejection that an imported file never awaited as a throw there", async () => {
+    const check = await write("a.ts", `void (async () => { await 0; throw new Error("no"); })();`);
+    const file = await write("definition.ts", `import "./a.ts";\nexport default { public: {} };`);
+    const expected = { message: `${relative(process.cwd(), check)}:1: no`, files: [file, check] };
+    await expect(loadDefinitionInWorker(file)).rejects.toMatchObject(expected);
   });
 
   it("returns the Catalog when the Worker errors after posting it", async () => {
@@ -283,7 +284,6 @@ defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
 
   it("refuses a default export that isn't a Definition", async () => {
     const file = await write("definition.ts", "export default null;\n");
-
     await expect(loadDefinitionInWorker(file)).rejects.toThrow(
       `${relative(process.cwd(), file)} must export defineDatabase({ ... }) as its default export`,
     );

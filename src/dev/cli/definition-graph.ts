@@ -1,5 +1,6 @@
 import type { registerHooks, RegisterHooksOptions } from "node:module";
 import { relative } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readDefinition } from "../catalog/index.ts";
 import type { LoadedDefinition } from "./definition-loader.ts";
@@ -9,6 +10,10 @@ import { definitionOf } from "./definition-file.ts";
 export type ModuleLoader = {
   readonly registerHooks: typeof registerHooks;
   readonly importDefault: (file: string) => Promise<unknown>;
+  /** Emits `unhandledRejection` for a promise the Definition never awaited. */
+  readonly process: {
+    once(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
+  };
 };
 
 /**
@@ -70,8 +75,14 @@ async function importNamingModule(
 ): Promise<unknown> {
   // A check deep in this package would push the Definition's frame past the 10 that Node keeps.
   Error.stackTraceLimit = Infinity;
+  const rejected = new Promise<never>((_resolve, reject) => {
+    loader.process.once("unhandledRejection", reject);
+  });
   try {
-    return await loader.importDefault(file);
+    const value = await Promise.race([loader.importDefault(file), rejected]);
+    // Node reports an unhandled rejection only once the microtasks drain, so give it a turn.
+    await Promise.race([setImmediate(), rejected]);
+    return value;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const failing = failingModule(error, graph) ?? { file, line: "" };
