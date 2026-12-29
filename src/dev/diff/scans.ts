@@ -40,8 +40,7 @@ export const SCANS: ScanTable<ActionKind> = {
   "rename enum": "none",
   "rename enum label": "none",
   "rename domain": "none",
-  "rename enum aside": "rename",
-  "rename replaced type": "rename",
+  "rename type aside": "rename",
   "rename domain check": "none",
   "rename constraint": "none",
   "rename index": "none",
@@ -81,15 +80,14 @@ export const SCANS: ScanTable<ActionKind> = {
   "add foreign key": "none",
   "drop domain": "drop",
   "drop enum": "drop",
-  "drop enum aside": "drop",
-  "drop replaced type": "drop",
+  "drop type aside": "drop",
   "drop schema": "drop",
 };
 
 /**
  * The objects the actions drop, retype, or remove, and the renames to run first. A drop names its
  * fact in `from`, which is what the Shadow holds, and a retype's column has the same names in both
- * catalogs. A swap's old type drops under its aside, which its rename gave it.
+ * catalogs. A type moved aside drops under its aside, which its rename gave it.
  */
 export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] {
   return actions.flatMap((action): Scan[] => {
@@ -97,7 +95,7 @@ export function scansOf(actions: readonly Action[], catalogs: Catalogs): Scan[] 
     if (walk === "none") return [];
     if (walk === "rename") return [{ walk, sql: render(action, catalogs) }];
     const object =
-      action.kind === "drop enum aside" || action.kind === "drop replaced type"
+      action.kind === "drop type aside"
         ? asideAddress(action, catalogs.from)
         : addressOf(action.fact, catalogs.from);
     return [{ walk: rebuilds(action, catalogs) ? "rebuild" : walk, object }];
@@ -112,12 +110,8 @@ function rebuilds({ kind, fact }: Action, { to }: Catalogs): boolean {
   );
 }
 
-function asideAddress(
-  action: Action<"drop enum aside" | "drop replaced type">,
-  from: Catalog,
-): ObjectAddress {
-  const aside = action.kind === "drop enum aside" ? action.swap.aside : action.aside;
-  const schema = parentOf(from, action.fact).name;
+function asideAddress({ fact, aside }: Action<"drop type aside">, from: Catalog): ObjectAddress {
+  const schema = parentOf(from, fact).name;
   return {
     type: "type",
     names: [`${quoteIdentifier(schema)}.${quoteIdentifier(aside)}`],

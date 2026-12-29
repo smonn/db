@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import type { Driver, Queryable } from "../../runtime/ports/index.ts";
+import type { Rename } from "../catalog/index.ts";
 import type { Scan } from "../diff/index.ts";
 import { type blockersOf, unmodeledBlockers } from "./blockers.ts";
+import type { blockersIn } from "./dev-diff.ts";
 import { withRollback } from "./rollback.ts";
 
 const db = useTestDatabase();
@@ -27,7 +29,7 @@ const column = (walk: "drop" | "retype", name: string): Scan => ({
 });
 
 function scan(scans: readonly Scan[]): Promise<string | undefined> {
-  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, scans));
+  return withRollback(db.driver, (tx) => unmodeledBlockers(tx, [], scans));
 }
 
 /** The lines naming a target or a blocker, without the header and the hint. */
@@ -42,6 +44,13 @@ describe("unmodeledBlockers", () => {
     expectTypeOf<Parameters<typeof blockersOf>[0]>().toEqualTypeOf<ScanTransaction>();
     expectTypeOf<Queryable>().not.toExtend<ScanTransaction>();
     expectTypeOf<Driver>().not.toExtend<ScanTransaction>();
+  });
+
+  it("requires every scan to be given the renames its objects are named by", () => {
+    type Renames = readonly Rename[];
+    expectTypeOf<Parameters<typeof blockersOf>[1]>().toEqualTypeOf<Renames>();
+    expectTypeOf<Parameters<typeof unmodeledBlockers>[1]>().toEqualTypeOf<Renames>();
+    expectTypeOf<Parameters<typeof blockersIn>[1]>().toEqualTypeOf<Renames>();
   });
 
   it("reports a retype's generated column as the column, and leaves out the column's own default", async () => {
@@ -131,8 +140,12 @@ describe("unmodeledBlockers", () => {
       const executed = vi.spyOn(tx, "execute");
       const queried = vi.spyOn(tx, "query");
 
-      await unmodeledBlockers(tx, [table("log")]);
-      await unmodeledBlockers(tx, [{ walk: "rename", sql: "alter table public.log rename to x;" }]);
+      await unmodeledBlockers(tx, [], [table("log")]);
+      await unmodeledBlockers(
+        tx,
+        [],
+        [{ walk: "rename", sql: "alter table public.log rename to x;" }],
+      );
 
       expect(executed).not.toHaveBeenCalled();
       expect(queried).toHaveBeenCalledTimes(1);

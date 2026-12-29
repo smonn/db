@@ -28,21 +28,37 @@ create table public.users (mood public.mood, fixed public.mood generated always 
 insert into public.users (mood) values ('c'), ('a');
 `;
   const reordered = defineEnum(["c", "b", "a"]);
+  // Keeps `fixed` generated, so the swap would have to retype it.
+  const kept = defineDatabase({
+    public: {
+      mood: reordered,
+      users: defineTable(
+        (c) => ({ mood: c.enum(reordered), fixed: c.enum(reordered).generatedAs() }),
+        (_t) => ({ generated: { fixed: sql`'a'` } }),
+      ),
+    },
+  });
 
   it("refuses a column the swap would retype, which Postgres can't do with USING", async () => {
-    const kept = defineDatabase({
-      public: {
-        mood: reordered,
-        users: defineTable(
-          (c) => ({ mood: c.enum(reordered), fixed: c.enum(reordered).generatedAs() }),
-          (_t) => ({ generated: { fixed: sql`'a'` } }),
-        ),
-      },
-    });
-
     await expect(run(await committed(MOOD), kept)).rejects.toThrow(
       `Generate can't remove or reorder a label of the enum "public"."mood" while a stored generated column has its type: "public"."users"."fixed".`,
     );
+  });
+
+  it("lets a hand-edited Current migration through, which takes the column out around the swap", async () => {
+    const fileSystem = await committed(MOOD);
+    const body = `alter table public.users drop column fixed;
+alter type public.mood rename to mood_old;
+create type public.mood as enum ('c', 'b', 'a');
+alter table public.users alter column mood type public.mood using mood::text::public.mood;
+drop type public.mood_old;
+alter table public.users add column fixed public.mood generated always as ('a') stored;
+`;
+    await fileSystem.writeFile("db/migrations/current.sql", body);
+    const result = await run(fileSystem, kept);
+
+    expect(result.sql).toBe(body);
+    expect(result.leftover).toBeUndefined();
   });
 
   it("rebuilds a column that reads a column the swap retypes", async () => {

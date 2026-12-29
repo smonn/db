@@ -1,7 +1,7 @@
 import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Queryable } from "../../runtime/ports/index.ts";
 import { appliedRenames, type Catalog, type Rename } from "../catalog/index.ts";
-import { diff, refuseTypeChanges, renameSql, type Hazard, type Scan } from "../diff/index.ts";
+import { diff, renameSql, type Hazard, type Scan } from "../diff/index.ts";
 import { introspectIn } from "../introspect/index.ts";
 import { blockerMessage, blockersOf, DEV_WORDING, type Blocker } from "./blockers.ts";
 import { withScanSavepoint } from "./rollback.ts";
@@ -27,9 +27,13 @@ export async function diffToShadow(
   return { from, renames };
 }
 
-/** The objects in `tx`'s database that block `scans`. Reads only: the renames roll back. */
-export function blockersIn(tx: Queryable, scans: readonly Scan[]): Promise<readonly Blocker[]> {
-  return withScanSavepoint(tx, (scan) => blockersOf(scan, scans));
+/** `blockersOf` in `tx`'s database. Reads only: the renames roll back. */
+export function blockersIn(
+  tx: Queryable,
+  renames: readonly Rename[],
+  scans: readonly Scan[],
+): Promise<readonly Blocker[]> {
+  return withScanSavepoint(tx, (scan) => blockersOf(scan, renames, scans));
 }
 
 /**
@@ -44,10 +48,11 @@ export async function applyDevDiff(
 ): Promise<{ readonly sql: string; readonly hazards: readonly Hazard[] }> {
   const { shadow, tracking } = target;
   const { from, renames } = await diffToShadow(tx, target);
-  // Stryker disable next-line StringLiteral: 1 survivor: equivalent, since `refuseTypeChanges` only tells "shadow" from anything else.
-  refuseTypeChanges({ from, to: shadow }, "dev");
-  const { sql, hazards, scans } = diff(from, shadow, renames);
-  const blocked = blockerMessage(await blockersIn(tx, scans), DEV_WORDING);
+  const { sql, hazards, scans, refusals } = diff(from, shadow, renames);
+  // The files are written, so no migration is left to write by hand: the catch-up's error adds how
+  // to rebuild the Dev database.
+  if (refusals[0] !== undefined) throw new Error(refusals[0].reason);
+  const blocked = blockerMessage(await blockersIn(tx, renames, scans), DEV_WORDING);
   if (blocked !== undefined) throw new UnmodeledBlockerError(blocked);
   await tx.execute(sql);
   const left = diff(await introspectIn(tx, tracking), shadow).sql;

@@ -7,6 +7,7 @@ import type {
   TableRename,
 } from "../catalog/index.ts";
 import type { OrderedHazards } from "./hazards.ts";
+import type { Retype } from "./retype.ts";
 import type { FactOf } from "./statements.ts";
 
 export type TypeTarget = {
@@ -23,8 +24,8 @@ export type TypeTarget = {
   "rename enum label": "enum";
   "rename domain": "domain";
   "rename domain check": "domain check";
-  "rename replaced type": "enum" | "domain";
-  "drop replaced type": "enum" | "domain";
+  "rename type aside": "enum" | "domain";
+  "drop type aside": "enum" | "domain";
 };
 
 type TypeCarries = {
@@ -36,9 +37,9 @@ type TypeCarries = {
   "rename domain": { readonly rename: DomainRename };
   /** The check's name before the rename; its fact is the `to` catalog's. */
   "rename domain check": { readonly was: string };
-  /** The name the old type takes while the table of its name is created, and drops under. */
-  "rename replaced type": { readonly aside: string };
-  "drop replaced type": { readonly aside: string };
+  /** The name the old type takes while a new enum or a table takes its own, and drops under. */
+  "rename type aside": { readonly aside: string };
+  "drop type aside": { readonly aside: string };
 };
 
 export type DerivedTarget = {
@@ -63,8 +64,8 @@ export type ColumnTarget = {
 };
 
 type ColumnCarries = {
-  /** The column as the `from` catalog has it, since a type change's hazards depend on both types. */
-  "alter type": { readonly before: FactOf<"column"> };
+  /** The column as the `from` catalog has it, and what the change to its type means. */
+  "alter type": { readonly before: FactOf<"column">; readonly retype: Retype };
 };
 
 /**
@@ -81,9 +82,10 @@ export type Swap = {
   readonly removesLabel: boolean;
 };
 
+/** The catalogs a diff compares, with the enum swaps between them, so no reader finds them again. */
+export type Compared = Catalogs & { readonly swaps: ReadonlyMap<string, Swap> };
+
 export type SwapTarget = {
-  "rename enum aside": "enum";
-  "drop enum aside": "enum";
   "swap retype": "column";
 };
 

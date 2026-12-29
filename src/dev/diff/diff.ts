@@ -5,10 +5,10 @@ import {
   type Key,
   type Rename,
 } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Catalogs, Compared } from "./steps.ts";
+import { COLUMN_HANDLING } from "./column-handling.ts";
 import { emit, type Diff } from "./emit.ts";
-import { swapOf } from "./enum-swap.ts";
-import { storageOf } from "./generation.ts";
+import { withSwaps } from "./enum-swap.ts";
 import type { Handling, HandlingTable } from "./handling.ts";
 import { foreignKeysAround } from "./foreign-key-rebuilds.ts";
 import { rebuiltColumns, retyped, without } from "./rebuilt.ts";
@@ -20,7 +20,7 @@ import { replacedTypes, TYPE_HANDLING } from "./type-handling.ts";
  * `from` is the catalog after those renames ran, and the SQL opens with them.
  */
 export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []): Diff {
-  const catalogs = { from, to };
+  const catalogs = withSwaps({ from, to });
   // A column Postgres can't convert in place drops and adds back, so each side sees it, what it
   // holds, and the keys on it as absent from the other.
   const rebuilt = rebuiltColumns(catalogs);
@@ -39,8 +39,8 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
       ...(old === undefined
         ? sourceActions(fact, keptTo.get(key), keptTo, catalogs)
         : ([
-            { kind: "rename replaced type", fact: old.type, aside: old.aside },
-            { kind: "drop replaced type", fact: old.type, aside: old.aside },
+            { kind: "rename type aside", fact: old.type, aside: old.aside },
+            { kind: "drop type aside", fact: old.type, aside: old.aside },
           ] satisfies Action[])),
     );
   }
@@ -56,7 +56,7 @@ export function diff(from: Catalog, to: Catalog, renames: readonly Rename[] = []
     ...removedFacts(from, unrebuiltFrom),
     ...removedFacts(to, unrebuiltTo),
   ]);
-  return emit(foreignKeysAround(renamed, catalogs), catalogs);
+  return emit(foreignKeysAround(renamed, catalogs), catalogs, rebuilt);
 }
 
 /** The facts of `catalog` that `kept` leaves out. */
@@ -81,7 +81,7 @@ function sourceActions(
   fact: Fact,
   after: Fact | undefined,
   keptTo: Catalog,
-  catalogs: Catalogs,
+  catalogs: Compared,
 ): Action[] {
   // A fact whose kind switched is absent from `keptTo`. Some can't change payload in place either:
   // the old one drops here, and `altered` adds the new one.
@@ -117,34 +117,7 @@ export const HANDLING: HandlingTable<Fact> = {
     alter: () => [],
     columnsNamed: () => [],
   },
-  column: {
-    parentDropCovers: true,
-    drop: (fact, { from }) => [
-      { kind: storageOf(from, fact) === undefined ? "drop column" : "drop generated column", fact },
-    ],
-    parentCreateCovers: true,
-    create: (fact, { to }) => [
-      { kind: storageOf(to, fact) === undefined ? "add column" : "add generated column", fact },
-    ],
-    replacedOnChange: false,
-    alter: (before, after, catalogs) => {
-      const actions: Action[] = [];
-      if (before.payload.type === after.payload.type) {
-        const swap = swapOf(after.payload.type, catalogs);
-        if (swap !== undefined) actions.push({ kind: "swap retype", fact: after, swap });
-      } else {
-        actions.push({ kind: "alter type", fact: after, before });
-      }
-      if (before.payload.notNull !== after.payload.notNull) {
-        actions.push({
-          kind: after.payload.notNull ? "set not null" : "drop not null",
-          fact: after,
-        });
-      }
-      return actions;
-    },
-    columnsNamed: () => [],
-  },
+  column: COLUMN_HANDLING,
   default: {
     parentDropCovers: true,
     drop: (fact) => [{ kind: "drop default", fact }],
@@ -267,7 +240,7 @@ function parentAbsent(fact: Fact, catalog: ReadonlyMap<Key | undefined, Fact>): 
   return !catalog.has(fact.parent);
 }
 
-function altered(before: Fact, after: Fact, catalogs: Catalogs): Action[] {
+function altered(before: Fact, after: Fact, catalogs: Compared): Action[] {
   // The source pass dropped the old fact, so the new one is created whole.
   if (replaced(before, after)) return created(after, catalogs.from, catalogs);
   return handlingOf(before).alter(before, after, catalogs);

@@ -5,12 +5,17 @@ import {
   fastCheckRuns,
 } from "../../adapters/postgres-js/fast-check-replay.test-helper.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { writeMigration } from "../../runtime/internal/index.ts";
 import { definitionOf } from "./convergence-definition.test-helper.ts";
-import { pairs, type Spec } from "./convergence-specs.test-helper.ts";
-import { buildSql, documentedRefusal, leftover } from "./convergence.test-helper.ts";
+import { cases, RUNS_PER_SEED, SEEDS } from "./convergence-pairs.test-helper.ts";
+import type { Spec } from "./convergence-specs.test-helper.ts";
+import {
+  buildSql,
+  documentedRefusal,
+  filesHolding,
+  leftover,
+  outcomeOf,
+} from "./convergence.test-helper.ts";
 import { generate } from "./generate.ts";
-import { filesIn, memoryFileSystem } from "./memory-file-system.test-helper.ts";
 
 const dev = useTestDatabase();
 const expected = useTestDatabase();
@@ -25,29 +30,22 @@ async function reset(): Promise<void> {
 beforeEach(reset);
 
 /**
- * Commits the migration that builds `from`, generates the one to `to`, and checks that the Dev
- * database, caught up through both, matches `to` built from scratch (ADR-0013). A refusal the
- * ADRs document passes.
+ * Puts `from` in the files, as a Committed migration or as an uncommitted `current.sql` the Dev
+ * database has run, generates the migration to `to`, and checks that the Dev database, caught up,
+ * matches `to` built from scratch (ADR-0013). A refusal the ADRs document passes.
  */
-async function converges([from, to]: [Spec, Spec]): Promise<void> {
+async function converges([[from, to], uncommitted]: [[Spec, Spec], boolean]): Promise<void> {
   await reset();
-  const committed = await buildSql(dev.driver, definitionOf(from));
-  const fileSystem = memoryFileSystem(
-    filesIn("db/migrations", [await writeMigration("000001-from.sql", undefined, committed)]),
-  );
+  const { current, ...files } = await filesHolding(dev.driver, definitionOf(from), uncommitted);
   const definition = definitionOf(to);
+  let result;
   try {
-    await generate({
-      driver: dev.driver,
-      connect: dev.connect,
-      fileSystem,
-      definition,
-      migrations: "db/migrations",
-    });
+    result = await generate({ ...files, driver: dev.driver, connect: dev.connect, definition });
   } catch (error) {
     if (documentedRefusal(error, from, to)) return;
     throw error;
   }
+  expect(result.devDatabase.kind).toBe(outcomeOf(current, result.sql));
   await expected.driver.execute(await buildSql(expected.driver, definition));
   expect(await leftover(dev.driver, expected.driver)).toStrictEqual([]);
 }
@@ -55,14 +53,14 @@ async function converges([from, to]: [Spec, Spec]): Promise<void> {
 // Pull requests run these seeds, so a run repeats and stays short. The Convergence workflow sets
 // FC_RUNS to run that many pairs from a fresh seed. A failure prints its seed and path: rerun with
 // FC_SEED and FC_PATH set to them to replay it.
-const runs = fastCheckRuns([1, 2, 3], 64);
+const runs = fastCheckRuns(SEEDS, RUNS_PER_SEED);
 const timeout = Math.max(...runs.map((run) => run.numRuns)) * 5_000;
 
 describe("a generated migration between two Definitions", () => {
   it.each(runs)(
     "converges on $numRuns pairs from seed $seed",
     ({ seed, numRuns }) =>
-      fc.assert(fc.property(pairs, converges), fastCheckReplay({ seed, numRuns })),
+      fc.assert(fc.property(cases, converges), fastCheckReplay({ seed, numRuns })),
     timeout,
   );
 });

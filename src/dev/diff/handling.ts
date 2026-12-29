@@ -1,5 +1,5 @@
 import type { Key } from "../catalog/index.ts";
-import type { Action, Catalogs } from "./steps.ts";
+import type { Action, Catalogs, Compared } from "./steps.ts";
 
 type ParentCovers<F> = F extends { readonly parent: Key } ? boolean : false;
 
@@ -17,7 +17,7 @@ export type Handling<F extends { readonly kind: string }> = {
   /** Whether a changed payload drops the fact and creates it again, rather than altering it. */
   readonly replacedOnChange: boolean;
   /** Compares two facts of this kind at one key that the source pass didn't replace. */
-  readonly alter: (before: F, after: F, catalogs: Catalogs) => Action[];
+  readonly alter: (before: F, after: F, catalogs: Compared) => Action[];
   /** The columns of its parent table the fact names, so a rebuilt one drops and re-adds it. */
   readonly columnsNamed: (fact: F) => readonly string[];
 };

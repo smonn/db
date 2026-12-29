@@ -1,15 +1,8 @@
 import { nameWithSuffix, quoteIdentifier } from "../../runtime/internal/index.ts";
-import {
-  elementOf,
-  parentOf,
-  qualified,
-  typeName,
-  type Catalog,
-  type Key,
-} from "../catalog/index.ts";
+import { elementOf, parentOf, typeName, type Catalog, type Key } from "../catalog/index.ts";
 import { REWRITE } from "./hazards.ts";
 import { alterColumn, type FactOf } from "./statements.ts";
-import type { Catalogs, Steps, Swap, SwapTarget } from "./steps.ts";
+import type { Catalogs, Compared, Steps, Swap, SwapTarget } from "./steps.ts";
 
 type EnumFact = FactOf<"enum">;
 
@@ -34,18 +27,17 @@ export function enumSwaps(catalogs: Catalogs): ReadonlyMap<string, Swap> {
   return swaps;
 }
 
+export function withSwaps(catalogs: Catalogs): Compared {
+  return { ...catalogs, swaps: enumSwaps(catalogs) };
+}
+
 /** The swap of the enum `before`, or `undefined` when `ADD VALUE` reaches its new labels. */
-export function enumSwap(before: EnumFact, catalogs: Catalogs): Swap | undefined {
-  return enumSwaps(catalogs).get(typeName(parentOf(catalogs.from, before).name, before.name));
+export function enumSwap(before: EnumFact, { from, swaps }: Compared): Swap | undefined {
+  return swaps.get(typeName(parentOf(from, before).name, before.name));
 }
 
 /** The swap that retypes a column of `type`, an enum or an array of one, if any. */
-export function swapOf(type: string, catalogs: Catalogs): Swap | undefined {
-  return swapAmong(enumSwaps(catalogs), type);
-}
-
-/** As `swapOf`, from swaps already computed. */
-export function swapAmong(swaps: ReadonlyMap<string, Swap>, type: string): Swap | undefined {
+export function swapOf(type: string, swaps: ReadonlyMap<string, Swap>): Swap | undefined {
   return swaps.get(elementOf(type) ?? type);
 }
 
@@ -80,20 +72,9 @@ function namesUnder(catalog: Catalog, schema: Key): readonly string[] {
   return [...catalog.values()].filter((fact) => fact.parent === schema).map((fact) => fact.name);
 }
 
-/** The statements of a swap beside `create enum`, which creates the new type. */
+/** The retype of a swap. Type steps rename and drop the old type; `create enum` makes the new one. */
 export const SWAP_STEPS: Steps<keyof SwapTarget> = {
-  // The old type only changes name while its columns move off it, so no app code sees it.
-  "rename enum aside": {
-    render: (type, { from }, { swap }) =>
-      `alter type ${qualified(type, from)} rename to ${quoteIdentifier(swap.aside)};`,
-    hazards: () => [],
-  },
-  "drop enum aside": {
-    render: (type, { from }, { swap }) =>
-      `drop type ${quoteIdentifier(parentOf(from, type).name)}.${quoteIdentifier(swap.aside)};`,
-    hazards: () => [],
-  },
-  // No cast joins two enums, but text reaches both. `enumRetypeUsing` writes the same cast for a retype.
+  // No cast joins two enums, but text reaches both. An `alter type` to an enum writes the same cast.
   "swap retype": {
     render: (column, { to }) => {
       const { type } = column.payload;

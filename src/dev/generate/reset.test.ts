@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
-import { writeMigration } from "../../runtime/internal/index.ts";
+import {
+  DEFAULT_TRACKING_SCHEMA,
+  trackingSchema,
+  writeMigration,
+} from "../../runtime/internal/index.ts";
 import { commit } from "./commit.ts";
 import { generate } from "./generate.ts";
 import {
@@ -10,7 +14,7 @@ import {
   memoryFileSystem,
   type MemoryFileSystem,
 } from "./memory-file-system.test-helper.ts";
-import { reset } from "./reset.ts";
+import { reset, resetDevDatabase } from "./reset.ts";
 
 const db = useTestDatabase();
 
@@ -64,6 +68,21 @@ async function survives(): Promise<void> {
     { id: 2 },
   ]);
 }
+
+describe("resetDevDatabase", () => {
+  it("does not compile for a caller that names neither a check nor an erase", () => {
+    const source = { list: () => Promise.resolve([]) };
+    const tracking = trackingSchema(DEFAULT_TRACKING_SCHEMA);
+    // Never called: the type check reads these, and fails if either call compiles.
+    const unguarded = [
+      // @ts-expect-error -- the settings are required.
+      () => resetDevDatabase(db.driver, source, tracking),
+      // @ts-expect-error -- and so is `guard` in them.
+      () => resetDevDatabase(db.driver, source, tracking, {}),
+    ];
+    expect(unguarded).toHaveLength(2);
+  });
+});
 
 describe("reset", () => {
   it.each([{ erase: false }, { erase: true }])(
