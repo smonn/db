@@ -180,6 +180,12 @@ defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
     );
   });
 
+  it("rejects when a check the Definition never awaited fails", async () => {
+    const check = `void (async () => { await null; throw new Error("check failed"); })();\n`;
+    const file = await write("definition.ts", `${check}export default { public: {} };\n`);
+    await expect(loadDefinitionInWorker(file)).rejects.toThrow("check failed");
+  });
+
   it("returns the Catalog when the Worker errors after posting it", async () => {
     // A timer the Definition left can throw before terminate() lands.
     const worker = standInWorker();
