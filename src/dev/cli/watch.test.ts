@@ -175,7 +175,7 @@ describe("watch", () => {
     const failed = await watching.runAfter(() =>
       writeFile(join(project.dir, "tables/widgets.ts"), "export const widgets = ;\n"),
     );
-    expect(String(errorOf(failed))).toContain("tables/widgets.ts: Expression expected");
+    expect(String(errorOf(failed))).toContain("tables/widgets.ts:1: Expression expected");
     expect(await project.columnsOfWidgets()).toStrictEqual(["id"]);
 
     const fixed = await watching.runAfter(() =>

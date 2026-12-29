@@ -55,7 +55,7 @@ sequenceDiagram
   Gen->>DB: if behind, replay the new files, or diff it against the Shadow
 ```
 
-Generate writes `<migrations>/current.sql`, or deletes it on no diff, then catches up the Dev database. It prints the file and its Hazards, then a Dev database line and each Hazard it applied; a failed catch-up prints the file and Hazards, then exits 1. `--json` prints `GenerateDocument`: `file`, `hazards`, `hints`, `devDatabase`.
+A fresh Worker loads the Definition within 10 seconds. Generate writes `<migrations>/current.sql`, or deletes it on no diff, then catches up the Dev database. It prints the file and its Hazards, then a Dev database line and each Hazard it applied; a failed catch-up prints the file and Hazards, then exits 1. `--json` prints `GenerateDocument`: `file`, `hazards`, `hints`, `devDatabase`.
 
 ### Hand edits
 
@@ -71,7 +71,7 @@ The diff runs nothing from a skipped file, so a rename or backfill only it made,
 
 ### Watch
 
-`--watch` runs generate at start, then after each change (ADR-0032), loading the Definition in a fresh Worker each run. File events and a 250 ms timer prompt file-stat checks, which decide what runs after 100 ms of quiet. Changes mid-run queue one rerun. Watch ignores `current.sql` holding its own last write. A failed run keeps the last good Dev database. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
+`--watch` runs generate at start, then after each change (ADR-0032). File events and a 250 ms timer prompt file-stat checks, which decide what runs after 100 ms of quiet. Changes mid-run queue one rerun. Watch ignores `current.sql` holding its own last write. A failed run keeps the last good Dev database. Ctrl-C lets a run in flight report before `stopped`; a second exits at once.
 
 ## commit
 

@@ -18,6 +18,8 @@ const registered = new Set<ModuleHooks>();
 // Vitest rewrites `import()` to its own module runner, which skips Node's hooks and reports other
 // errors. This one is Node's own, as in the Worker.
 const loader: ModuleLoader = {
+  // Vitest fails the run on a real unhandled rejection, so a test plays one.
+  process: { on: () => {} },
   async importDefault(file) {
     const url = JSON.stringify(pathToFileURL(file).href);
     const value: unknown = await runInThisContext(`import(${url}).then((m) => m.default)`, {
@@ -78,14 +80,36 @@ export default { [schema]: {} };
   });
 
   it("names the module that throws, and keeps its error and the files resolved so far", async () => {
-    const table = await write("users.ts", `throw new Error("bad table");\n`);
+    const table = await write("users.ts", `// users\nthrow new Error("bad table");\n`);
     const file = await write("definition.ts", `import "./users.ts";\nexport default {};\n`);
 
     await expect(load(file)).rejects.toMatchObject({
-      message: `${relative(process.cwd(), table)}: bad table`,
+      message: `${relative(process.cwd(), table)}:2: bad table`,
       cause: { message: "bad table" },
       files: [file, table],
     });
+  });
+
+  it("names the line that calls a package throwing below the frames Node keeps", async () => {
+    await mkdir(join(dir, "node_modules/helper"), { recursive: true });
+    await write(
+      "node_modules/helper/index.js",
+      `exports.check = function check(n) {
+  if (n === 0) throw new Error("too deep");
+  check(n - 1);
+};
+`,
+    );
+    const table = await write("users.ts", `import helper from "helper";\nhelper.check(100);\n`);
+    const file = await write("definition.ts", `import "./users.ts";\nexport default {};\n`);
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 10;
+
+    try {
+      await expect(load(file)).rejects.toThrow(`${relative(process.cwd(), table)}:2: too deep`);
+    } finally {
+      Error.stackTraceLimit = limit;
+    }
   });
 
   it("names the Definition file when what it throws has no stack", async () => {
@@ -108,6 +132,24 @@ export default { [schema]: {} };
       message: `${relative(process.cwd(), file)}: bad table`,
       files: [file],
     });
+  });
+
+  it.each([
+    ["while the import still runs", () => new Promise(() => {})],
+    ["once the import is done", () => Promise.resolve({ public: {} })],
+  ])("fails on a rejection nothing awaited %s", async (_when, importDefault) => {
+    const loading = loadDefinition(join(dir, "definition.ts"), {
+      ...loader,
+      importDefault,
+      process: {
+        on(event, listener) {
+          expect(event).toBe("unhandledRejection");
+          setImmediate(listener, new Error("boom"));
+        },
+      },
+    });
+
+    await expect(loading).rejects.toMatchObject({ cause: { message: "boom" } });
   });
 
   it("keeps a relative import that doesn't exist yet among the files", async () => {
@@ -192,21 +234,35 @@ describe("failingModule", () => {
       `Error: boom\n    at ${usersUrl}:1:7\n    at file:///my%20db/definition.ts:2:1`,
     );
 
-    expect(failingModule(error, graph)).toBe(users);
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":1" });
   });
 
   it("picks the module a syntax error opens with, given as a path", () => {
     const error = withStack(
-      `${users}:1\nexport const users = ;\n\nSyntaxError: Expression expected`,
+      `${users}:12\nexport const users = ;\n\nSyntaxError: Expression expected`,
     );
 
-    expect(failingModule(error, graph)).toBe(users);
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":12" });
   });
 
   it("goes by a module's first mention when the stack holds both its path and its URL", () => {
-    const error = withStack(`${users}:1\n    at ${orders}:3:1\n    at ${usersUrl}:1:7`);
+    const error = withStack(`${users}:2\n    at ${orders}:3:1\n    at ${usersUrl}:1:7`);
 
-    expect(failingModule(error, graph)).toBe(users);
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":2" });
+  });
+
+  it("passes over a module that the message names without a line", () => {
+    const error = withStack(`Error: ${orders}: not a table\n    at ${usersUrl}:4:7`);
+
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":4" });
+  });
+
+  it("finds the line of a module that the message names first without one", () => {
+    const error = withStack(
+      `Error: bad ${usersUrl}: nope\n    at ${usersUrl}:2:9\n    at file:///my%20db/definition.ts:3:1`,
+    );
+
+    expect(failingModule(error, graph)).toStrictEqual({ file: users, line: ":2" });
   });
 
   it("picks none when the stack names no module of the graph", () => {

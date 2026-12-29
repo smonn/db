@@ -8,7 +8,7 @@ import {
   postgresJsTypes,
 } from "../../adapters/postgres-js/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
-import { commit, generate, reset, type CommitOptions } from "../generate/index.ts";
+import { commit, generateFromCatalog, reset, type CommitOptions } from "../generate/index.ts";
 import { generateDocument, type SuccessDocument } from "../output/index.ts";
 import { runCodemod, type CodemodCommand } from "./codemod-command.ts";
 import type { Project } from "./project.ts";
@@ -91,7 +91,7 @@ async function runGenerate({
   migrations,
   tracking,
 }: Context): Promise<SuccessDocument> {
-  const result = await generate({
+  const result = await generateFromCatalog({
     driver,
     connect: postgresJsConnect(project.url, { onnotice: ignoreNotice }),
     fileSystem: nodeFileSystem(),

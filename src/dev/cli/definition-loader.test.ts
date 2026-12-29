@@ -137,31 +137,54 @@ describe("loadDefinitionInWorker", () => {
 
     const loading = loadDefinitionInWorker(file);
 
-    await expect(loading).rejects.toThrow(`${relative(process.cwd(), file)}: boom`);
+    await expect(loading).rejects.toThrow(`${relative(process.cwd(), file)}:5: boom`);
     await expect(loading).rejects.toMatchObject({ cause: { message: "boom" } });
     const [now, later] = await ticksNowAndLater(ticks);
     expect(later).toBe(now);
   });
 
-  it("names the module that throws, not the Definition file importing it", async () => {
+  it("names the file and line of the failing call, not the Definition file importing it", async () => {
     const table = await write(
       "tables/users.ts",
-      `throw new Error("bad table");\nexport const users = {};\n`,
+      `import { defineTable, sql } from ${RUNTIME};
+export const users = defineTable((c) => ({ id: c.text() }), (t) => ({ indexes: [{ columns: [t.id], where: sql\`\${t.id} = \${"x"}\` }] }));
+`,
     );
     const file = await write("definition.ts", definition(`public: { users }`));
 
     await expect(loadDefinitionInWorker(file)).rejects.toThrow(
-      `${relative(process.cwd(), table)}: bad table`,
+      `${relative(process.cwd(), table)}:2: The table's indexes takes column references`,
     );
   });
 
-  it("names the module that fails to parse", async () => {
-    const table = await write("tables/users.ts", "export const users = ;\n");
+  it("fails on a broken table that defineDatabase never receives", async () => {
+    await write("tables/users.ts", users("id: c.text().primaryKey()"));
+    const file = await write(
+      "definition.ts",
+      `${definition("public: { users }")}import { defineTable } from ${RUNTIME};
+defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
+`,
+    );
+
+    await expect(loadDefinitionInWorker(file)).rejects.toThrow(
+      `${relative(process.cwd(), file)}:5: The table's indexes lists no columns`,
+    );
+  });
+
+  it("names the file and line that fail to parse", async () => {
+    const table = await write("tables/users.ts", "// users\nexport const users = ;\n");
     const file = await write("definition.ts", definition(`public: { users }`));
 
     await expect(loadDefinitionInWorker(file)).rejects.toThrow(
-      `${relative(process.cwd(), table)}: Expression expected`,
+      `${relative(process.cwd(), table)}:2: Expression expected`,
     );
+  });
+
+  it("treats a rejection that an imported file never awaited as a throw there", async () => {
+    const bad = await write("a.ts", `for (const _ of "ab") void Promise.reject(new Error("no"));`);
+    const file = await write("definition.ts", `import "./a.ts";\nexport default { public: {} };`);
+    const expected = { message: `${relative(process.cwd(), bad)}:1: no`, files: [file, bad] };
+    await expect(loadDefinitionInWorker(file)).rejects.toMatchObject(expected);
   });
 
   it("returns the Catalog when the Worker errors after posting it", async () => {
@@ -261,7 +284,6 @@ describe("loadDefinitionInWorker", () => {
 
   it("refuses a default export that isn't a Definition", async () => {
     const file = await write("definition.ts", "export default null;\n");
-
     await expect(loadDefinitionInWorker(file)).rejects.toThrow(
       `${relative(process.cwd(), file)} must export defineDatabase({ ... }) as its default export`,
     );
