@@ -1,8 +1,9 @@
 import { dirname, relative, resolve } from "node:path";
 import { DEFAULT_TRACKING_SCHEMA } from "../../runtime/internal/index.ts";
-import type { DefinitionTables } from "../catalog/index.ts";
+import type { CatalogDefinition } from "../catalog/index.ts";
 import { parseConfig, parseOfflineConfig, type LoadedConfig } from "../config/index.ts";
-import { definitionOf, importDefault } from "./definition-file.ts";
+import { importDefault } from "./definition-file.ts";
+import { loadDefinitionInWorker } from "./definition-loader.ts";
 
 export type Project = LoadedConfig & {
   /** The config's `trackingSchema`, or the default one. */
@@ -13,8 +14,8 @@ export type Project = LoadedConfig & {
   readonly migrationsFolder: string;
   /** The Definition file, resolved against the config file's folder. */
   readonly definitionFile: string;
-  /** Imports the Definition file. */
-  loadDefinition(): Promise<DefinitionTables>;
+  /** Reads the Definition file in a Worker, as watch does, so both name a mistake the same way. */
+  loadDefinition(): Promise<CatalogDefinition>;
 };
 
 /** Imports the config file at `config`, resolved against the working directory. */
@@ -29,7 +30,7 @@ export async function loadProject(config: string): Promise<Project> {
     trackingSchema: loaded.trackingSchema ?? DEFAULT_TRACKING_SCHEMA,
     migrationsFolder: resolve(dirname(file), loaded.migrations),
     definitionFile,
-    loadDefinition: () => loadDefinition(definitionFile),
+    loadDefinition: () => loadDefinitionInWorker(definitionFile),
   };
 }
 
@@ -38,8 +39,4 @@ export async function loadMigrationsFolder(config: string): Promise<string> {
   const file = resolve(config);
   const loaded = parseOfflineConfig(await importDefault(file), relative(process.cwd(), file));
   return resolve(dirname(file), loaded.migrations);
-}
-
-async function loadDefinition(file: string): Promise<DefinitionTables> {
-  return definitionOf(file, await importDefault(file));
 }

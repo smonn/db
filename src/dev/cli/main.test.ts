@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,32 @@ describe("main", () => {
     expect(await main(["generate", "--config", file])).toBe(1);
     expect(cli.stderr).toBe(
       `${relative(process.cwd(), join(cli.dir, "definition.ts"))} must export defineDatabase({ ... }) as its default export\n`,
+    );
+  });
+
+  it("names the file and line of a mistake in a table the Definition file imports", async () => {
+    const runtime = pathToFileURL(join(import.meta.dirname, "../../runtime/definition/index.ts"));
+    const table = join(cli.dir, "users.ts");
+    await writeFile(
+      table,
+      `import { defineTable } from "${runtime.href}";
+export const users = defineTable((c) => ({ id: c.text() }), () => ({ indexes: [{ columns: [] }] }));
+`,
+    );
+    await writeFile(
+      join(cli.dir, "definition.ts"),
+      `import { defineDatabase } from "${runtime.href}";
+import { users } from "./users.ts";
+export default defineDatabase({ public: { users } });
+`,
+    );
+    const file = await writeConfig(
+      `export default defineConfig({ definition: "./definition.ts", migrations: "./migrations", url: "postgres://localhost:1/none" });\n`,
+    );
+
+    expect(await main(["generate", "--config", file])).toBe(1);
+    expect(cli.stderr).toBe(
+      `${relative(process.cwd(), await realpath(table))}:2: The table's indexes lists no columns\n`,
     );
   });
 });

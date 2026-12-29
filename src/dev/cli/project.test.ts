@@ -39,7 +39,7 @@ describe("loadProject", () => {
     const project = await loadProject(await writeConfig());
 
     expect(project.migrationsFolder).toBe(join(dir, "migrations"));
-    expect(await project.loadDefinition()).toStrictEqual({ public: {} });
+    expect(await project.loadDefinition()).toMatchObject({ schemas: ["public"] });
   });
 
   it.each([

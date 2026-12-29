@@ -9,7 +9,7 @@ import {
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
 import { writeMigration } from "../../runtime/internal/index.ts";
 import { withShadowDatabases } from "../shadow/index.ts";
-import type { Project } from "./project.ts";
+import { projectIn, type ProjectOverrides } from "./project.test-helper.ts";
 import { run, withDriver } from "./run.ts";
 
 // Every other test here runs the real function; the sweep test swaps it once.
@@ -44,19 +44,7 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-function projectWith(overrides: Partial<Project> = {}): Project {
-  return {
-    definition: "./definition.ts",
-    migrations: "./migrations",
-    url: db.url,
-    migrationsFolder: join(folder, "migrations"),
-    trackingSchema: "smonn_db",
-    configPath: "smonndb.config.ts",
-    definitionFile: join(folder, "definition.ts"),
-    loadDefinition: () => Promise.resolve(defineDatabase({ public: {} })),
-    ...overrides,
-  };
-}
+const projectWith = (overrides?: ProjectOverrides) => projectIn(folder, db.url, overrides);
 
 it("migrates into the config's trackingSchema, naming each file it applied", async () => {
   await writeMigrationFile("000001-first.sql", "select 1;\n");
@@ -121,7 +109,7 @@ it("writes a commit's file and prints its path relative to the working directory
   const definition = defineDatabase({
     public: { run_commits: defineTable((c) => ({ id: c.text().notNull() })) },
   });
-  const project = projectWith({ url: dev.url, loadDefinition: () => Promise.resolve(definition) });
+  const project = projectWith({ url: dev.url, loads: definition });
   await run({ name: "generate", watch: false, config: "c" }, project);
 
   const outcome = await run({ name: "commit", config: "c", slug: "first", accept: [] }, project);
@@ -141,7 +129,7 @@ it("refuses a hand edit's leftover under the config's strict key, and migrate ig
     url: dev.url,
     strict: true,
     configPath: "app/smonndb.config.ts",
-    loadDefinition: () => Promise.resolve(definition),
+    loads: definition,
   });
   await writeFile(join(folder, "migrations", "current.sql"), "select 1;\n");
 
@@ -192,7 +180,7 @@ async function runWhileMigratorHoldsLock(command: Parameters<typeof run>[0]): Pr
   const definition = defineDatabase({
     public: { run_waits: defineTable((c) => ({ id: c.text().notNull() })) },
   });
-  const project = projectWith({ url: dev.url, loadDefinition: () => Promise.resolve(definition) });
+  const project = projectWith({ url: dev.url, loads: definition });
   await run({ name: "generate", watch: false, config: "c" }, project);
   stderr = "";
   await afterMigrationLockPolled(dev.driver, () => run(command, project));

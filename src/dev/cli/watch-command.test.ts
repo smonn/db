@@ -1,9 +1,7 @@
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { defineDatabase } from "../../runtime/definition/index.ts";
 import { useCliProject } from "./cli-project.test-helper.ts";
-import type { Project } from "./project.ts";
+import { projectIn, type ProjectOverrides } from "./project.test-helper.ts";
 import { watchGenerate } from "./watch-command.ts";
 import { good } from "./watch-events.test-helper.ts";
 import type { WatchOptions } from "./watch.ts";
@@ -11,24 +9,13 @@ import type { WatchOptions } from "./watch.ts";
 const db = useTestDatabase();
 const cli = useCliProject();
 
-function projectWith(overrides: Partial<Project> = {}): Project {
-  return {
-    definition: "./definition.ts",
-    migrations: "./migrations",
-    url: db.url,
-    migrationsFolder: join(cli.dir, "migrations"),
-    trackingSchema: "smonn_db",
-    configPath: "app/smonndb.config.ts",
-    definitionFile: join(cli.dir, "definition.ts"),
-    loadDefinition: () => Promise.resolve(defineDatabase({ public: {} })),
-    ...overrides,
-  };
-}
+const projectWith = (overrides?: ProjectOverrides) =>
+  projectIn(cli.dir, db.url, { configPath: "app/smonndb.config.ts", ...overrides });
 
 /** Runs the command with `during` in place of `watch`, which watch.test.ts runs for real. */
 async function watchWith(
   during: (options: WatchOptions) => void | Promise<void>,
-  project: Project = projectWith(),
+  project = projectWith(),
 ): Promise<void> {
   await watchGenerate(project, false, async (options) => {
     await during(options);
