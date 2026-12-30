@@ -17,6 +17,7 @@ describe("a column's SQL type class", () => {
       date: c.date(),
       timestamp: c.timestamp(),
       timestamptz: c.timestamptz(),
+      json: c.json<{ a: number }>(),
       jsonb: c.jsonb<{ a: number }>(),
       bytea: c.bytea(),
     }));
@@ -35,9 +36,10 @@ describe("a column's SQL type class", () => {
     expectTypeOf<Class<"date">>().toEqualTypeOf<"time">();
     expectTypeOf<Class<"timestamp">>().toEqualTypeOf<"time">();
     expectTypeOf<Class<"timestamptz">>().toEqualTypeOf<"time">();
+    expectTypeOf<Class<"json">>().toEqualTypeOf<"json">();
     expectTypeOf<Class<"jsonb">>().toEqualTypeOf<"jsonb">();
     expectTypeOf<Class<"bytea">>().toEqualTypeOf<"bytea">();
-    expect(Object.keys(t.columns)).toHaveLength(15);
+    expect(Object.keys(t.columns)).toHaveLength(16);
   });
 
   it("is `enum` for every enum, whatever its labels", () => {
@@ -48,6 +50,13 @@ describe("a column's SQL type class", () => {
     expectTypeOf<(typeof t.columns.mood)["~types"]["sqlClass"]>().toEqualTypeOf<"enum">();
     expectTypeOf<(typeof t.columns.size)["~types"]["sqlClass"]>().toEqualTypeOf<"enum">();
     expect(t.columns.mood.state.enumType).toBe(mood);
+  });
+
+  it("uses a json type argument as the row value type and defaults to unknown", () => {
+    const t = defineTable((c) => ({ a: c.json<{ x: number }>(), b: c.json() }));
+
+    expectTypeOf<Row<typeof t>>().toEqualTypeOf<{ a: { x: number } | null; b: unknown }>();
+    expect(t.columns.a.state.sqlType).toBe("json");
   });
 
   it("is the base's for a domain over text, integer, or an enum", () => {

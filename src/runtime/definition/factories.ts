@@ -36,6 +36,7 @@ export type ColumnFactories = {
   readonly date: () => Column<string, FreshClassFlags<"time">>;
   readonly timestamp: () => Column<Date, FreshClassFlags<"time">>;
   readonly timestamptz: () => Column<Date, FreshClassFlags<"time">>;
+  readonly json: <T = unknown>() => Column<T, FreshClassFlags<"json">>;
   readonly jsonb: <T = unknown>() => Column<T, FreshClassFlags<"jsonb">>;
   readonly bytea: () => Column<Uint8Array, FreshClassFlags<"bytea">>;
   /** An enum from the same Database, rolled up under a schema beside the tables. */
@@ -90,6 +91,7 @@ export const factories: ColumnFactories = {
   date: () => of("date"),
   timestamp: () => of("timestamp"),
   timestamptz: () => of("timestamptz"),
+  json: () => of("json"),
   jsonb: () => of("jsonb"),
   bytea: () => of("bytea"),
   enum: (enumType) => of("", { enumType }),

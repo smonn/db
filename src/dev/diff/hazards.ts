@@ -63,6 +63,7 @@ const SIMPLE_NAMES = [
   "date",
   "timestamp without time zone",
   "timestamp with time zone",
+  "json",
   "jsonb",
   "bytea",
 ] as const;
@@ -150,6 +151,7 @@ const TIMESTAMPS: ReadonlySet<string> = new Set([
  * `bigint` to `integer` or `text` to `varchar(5)`, loses nothing, since the statement rolls back.
  */
 function losesData(from: Type, to: Type): boolean {
+  if (from.name === "json") return to.name === "jsonb";
   if (INTEGERS.has(from.name)) return integerLosesData(from.name, to);
   if (from.name === "numeric") return numericLosesData(from, to);
   if (FLOATS.has(from.name)) return floatLosesData(from.name, to);

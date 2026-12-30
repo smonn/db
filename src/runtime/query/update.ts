@@ -6,6 +6,7 @@ import {
   columnIdentifier,
   refsOf,
   type Classes,
+  type ComparableClasses,
   type Refs,
   type Selected,
   type Selection,
@@ -24,17 +25,21 @@ import {
  * Typed over the table's row `T`, not its Table, so an error prints the row's keys. `Marker` is
  * `Many` for `allRows()`, carried over to what `returning` makes.
  */
-export type UpdateStatement<T, Marker = unknown> = Statement & {
+export type UpdateStatement<
+  T,
+  Marker = unknown,
+  C extends Classes<T> = ComparableClasses<T>,
+> = Statement & {
   /** Type-only: a plain update reports a count, so only `client.run` takes it. */
   readonly "~returns": "count";
   /**
    * The keys of the returned object name the output columns, read from the updated rows, so they
    * hold the new values. Each value is a column or an Expr.
    */
-  returning<S extends Selection>(pick: (columns: Refs<T>) => S): Query<Selected<S>> & Marker;
+  returning<S extends Selection>(pick: (columns: Refs<T, C>) => S): Query<Selected<S>> & Marker;
 };
 
-export type FilteredUpdate<T, C extends Classes<T>> = UpdateStatement<T> & {
+export type FilteredUpdate<T, C extends Classes<T>> = UpdateStatement<T, unknown, C> & {
   /** Combines with any earlier `where` using `and`. */
   where(pick: (columns: Refs<T, C>) => Expr<boolean | null>): FilteredUpdate<T, C>;
 };
@@ -44,10 +49,10 @@ export type FilteredUpdate<T, C extends Classes<T>> = UpdateStatement<T> & {
  * `allRows` for every one. Typed over the row `T` and its SQL type classes `C`, so an error prints
  * the row's keys and names the call to make.
  */
-export type UpdateNeedsWhereOrAllRows<T, C extends Classes<T> = Classes<T>> = {
+export type UpdateNeedsWhereOrAllRows<T, C extends Classes<T> = ComparableClasses<T>> = {
   where(pick: (columns: Refs<T, C>) => Expr<boolean | null>): FilteredUpdate<T, C>;
   /** Every row. `client.one` can't take what `returning` makes of it. */
-  allRows(): UpdateStatement<T, Many>;
+  allRows(): UpdateStatement<T, Many, C>;
 };
 
 /** An update with no columns to set yet, which is no Statement. `S` is the object `set` takes. */
@@ -61,11 +66,11 @@ function updateTable(table: Table): Fragment {
   return fragment`update ${identifier(table.schema)}.${identifier(table.name)}`;
 }
 
-function updateStatement<T>(
+function updateStatement<T, C extends Classes<T>>(
   table: Table,
   assignments: readonly Assignment[],
   predicate: Expr<boolean | null> | undefined,
-): UpdateStatement<T> {
+): UpdateStatement<T, unknown, C> {
   const body = (): Fragment => {
     const list = join(
       assignments.map(
@@ -77,7 +82,7 @@ function updateStatement<T>(
     const set = fragment`${updateTable(table)} set ${list}`;
     return predicate === undefined ? set : fragment`${set} where ${predicate["~expr"]()}`;
   };
-  return brand<UpdateStatement<T>>({
+  return brand<UpdateStatement<T, unknown, C>>({
     returning(pick) {
       return returning(table, pick, body);
     },
@@ -96,7 +101,7 @@ function filteredUpdate<T, C extends Classes<T>>(
     throw new Error("update.where callback must return a predicate");
   }
   return brand<FilteredUpdate<T, C>>({
-    ...updateStatement<T>(table, assignments, predicate),
+    ...updateStatement<T, C>(table, assignments, predicate),
     where(pick) {
       const next: Expr<boolean | null> | undefined = pick(refsOf<T, C>(table));
       return filteredUpdate(
@@ -118,7 +123,7 @@ function needsWhereOrAllRows<T, C extends Classes<T>>(
     },
     allRows() {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The marker exists only in types.
-      return updateStatement<T>(table, assignments, undefined) as UpdateStatement<T, Many>;
+      return updateStatement<T, C>(table, assignments, undefined) as UpdateStatement<T, Many, C>;
     },
     // Hidden from the return type: a JavaScript caller that runs it reads why.
     toSql() {

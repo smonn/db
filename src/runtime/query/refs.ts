@@ -49,32 +49,44 @@ type PatternMatches = {
  */
 type ColumnOperand<S extends SqlClass> = { readonly "~class": S };
 
+type JsonClass = "json" | "json[]";
+type ComparableClass = Exclude<SqlClass, JsonClass>;
+declare const cannotCompare: unique symbol;
+type IncomparableRef = { readonly [cannotCompare]: true };
+
+// A jsonb<unknown>() comparison would otherwise accept a json column ref as a value.
+type Compare<V, S extends SqlClass> = <O extends NonNullable<V> | ColumnOperand<S>>(
+  operand: O & (Extract<O, IncomparableRef> extends never ? unknown : never),
+) => Predicate;
+
+type Comparisons<V, S extends SqlClass> = {
+  eq: Compare<V, S>;
+  ne: Compare<V, S>;
+  gt: Compare<V, S>;
+  gte: Compare<V, S>;
+  lt: Compare<V, S>;
+  lte: Compare<V, S>;
+};
+
 /**
  * `S` is the column's SQL type class. Each test wraps it in a tuple, so a union such as the
  * default offers a call only when every member does. A comparison takes a value, which binds
  * through the column's codec, or a column, which runs none.
  */
-export type ColumnRef<V, S extends SqlClass = SqlClass> = SelectableColumn<V> &
-  Sortable<V> &
+export type ColumnRef<V, S extends SqlClass = ComparableClass> = SelectableColumn<V> &
+  ColumnOperand<S> &
   (null extends V ? NullChecks : unknown) &
-  ([S] extends [ScalarClass] ? SetMatches<V> : unknown) &
-  ([S] extends [`${string}[]`] ? ArrayMatches<V> : unknown) &
-  ([S] extends ["text"] ? PatternMatches : unknown) & {
-    /** Type-only: the column's SQL type class, which a column operand shares. */
-    readonly "~class": S;
-    eq(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    ne(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    gt(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    gte(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    lt(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    lte(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-  };
+  ([S] extends [ComparableClass] ? Sortable<V> & Comparisons<V, S> : IncomparableRef) &
+  ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
+  ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
+  ([S] extends ["text"] ? PatternMatches : unknown);
 
 /** The SQL type class of each key of a row `R`. */
-export type Classes<R> = { readonly [K in keyof R]: SqlClass };
+export type Classes<R, S extends SqlClass = SqlClass> = { readonly [K in keyof R]: S };
+export type ComparableClasses<R> = Classes<R, ComparableClass>;
 
 /** Typed over the row and its classes, not its Table, so an error prints the row's keys. */
-export type Refs<R, C extends Classes<R> = Classes<R>> = {
+export type Refs<R, C extends Classes<R> = ComparableClasses<R>> = {
   readonly [K in keyof R & string]: ColumnRef<R[K], C[K]>;
 };
 
@@ -90,7 +102,10 @@ export type Selected<S extends Selection> = {
 };
 
 /** What `orderBy` takes: an ordering, or a bare column or Expr, which sorts ascending. */
-export type Orderable = Ordering | SelectableColumn<unknown> | Expr;
+export type Orderable =
+  | Ordering
+  | (SelectableColumn<unknown> & Partial<ColumnOperand<ComparableClass>>)
+  | Expr;
 
 const predicate: (render: () => Fragment) => Predicate = expr;
 
@@ -211,7 +226,7 @@ export function refSql(value: unknown): Fragment | undefined {
 }
 
 /** `schema` qualifies each ref by schema too, as an upsert's existing row needs. */
-export function refsOf<R, C extends Classes<R> = Classes<R>>(
+export function refsOf<R, C extends Classes<R> = ComparableClasses<R>>(
   table: Table,
   alias: string = table.name,
   schema?: string,

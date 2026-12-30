@@ -1,7 +1,7 @@
 import type { Domain, Enum, Table } from "../definition/index.ts";
 import { quoteIdentifier } from "../internal/index.ts";
 import { fragment, identifier, verbatim, type Fragment } from "../sql/index.ts";
-import { arrayText, elementSqlType, isTextArray } from "./array-text.ts";
+import { arrayText, elementSqlType, isJsonType, isTextArray } from "./array-text.ts";
 import { elementEncoder, mapElements } from "./codecs.ts";
 
 /**
@@ -110,14 +110,16 @@ function scalarParam(
   value: unknown,
   assignment: boolean,
 ): Fragment {
-  if (elementSqlType(definition) !== "jsonb") return fragment`${value}`;
+  const base = elementSqlType(definition);
+  if (!isJsonType(base)) return fragment`${value}`;
+  const type = verbatim(base);
   // #752: a domain comparison leaves undefined to the driver, while an assignment rejects it.
   if (value === undefined) {
-    if (definition.state.domainType === undefined) return fragment`${null}::text::jsonb`;
+    if (definition.state.domainType === undefined) return fragment`${null}::text::${type}`;
     if (!assignment) return fragment`${value}`;
   }
   const text = value === null ? null : jsonText(table, key, value);
-  return fragment`${text}::text::jsonb`;
+  return fragment`${text}::text::${type}`;
 }
 
 // Once postgres.js loads a domain, these serializers rewrite array text (boolean under infer).
@@ -126,7 +128,7 @@ function arrayParam(subject: Subject, value: unknown, assignment: boolean): Frag
   const { domainType } = definition.state;
   if (domainType === undefined) return fragment`${value}`;
   const base = elementSqlType(definition);
-  if (base !== "jsonb" && base !== "bytea" && base !== "boolean") return fragment`${value}`;
+  if (!isJsonType(base) && base !== "bytea" && base !== "boolean") return fragment`${value}`;
   if (assignment) return fragment`${value}::text::${verbatim(base)}[]`;
   // Compare as the exact array type so the indexed column stays bare.
   const named = domainName(subject, domainType);
