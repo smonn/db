@@ -63,26 +63,26 @@ function nodes(key: Connection): Node[] {
   return items;
 }
 
-function write(body: object, id?: number): string {
-  const checks = "repos/{owner}/{repo}/check-runs";
-  const request = id === undefined ? ["POST", checks] : ["PATCH", `${checks}/${id}`];
-  return execFileSync("gh", ["api", "-X", ...request, "--input", "-"], {
-    encoding: "utf8",
-    input: JSON.stringify(body),
+function status(
+  shas: Set<string>,
+  state: "pending" | "success" | "failure",
+  description: string,
+): void {
+  const input = JSON.stringify({
+    context: "Release blockers",
+    state,
+    description,
+    target_url: string(process.env["RUN_URL"], "RUN_URL"),
   });
-}
-
-function create(sha: string, state: { status: "in_progress" } | { conclusion: "success" }): string {
-  return write({ name: "Release blockers", head_sha: sha, ...state });
-}
-
-function start(sha: string): number {
-  const text = create(sha, { status: "in_progress" });
-  return field(record(parseJson(text, "check run"), "$"), "id", number, "$");
-}
-
-function finish(ids: number[], result: object): void {
-  for (const id of ids) write(result, id);
+  for (const sha of shas) {
+    execFileSync(
+      "gh",
+      ["api", "-X", "POST", `repos/{owner}/{repo}/statuses/${sha}`, "--input", "-"],
+      {
+        input,
+      },
+    );
+  }
 }
 
 function readLinks(): string[] {
@@ -91,35 +91,21 @@ function readLinks(): string[] {
   );
 }
 
-function refresh(ids: number[]): void {
+function refresh(releases: Set<string>): void {
+  status(releases, "pending", "Checking release blockers.");
   let links: string[];
   try {
     links = readLinks();
   } catch (error) {
-    finish(ids, {
-      conclusion: "failure",
-      output: {
-        title: "Release blockers unknown",
-        summary: "Could not read all release blockers.",
-      },
-    });
+    status(releases, "failure", "Could not read all release blockers.");
     throw error;
   }
-  finish(
-    ids,
-    links.length === 0
-      ? {
-          conclusion: "success",
-          output: {
-            title: "No release blockers",
-            summary: "No open issues labeled release-blocker.",
-          },
-        }
-      : {
-          conclusion: "failure",
-          output: { title: "Open release blockers", summary: links.join("\n") },
-        },
-  );
+  if (links.length === 0) {
+    status(releases, "success", "No open issues labeled release-blocker.");
+  } else {
+    console.log(`## Open release blockers\n\n${links.join("\n")}`);
+    status(releases, "failure", `Open release blockers (${links.length}). See the run summary.`);
+  }
 }
 
 function head(pr: Node) {
@@ -138,14 +124,11 @@ export function main(target: string): void {
   const releases = new Set(prs.filter((pr) => pr.release).map((pr) => pr.sha));
   const requested = prs.filter((pr) => target === "all" || target === pr.number);
   if (releases.size > 0 && (target === "releases" || requested.some((pr) => pr.release))) {
-    refresh([...releases].map((sha) => start(sha)));
+    refresh(releases);
   }
   // Required checks belong to commits. A second PR at the same SHA must not clear a hold.
-  for (const pr of requested) {
-    if (!releases.has(pr.sha)) {
-      create(pr.sha, { conclusion: "success" });
-    }
-  }
+  const ordinary = new Set(requested.map((pr) => pr.sha).filter((sha) => !releases.has(sha)));
+  status(ordinary, "success", "Ordinary pull request.");
 }
 
 if (import.meta.main) main(string(process.env["CHECK_TARGET"], "CHECK_TARGET"));

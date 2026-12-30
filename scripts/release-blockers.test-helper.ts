@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { field, parseJson, record } from "./github-json.ts";
 
 // GraphQL nodes from smonn/db on 2026-12-30.
@@ -40,12 +40,36 @@ export function reply(...pages: unknown[]): void {
   vi.mocked(execFileSync).mockReturnValueOnce(JSON.stringify(pages));
 }
 
-export function payload(call: number): Record<string, unknown> {
-  const options = record(vi.mocked(execFileSync).mock.calls.at(call)?.[2], "options");
-  return record(parseJson(String(options["input"]), "check"), "$");
+const runUrl = "https://github.com/smonn/db/actions/runs/17";
+
+beforeEach(() => {
+  vi.stubEnv("RUN_URL", runUrl);
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+export function status(call: number, sha: unknown): Record<string, unknown> {
+  const request = vi.mocked(execFileSync).mock.calls.at(call);
+  expect(request?.[0]).toBe("gh");
+  expect(request?.[1]).toEqual([
+    "api",
+    "-X",
+    "POST",
+    `repos/{owner}/{repo}/statuses/${String(sha)}`,
+    "--input",
+    "-",
+  ]);
+  const options = record(request?.[2], "options");
+  const body = record(parseJson(String(options["input"]), "status"), "$");
+  expect(body).toMatchObject({ context: "Release blockers", target_url: runUrl });
+  return body;
 }
 
 export function begin(): void {
   reply(page("pullRequests", [release]));
-  vi.mocked(execFileSync).mockReturnValueOnce('{"id":23}');
+  vi.mocked(execFileSync).mockReturnValueOnce("");
 }

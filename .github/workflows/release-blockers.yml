@@ -15,7 +15,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  checks: write
+  statuses: write
 
 jobs:
   refresh:
@@ -39,5 +39,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CHECK_TARGET: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.pull_request.number || 'releases' }}
-        run: node scripts/release-blockers.ts
+        run: node scripts/release-blockers.ts >> "$GITHUB_STEP_SUMMARY"

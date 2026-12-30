@@ -6,7 +6,7 @@ import {
   blocker,
   issueResponse,
   page,
-  payload,
+  status,
   release,
   reply,
 } from "./release-blockers.test-helper.ts";
@@ -48,9 +48,9 @@ test.each([
   expect(() => {
     main("releases");
   }).toThrow(message);
-  expect(payload(-1)).toEqual({
-    conclusion: "failure",
-    output: { title: "Release blockers unknown", summary: "Could not read all release blockers." },
+  expect(status(-1, release["headRefOid"])).toMatchObject({
+    state: "failure",
+    description: "Could not read all release blockers.",
   });
 });
 
@@ -62,8 +62,8 @@ test("invalidates the old pass before reading issues and reports the API error",
   expect(() => {
     main("releases");
   }).toThrow("HTTP 403");
-  expect(payload(1)["status"]).toBe("in_progress");
-  expect(payload(3)["conclusion"]).toBe("failure");
+  expect(status(1, release["headRefOid"])["state"]).toBe("pending");
+  expect(status(3, release["headRefOid"])["state"]).toBe("failure");
 });
 
 test.each([
@@ -78,15 +78,45 @@ test.each([
   expect(gh).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  ["not JSON", "check run: invalid JSON"],
-  ["null", "$: expected object"],
-  ["{}", "$.id:"],
-])("stops if the new check has no id (%s)", (body, error) => {
+test("stops before reading issues when GitHub refuses the pending status", () => {
   reply(page("pullRequests", [release]));
-  gh.mockReturnValueOnce(body);
+  gh.mockImplementationOnce(() => {
+    throw new Error("HTTP 422");
+  });
   expect(() => {
     main("releases");
-  }).toThrow(error);
+  }).toThrow("HTTP 422");
+  expect(status(1, release["headRefOid"])["state"]).toBe("pending");
   expect(gh).toHaveBeenCalledTimes(2);
+});
+
+test("a failed final write leaves the release pending and fails the workflow", () => {
+  begin();
+  reply(page("issues", []));
+  gh.mockImplementationOnce(() => {
+    throw new Error("HTTP 403");
+  });
+  expect(() => {
+    main("releases");
+  }).toThrow("HTTP 403");
+  expect(status(1, release["headRefOid"])["state"]).toBe("pending");
+  expect(status(3, release["headRefOid"])["state"]).toBe("success");
+  expect(gh).toHaveBeenCalledTimes(4);
+});
+
+test("an incomplete PR list fails the refresh before any status write", () => {
+  reply(page("pullRequests", [release], 2));
+  expect(() => {
+    main("releases");
+  }).toThrow("Incomplete pullRequests list");
+  expect(gh).toHaveBeenCalledTimes(1);
+});
+
+test("a missing workflow URL cannot produce a status without a link", () => {
+  vi.stubEnv("RUN_URL", undefined);
+  reply(page("pullRequests", [release]));
+  expect(() => {
+    main("releases");
+  }).toThrow("RUN_URL: expected string");
+  expect(gh).toHaveBeenCalledTimes(1);
 });

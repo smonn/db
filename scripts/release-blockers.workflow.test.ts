@@ -24,16 +24,19 @@ test("serializes release refreshes without dropping an unrelated PR's check", ()
   expect(workflow).toContain("cancel-in-progress: false");
 });
 
-test("only writes checks and runs the script from main without installing PR code", () => {
+test("only writes statuses and runs the script from main without installing PR code", () => {
   const mutation = readFileSync(".github/workflows/mutation.yml", "utf8");
   for (const step of workflow.matchAll(/uses: actions\/\S+@[a-f0-9]{40}/gu)) {
     expect(mutation).toContain(step[0]);
   }
-  expect(workflow.match(/^ +\S+: write$/gmu)).toEqual(["  checks: write"]);
+  expect(workflow.match(/^ +\S+: write$/gmu)).toEqual(["  statuses: write"]);
   expect(workflow).toContain("ref: refs/heads/main");
   expect(workflow).toContain("persist-credentials: false");
+  expect(workflow).toContain(
+    "RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  );
   expect(workflow.match(/^ +run: .+$/gmu)).toEqual([
-    "        run: node scripts/release-blockers.ts",
+    '        run: node scripts/release-blockers.ts >> "$GITHUB_STEP_SUMMARY"',
   ]);
   expect(workflow).not.toMatch(/^ +name: Release blockers$/mu);
 });
