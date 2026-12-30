@@ -257,6 +257,30 @@ it("casts the array literal for a domain over json through the base array type",
   });
 });
 
+it("checks jsonb object literals and still accepts generic comparison values", () => {
+  type Document = { name: string; age?: number };
+  expectTypeOf((jsonb: ColumnRef<Document, "jsonb">, json: ColumnRef<Document, "json">) => {
+    // @ts-expect-error -- The optional field is age.
+    jsonb.eq({ name: "a", agee: 3 });
+    // @ts-expect-error -- The ref's name also fits Document, but json has no equality operator.
+    jsonb.eq(json);
+    return jsonb.eq({ name: "a", age: 3 });
+  }).returns.toExtend<Predicate>();
+  expectTypeOf((jsonb: ColumnRef<Partial<Document>, "jsonb">) => {
+    // @ts-expect-error -- An all-optional document still has known keys.
+    return jsonb.eq({ name: "a", agee: 3 });
+  }).returns.toExtend<Predicate>();
+  expectTypeOf(<V>(ref: ColumnRef<V, "text">, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf(<V>(ref: ColumnRef<V>, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf(<V, S extends "number" | "text">(ref: ColumnRef<V, S>, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+});
+
 it("refuses a json column as an operand of an untyped jsonb comparison", () => {
   expectTypeOf((json: ColumnRef<unknown, "json">, jsonb: ColumnRef<unknown, "jsonb">) => {
     // @ts-expect-error -- Postgres has no comparison operator between json and jsonb.
@@ -264,5 +288,8 @@ it("refuses a json column as an operand of an untyped jsonb comparison", () => {
   }).returns.toExtend<Predicate>();
   expectTypeOf((jsonb: ColumnRef<unknown, "jsonb">) =>
     jsonb.eq({ "~class": "json" } as const),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf((jsonb: ColumnRef<object, "jsonb">) =>
+    jsonb.eq({ name: "a" }),
   ).returns.toExtend<Predicate>();
 });

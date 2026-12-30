@@ -1,4 +1,10 @@
-import type { ScalarClass, SqlClass, Table } from "../definition/index.ts";
+import type {
+  ComparableClass,
+  JsonClass,
+  ScalarClass,
+  SqlClass,
+  Table,
+} from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
 import {
@@ -49,34 +55,41 @@ type PatternMatches = {
  */
 type ColumnOperand<S extends SqlClass> = { readonly "~class": S };
 
-type JsonClass = "json" | "json[]";
-type ComparableClass = Exclude<SqlClass, JsonClass>;
 declare const cannotCompare: unique symbol;
 type IncomparableRef = { readonly [cannotCompare]: true };
 
-// A jsonb<unknown>() comparison would otherwise accept a json column ref as a value.
-type Compare<V, S extends SqlClass> = <O extends NonNullable<V> | ColumnOperand<S>>(
-  operand: O & (Extract<O, IncomparableRef> extends never ? unknown : never),
-) => Predicate;
-
-type Comparisons<V, S extends SqlClass> = {
-  eq: Compare<V, S>;
-  ne: Compare<V, S>;
-  gt: Compare<V, S>;
-  gte: Compare<V, S>;
-  lt: Compare<V, S>;
-  lte: Compare<V, S>;
+// A json ref can fit a document structurally, e.g. { name: string }.
+type ComparisonValue<V> = NonNullable<V> & { readonly [cannotCompare]?: never };
+type ComparisonMethods<V, S extends SqlClass> = {
+  eq(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
+  ne(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
+  gt(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
+  gte(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
+  lt(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
+  lte(operand: ComparisonValue<V> | ColumnOperand<S>): Predicate;
 };
 
+// With no declared fields the optional symbol alone rejects ordinary values. Infer the
+// operand only then, since inference would bypass excess property checks on typed documents.
+type BroadComparison<V> = <O extends NonNullable<V>>(
+  operand: O & (Extract<O, IncomparableRef> extends never ? unknown : never),
+) => Predicate;
+type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
+  (object extends V
+    ? keyof NonNullable<V> extends never
+      ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V>>
+      : unknown
+    : unknown);
+
 /**
- * `S` is the column's SQL type class. Each test wraps it in a tuple, so a union such as the
- * default offers a call only when every member does. A comparison takes a value, which binds
- * through the column's codec, or a column, which runs none.
+ * `S` is the column's SQL type class. A union offers a call only when every member does.
+ * A comparison takes a value, which binds through the column's codec, or a column, which runs none.
  */
 export type ColumnRef<V, S extends SqlClass = ComparableClass> = SelectableColumn<V> &
   ColumnOperand<S> &
   (null extends V ? NullChecks : unknown) &
-  ([S] extends [ComparableClass] ? Sortable<V> & Comparisons<V, S> : IncomparableRef) &
+  (Record<ComparableClass, Sortable<V> & Comparisons<V, S>> &
+    Record<JsonClass, IncomparableRef>)[S] &
   ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
   ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
   ([S] extends ["text"] ? PatternMatches : unknown);
@@ -87,7 +100,8 @@ export type ComparableClasses<R> = Classes<R, ComparableClass>;
 
 /** Typed over the row and its classes, not its Table, so an error prints the row's keys. */
 export type Refs<R, C extends Classes<R> = ComparableClasses<R>> = {
-  readonly [K in keyof R & string]: ColumnRef<R[K], C[K]>;
+  // Remap the keys so a generic lookup sees the union of its columns' methods.
+  readonly [K in keyof R as K & string]-?: ColumnRef<R[K], C[K]>;
 };
 
 /** Each value is a column or an Expr, under the key that names its output. */
