@@ -63,7 +63,7 @@ Generate writes `--! Generated: sha256:<hex>` over the body it produced. A body 
 
 ### Dev database catch-up
 
-Generate compares the hashes in `smonn_db.migrations` with the Committed chain, as `commit` does, and `smonn_db.current` with the Current migration. Matching markers mean no work; an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and rows prefixing the chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow holding the Current migration, keeping data, and names files that skipped replay. Steps, markers, and the zero-diff check share one transaction, which a failure rolls back, naming `reset`.
+Generate compares the hashes in `smonn_db.migrations` with the Committed chain, as `commit` does, and `smonn_db.current` with the Current migration. Matching markers mean no work; an empty, unmarked Database resets (ADR-0016). With no Current migration recorded and rows prefixing the chain, it replays the new Committed files and `current.sql` as written. Otherwise it diffs the Dev database against the Shadow holding the Current migration, keeping data, and names files that skipped replay. Steps, markers, and the zero-diff check share one transaction, which a failure rolls back.
 
 An Unmodeled blocker on the Dev database stops both paths (ADR-0025) as `unmodeled_blocker`, with the file, naming the lossy `reset` last. A replay skips objects its files built.
 
