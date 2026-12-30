@@ -8,6 +8,7 @@ import {
   type SqlClass,
 } from "../definition/index.ts";
 import { createClient } from "./client.ts";
+import type { Expr } from "./expr.ts";
 import { from } from "./from.ts";
 import type { Refs } from "./refs.ts";
 
@@ -62,7 +63,7 @@ const rows = [
   `(2, 'o''brien, "q"', 'B2', 'World', 2, '${UUID_B}', '${LATER}', false, 'ok', 'q"uote', '{"n":2}', 7,
     '{green,"a,b"}', '{3}', '{happy}', '{World}', '{"{\\"n\\":2}"}', '{"${LATER}"}', '{7}')`,
   `(3, null, 'c3', 'Hello', 3, '${UUID_C}', '${LATER}', true, 'happy', 'NULL', '{"n":3}', 9,
-    '{}', '{}', '{}', '{}', '{}', '{}', '{}')`,
+    '{NULL}', '{}', '{}', '{}', '{}', '{}', '{}')`,
 ];
 
 // Opened before the enums exist, which the tests on it rely on.
@@ -205,6 +206,15 @@ describe("like and ilike", () => {
 });
 
 describe("includes", () => {
+  it("selects null for a missing element when a NOT NULL array contains a NULL", async () => {
+    const selected = query
+      .select((t) => ({ matches: t.tags.includes("red") }))
+      .orderBy((t) => t.id);
+    const result = await client.all(selected);
+    expectTypeOf(result).toEqualTypeOf<{ matches: boolean | null }[]>();
+    expect(result).toStrictEqual([{ matches: true }, { matches: false }, { matches: null }]);
+  });
+
   it("renders $1 = any(column), the value through the codec", () => {
     {
       const { text, params } = query.where((t) => t.tags.includes("red")).toSql();
@@ -230,6 +240,17 @@ describe("includes", () => {
 
     expect((await old.all(picked.pick("id"))).map((row) => row.id)).toStrictEqual([2]);
   });
+});
+
+it("types scalar set and pattern matches from the column's nullability", () => {
+  type NullableText = Refs<{ text: string | null }, { text: "text" }>["text"];
+  type RequiredText = Refs<{ text: string }, { text: "text" }>["text"];
+  type Methods = "in" | "notIn" | "like" | "ilike";
+  type Results<T extends NullableText | RequiredText> = {
+    [M in Methods]: ReturnType<T[M]>;
+  };
+  expectTypeOf<Results<NullableText>>().toEqualTypeOf<Record<Methods, Expr<boolean | null>>>();
+  expectTypeOf<Results<RequiredText>>().toEqualTypeOf<Record<Methods, Expr<boolean>>>();
 });
 
 describe("which calls a column offers", () => {

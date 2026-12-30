@@ -103,6 +103,15 @@ describe("an Expr in where", () => {
     expect(await ids(from(users).where((u) => or(named(u), u.id.eq(2))))).toStrictEqual([1, 2]);
   });
 
+  it("infers inline fragments in boolean operators as nullable", () => {
+    const yes = sql.expr<true>`true`;
+    const no = sql.expr<false>`false`;
+    expectTypeOf(and(sql.expr`null::boolean`, yes)).toEqualTypeOf<Expr<boolean | null>>();
+    expectTypeOf(or(no, sql.expr`null::boolean`)).toEqualTypeOf<Expr<boolean | null>>();
+    expectTypeOf(not(sql.expr`null::boolean`)).toEqualTypeOf<Expr<boolean | null>>();
+    expectTypeOf(and(yes, no)).toEqualTypeOf<Expr<boolean>>();
+  });
+
   it("wraps a hand-written term of and or or, so its own or binds first", async () => {
     const query = from(users).where((u) =>
       and(sql.expr`${u.id} = ${1} or ${u.id} = ${3}`, u.name.eq("Cy")),
@@ -122,7 +131,6 @@ describe("an Expr in where", () => {
 
   it("types Predicate as Expr<boolean>, and infers an untyped Expr's type from where", () => {
     expectTypeOf<Predicate>().toEqualTypeOf<Expr<boolean>>();
-    expectTypeOf(and).returns.toEqualTypeOf<Predicate>();
     from(users).where((u) => {
       const filter = sql.expr`${u.id} > 1`;
       expectTypeOf(filter).toEqualTypeOf<Expr>();
@@ -132,6 +140,40 @@ describe("an Expr in where", () => {
 });
 
 describe("an Expr in select and returning", () => {
+  it("selects nullable comparisons and boolean combinations as boolean or null", async () => {
+    const query = from(users)
+      .select((u) => {
+        const same = u.name.eq("Ann");
+        const first = u.id.eq(1);
+        const present = u.name.isNotNull();
+        return {
+          same,
+          otherSide: u.email.eq(u.name),
+          both: and(first, present, same),
+          either: or(first, present, same),
+          inverted: not(same),
+          definite: and(first, not(or(first, present))),
+        };
+      })
+      .orderBy((u) => u.id);
+    const rows = await client.all(query);
+    expectTypeOf(rows).toEqualTypeOf<
+      {
+        same: boolean | null;
+        otherSide: boolean | null;
+        both: boolean | null;
+        either: boolean | null;
+        inverted: boolean | null;
+        definite: boolean;
+      }[]
+    >();
+    expect(rows).toStrictEqual([
+      { same: true, otherSide: false, both: true, either: true, inverted: false, definite: false },
+      { same: null, otherSide: null, both: false, either: null, inverted: null, definite: false },
+      { same: false, otherSide: false, both: false, either: true, inverted: true, definite: false },
+    ]);
+  });
+
   it("selects beside refs under its key, with no codec", async () => {
     const query = from(users)
       .select((u) => ({

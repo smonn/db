@@ -1,5 +1,5 @@
 import type { Case } from "./column-cases.test-helper.ts";
-import type { ColumnRef, Predicate } from "./index.ts";
+import type { ColumnRef, Expr } from "./index.ts";
 
 type MatchRef = ColumnRef<unknown> &
   Partial<Pick<ColumnRef<unknown, "text">, "in" | "notIn" | "like" | "ilike">> &
@@ -7,7 +7,7 @@ type MatchRef = ColumnRef<unknown> &
 
 type SamplePredicate = [
   name: string,
-  match: (ref: MatchRef) => Predicate | undefined,
+  match: (ref: MatchRef) => Expr<boolean | null> | undefined,
   ids: number[],
 ];
 

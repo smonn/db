@@ -11,8 +11,11 @@ import {
 
 type Column = Table["columns"][string];
 
-/** A boolean SQL expression, built from column comparisons and the `and`, `or`, `not` exports. */
+/** An SQL expression that always yields a boolean. */
 export type Predicate = Expr<boolean>;
+
+type Comparison<V> = Expr<boolean | (null extends V ? null : never)>;
+type BooleanExpr = Expr<boolean | null>;
 
 type NullChecks = {
   isNull(): Predicate;
@@ -28,18 +31,19 @@ type SelectableColumn<V> = {
 
 /** An array column takes `includes` in place of these: `= any($1)` would compare the array with each item. */
 type SetMatches<V> = {
-  in(values: readonly NonNullable<V>[]): Predicate;
-  notIn(values: readonly NonNullable<V>[]): Predicate;
+  in(values: readonly NonNullable<V>[]): Comparison<V>;
+  notIn(values: readonly NonNullable<V>[]): Comparison<V>;
 };
 
 /** An array column's element, as `includes` takes it: NULL never matches. */
 type Element<V> = NonNullable<V> extends readonly (infer E)[] ? NonNullable<E> : never;
 
-type ArrayMatches<V> = { includes(value: Element<V>): Predicate };
+/** `ANY` can yield NULL when the array has a NULL element and no match. */
+type ArrayMatches<V> = { includes(value: Element<V>): BooleanExpr };
 
-type PatternMatches = {
-  like(pattern: string): Predicate;
-  ilike(pattern: string): Predicate;
+type PatternMatches<V> = {
+  like(pattern: string): Comparison<V>;
+  ilike(pattern: string): Comparison<V>;
 };
 
 /**
@@ -47,7 +51,12 @@ type PatternMatches = {
  * not, whatever its TypeScript type, since Postgres compares `integer` with `bigint` but not `uuid`
  * with `text`.
  */
-type ColumnOperand<S extends SqlClass> = { readonly "~class": S };
+type ColumnOperand<S extends SqlClass> = { readonly "~class": S } & Pick<
+  SelectableColumn<unknown>,
+  "~value"
+>;
+
+type OperandValue<O> = O extends ColumnOperand<SqlClass> ? O["~value"] : never;
 
 /**
  * `S` is the column's SQL type class. Each test wraps it in a tuple, so a union such as the
@@ -59,15 +68,15 @@ export type ColumnRef<V, S extends SqlClass = SqlClass> = SelectableColumn<V> &
   (null extends V ? NullChecks : unknown) &
   ([S] extends [ScalarClass] ? SetMatches<V> : unknown) &
   ([S] extends [`${string}[]`] ? ArrayMatches<V> : unknown) &
-  ([S] extends ["text"] ? PatternMatches : unknown) & {
+  ([S] extends ["text"] ? PatternMatches<V> : unknown) & {
     /** Type-only: the column's SQL type class, which a column operand shares. */
     readonly "~class": S;
-    eq(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    ne(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    gt(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    gte(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    lt(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
-    lte(operand: NonNullable<V> | ColumnOperand<S>): Predicate;
+    eq<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
+    ne<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
+    gt<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
+    gte<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
+    lt<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
+    lte<O extends NonNullable<V> | ColumnOperand<S>>(operand: O): Comparison<V | OperandValue<O>>;
   };
 
 /** The SQL type class of each key of a row `R`. */
@@ -92,7 +101,7 @@ export type Selected<S extends Selection> = {
 /** What `orderBy` takes: an ordering, or a bare column or Expr, which sorts ascending. */
 export type Orderable = Ordering | SelectableColumn<unknown> | Expr;
 
-const predicate: (render: () => Fragment) => Predicate = expr;
+const predicate: (render: () => Fragment) => BooleanExpr = expr;
 
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
 const refEntries = new WeakMap<object, Side>();
@@ -101,9 +110,7 @@ const refEntries = new WeakMap<object, Side>();
  * What every ref carries at run time; `Refs` hides the calls a column's class can't take, and
  * `~class` exists only in types.
  */
-type AnyRef = Omit<ColumnRef<string | null, "text">, "~class"> & {
-  includes(value: string): Predicate;
-};
+type AnyRef = Omit<ColumnRef<string | null, "text">, "~class"> & ArrayMatches<string[]>;
 
 /** Whether refs render qualified by their table's alias, as they do while a joined query renders. */
 let qualifying = false;
@@ -180,8 +187,8 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     like: (value) => pattern(fragment`like`, value),
     ilike: (value) => pattern(fragment`ilike`, value),
     ...sortable(() => qualifiedColumn(source)),
-    isNull: () => predicate(() => fragment`${column()} is null`),
-    isNotNull: () => predicate(() => fragment`${column()} is not null`),
+    isNull: () => expr(() => fragment`${column()} is null`),
+    isNotNull: () => expr(() => fragment`${column()} is not null`),
   };
   refEntries.set(ref, side);
   return ref;
@@ -226,8 +233,11 @@ export function refsOf<R, C extends Classes<R> = Classes<R>>(
   return refs as unknown as Refs<R, C>;
 }
 
-function combine(separator: Fragment, terms: readonly Expr<boolean | null>[]): Predicate {
-  return predicate(() => {
+/** The concrete tuple gives inline `sql.expr` fragments a nullable boolean context. */
+type BooleanTerms = [first: Expr<boolean | null>, ...rest: Expr<boolean | null>[]];
+
+function combine<V>(separator: Fragment, terms: readonly BooleanExpr[]): Comparison<V> {
+  return expr(() => {
     const inner = join(
       terms.map((term) => termOf(term)),
       separator,
@@ -236,16 +246,20 @@ function combine(separator: Fragment, terms: readonly Expr<boolean | null>[]): P
   });
 }
 
-export function and(first: Expr<boolean | null>, ...rest: Expr<boolean | null>[]): Predicate {
-  return combine(fragment` and `, [first, ...rest]);
+export function and<T extends BooleanTerms>(
+  ...terms: T | BooleanTerms
+): Comparison<T[number]["~value"]> {
+  return combine<T[number]["~value"]>(fragment` and `, terms);
 }
 
-export function or(first: Expr<boolean | null>, ...rest: Expr<boolean | null>[]): Predicate {
-  return combine(fragment` or `, [first, ...rest]);
+export function or<T extends BooleanTerms>(
+  ...terms: T | BooleanTerms
+): Comparison<T[number]["~value"]> {
+  return combine<T[number]["~value"]>(fragment` or `, terms);
 }
 
-export function not(term: Expr<boolean | null>): Predicate {
-  return predicate(() => fragment`not (${term["~expr"]()})`);
+export function not<V extends boolean | null>(term: Expr<V | boolean | null>): Comparison<V> {
+  return expr(() => fragment`not (${term["~expr"]()})`);
 }
 
 /** The column of key `key` as SQL names it, once `defineDatabase` mapped it. */
