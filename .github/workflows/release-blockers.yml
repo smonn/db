@@ -1,0 +1,43 @@
+name: Refresh release checks
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled]
+  # Release uses GITHUB_TOKEN, so its PR may not trigger pull_request_target.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  checks: write
+
+jobs:
+  refresh:
+    name: Refresh PR heads
+    if: github.event_name != 'issues' || github.event.label.name == 'release-blocker' || contains(github.event.issue.labels.*.name, 'release-blocker')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      # Every release run reads all release heads and blockers after it gets the lock.
+      group: release-blockers-${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--') && 'releases' || github.event.pull_request.number || 'releases' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHECK_TARGET: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.pull_request.number || 'releases' }}
+        run: node scripts/release-blockers.ts
