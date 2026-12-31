@@ -6,7 +6,13 @@ import { nodeFileSystem } from "../../adapters/node/index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { CatchUpFailedError } from "../generate/index.ts";
 import { loadDefinitionInWorker } from "./definition-loader.ts";
-import { errorOf, QUIET_FOR_MS, RUNTIME, useWatchProject } from "./watch.test-helper.ts";
+import {
+  errorOf,
+  QUIET_FOR_MS,
+  RUNTIME,
+  useWatchProject,
+  writeModule,
+} from "./watch.test-helper.ts";
 
 const db = useTestDatabase();
 const project = useWatchProject(db);
@@ -150,9 +156,10 @@ describe("watch", () => {
 
   it("skips the event of its own removal of current.sql", async () => {
     const watching = project.startWatch();
+    const before = await stat(project.definition, { bigint: true });
 
     const run = await watching.runAfter(() =>
-      writeFile(
+      writeModule(
         project.definition,
         `import { defineDatabase } from ${RUNTIME};\nexport default defineDatabase({ public: {} });\n`,
       ),
@@ -160,6 +167,7 @@ describe("watch", () => {
     expect(run).toMatchObject({ ok: true, result: { file: "removed" } });
 
     expect(await watching.quiet()).toBe(watching.runs.indexOf(run) + 1);
+    expect((await stat(project.definition, { bigint: true })).ino).not.toBe(before.ino);
   });
 
   it("fails a run that strict mode refuses, and keeps the Dev database", async () => {

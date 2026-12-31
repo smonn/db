@@ -89,7 +89,7 @@ export function useWatchProject(db: TestDatabase): WatchProject {
   };
 }
 
-async function writeModule(path: string, source: string): Promise<void> {
+export async function writeModule(path: string, source: string): Promise<void> {
   // An in-place write can leave a module empty for two looks and trigger a second run (#1071).
   const staged = `${path}.tmp`;
   await writeFile(staged, source);
