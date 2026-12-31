@@ -31,8 +31,9 @@ const ids = async (query: typeof scores) => (await client.all(query)).map((row) 
 
 const orderedIds = (...order: Parameters<typeof scores.orderBy>) => ids(scores.orderBy(...order));
 
+const select = <T, K extends keyof T & string>(s: Refs<T>, key: K) => ({ value: s[key] });
 const ordered = <K extends "points" | "note">(key: K) =>
-  scores.orderBy((s) => s[key].asc()).select((s) => ({ value: s[key] }));
+  scores.orderBy((s) => s[key].asc()).select((s) => select(s, key));
 
 /** Plain-JS callers reach options TypeScript rejects. */
 const orderByOptions = (options: unknown) => () =>

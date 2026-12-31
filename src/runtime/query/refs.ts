@@ -100,8 +100,8 @@ export type ComparableClasses<R> = Classes<R, ComparableClass>;
 
 /** Typed over the row and its classes, not its Table, so an error prints the row's keys. */
 export type Refs<R, C extends Classes<R> = ComparableClasses<R>> = {
-  // Remap the keys so a generic lookup sees the union of its columns' methods.
-  readonly [K in keyof R as K & string]-?: ColumnRef<R[K], C[K]>;
+  // Remapping with `as` prevents a generic key from indexing Refs<R>.
+  readonly [K in keyof R & string]-?: ColumnRef<R[K], C[K]>;
 };
 
 /** Each value is a column or an Expr, under the key that names its output. */
