@@ -141,22 +141,20 @@ describe("an Expr in where", () => {
 
 describe("an Expr in select and returning", () => {
   it("selects nullable comparisons and boolean combinations as boolean or null", async () => {
-    const query = from(users)
-      .select((u) => {
-        const same = u.name.eq("Ann");
-        const first = u.id.eq(1);
-        const present = u.name.isNotNull();
-        return {
-          same,
-          otherSide: u.email.eq(u.name),
-          both: and(first, present, same),
-          either: or(first, present, same),
-          inverted: not(same),
-          definite: and(first, not(or(first, present))),
-        };
-      })
-      .orderBy((u) => u.id);
-    const rows = await client.all(query);
+    const query = from(users).select((u) => {
+      const same = u.name.eq("Ann");
+      const first = u.id.eq(1);
+      const present = u.name.isNotNull();
+      return {
+        same,
+        otherSide: u.email.eq(u.name),
+        both: and(first, present, same),
+        either: or(first, present, same),
+        inverted: not(same),
+        definite: and(first, not(or(first, present))),
+      };
+    });
+    const rows = await client.all(query.orderBy((u) => u.id));
     expectTypeOf(rows).toEqualTypeOf<
       {
         same: boolean | null;
@@ -212,10 +210,11 @@ describe("an Expr in select and returning", () => {
     expect(await client.one(deleted)).toStrictEqual({ upper: "DI@EXAMPLE.COM" });
   });
 
-  it("types an untyped Expr's value as unknown", async () => {
-    const rows = await client.all(from(users).select(() => ({ one: sql.expr`1` })));
-    expectTypeOf(rows).toEqualTypeOf<{ one: unknown }[]>();
-    expect(rows).toStrictEqual([{ one: 1 }, { one: 1 }, { one: 1 }]);
+  it("infers unknown for untyped SQL and boolean for an inline NOT NULL comparison", async () => {
+    const query = from(users).select((u) => ({ one: sql.expr`1`, first: u.id.eq(1) }));
+    const rows = await client.all(query.orderBy((u) => u.id));
+    expectTypeOf(rows).toEqualTypeOf<{ one: unknown; first: boolean }[]>();
+    expect(rows).toStrictEqual([true, false, false].map((first) => ({ one: 1, first })));
   });
 });
 

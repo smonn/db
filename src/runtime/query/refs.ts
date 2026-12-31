@@ -70,12 +70,12 @@ type IncomparableRef = { readonly [cannotCompare]: true };
 // A json ref can fit a document structurally, e.g. { name: string }.
 type ComparisonValue<V> = NonNullable<V> & { readonly [cannotCompare]?: never };
 type ComparisonMethods<V, S extends SqlClass> = {
-  eq<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
-  ne<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
-  gt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
-  gte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
-  lt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
-  lte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | R>;
+  eq<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  ne<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  gt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  gte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  lt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  lte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
 };
 
 // With no declared fields the optional symbol alone rejects ordinary values. Infer the
