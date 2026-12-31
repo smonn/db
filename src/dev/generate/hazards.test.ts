@@ -85,6 +85,45 @@ describe("hazardsIn", () => {
     expect(strayHazardComments(sql)).toStrictEqual([]);
   });
 
+  it("ends a continued escape string before the next Hazard", () => {
+    const sql = [
+      "-- hazard: rewrite",
+      "select E'a'",
+      "  'it\\'s';",
+      "-- hazard: data_loss",
+      "drop table t;",
+      "select 'z';",
+    ].join("\n");
+
+    expect(scanHazards(sql)).toStrictEqual({
+      statements: [
+        { kinds: ["rewrite"], statement: "select E'a' 'it\\'s';" },
+        { kinds: ["data_loss"], statement: "drop table t;" },
+      ],
+      strays: [],
+    });
+  });
+
+  it("keeps misplaced comments and their line numbers between and after escape strings", () => {
+    const sql = [
+      "-- hazard: rewrite",
+      "select E'a' -- note",
+      "-- hazard: rename",
+      "  'it\\'s'",
+      "",
+      "-- hazard: data_loss",
+      "  as label;",
+    ].join("\n");
+
+    expect(scanHazards(sql)).toStrictEqual({
+      statements: [{ kinds: ["rewrite"], statement: "select E'a' -- note 'it\\'s' as label;" }],
+      strays: [
+        { line: 3, text: "-- hazard: rename" },
+        { line: 6, text: "-- hazard: data_loss" },
+      ],
+    });
+  });
+
   it("keeps lines inside a quoted value even when they look like comments", () => {
     const sql = "-- hazard: rewrite\nselect $tag$a;\n-- text\nb$tag$;\nselect 2;";
 

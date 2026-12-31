@@ -20,11 +20,11 @@ function isKnown(kind: string): kind is HazardKind {
  * unknown kind still blocks commit even when the caller accepts every known kind.
  */
 export function hazardRefusalError(
-  body: string,
+  content: string,
   accepted: readonly string[],
   currentPath: string,
 ): Error | undefined {
-  const { statements, strays } = scanHazards(body);
+  const { statements, strays } = scanHazards(content);
   const lines = strays.map(
     ({ line, text }) =>
       `${currentPath}:${line} looks like a Hazard comment but isn't one: ${JSON.stringify(text)}; use "-- hazard: <kind>" above a statement or delete the line`,

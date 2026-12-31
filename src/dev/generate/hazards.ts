@@ -1,4 +1,4 @@
-import { sqlTokens } from "../../runtime/internal/index.ts";
+import { migrationSqlTokens } from "../../runtime/internal/index.ts";
 
 const HAZARD = /^-- hazard: (\S+)\s*$/u;
 const HAZARD_LOOKING = /--\s*hazard\s*:/iu;
@@ -24,7 +24,7 @@ function appendToken(line: SqlLine, token: string, part: string): void {
 
 function* sqlLines(sql: string): Generator<SqlLine> {
   let line: SqlLine = { text: "" };
-  for (const { text } of sqlTokens(sql)) {
+  for (const text of migrationSqlTokens(sql.replaceAll("\r\n", "\n"))) {
     for (const [index, part] of text.split("\n").entries()) {
       if (index > 0) {
         yield line;

@@ -67,6 +67,26 @@ beforeEach(async () => {
 });
 
 describe("commit Hazards", () => {
+  it.each([
+    ["with", `--! Generated: sha256:${"0".repeat(64)}\n\n`, 4],
+    ["without", "\n", 3],
+  ] as const)("reports the file line %s a Generated header", async (_name, prefix, line) => {
+    const fileSystem = memoryFileSystem();
+    const content = `${prefix}select 1;\n-- hazard: data_loss\n`;
+    fileSystem.files.set(CURRENT, content);
+
+    await expect(
+      commit({
+        driver: db.driver,
+        fileSystem,
+        migrations: MIGRATIONS,
+        slug: "create-users",
+        accept: ["data_loss"],
+      }),
+    ).rejects.toThrow(`${CURRENT}:${line} looks like a Hazard comment`);
+    expect(fileSystem.files.get(CURRENT)).toBe(content);
+  });
+
   it("refuses a Hazard kind outside accept, and writes nothing", async () => {
     const fileSystem = await withHazard();
     const before = new Map(fileSystem.files);
