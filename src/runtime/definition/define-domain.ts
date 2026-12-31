@@ -40,6 +40,8 @@ function modified(state: ColumnState, codec: unknown): boolean {
 /**
  * A domain over the type `define` returns, a factory type or an enum. It sits in a schema's object
  * beside its tables, named by its key, and a column takes it with `c.domain(posint)`.
+ * The return type infers the value and SQL class together. TypeScript's assignment error starts
+ * with the two column types and reports the incompatible flag in its details.
  */
 export function defineDomain<V, S extends ScalarClass, N extends boolean = false>(
   define: (c: BaseFactories) => Column<V, WithFlags<FreshFlags, { int: boolean; sqlClass: S }>>,
