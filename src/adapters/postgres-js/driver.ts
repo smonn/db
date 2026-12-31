@@ -2,7 +2,11 @@ import { PostgresError, type ReservedSql, type Sql } from "postgres";
 import type postgres from "postgres";
 import type { Driver, Queryable, Session } from "../../runtime/ports/index.ts";
 import { bindDateParams } from "./date-params.ts";
-import { hasPostgresJsConnection, hasPostgresJsTypes } from "./value-types.ts";
+import {
+  hasPostgresJsConnection,
+  hasPostgresJsTypes,
+  withArrayParamPosition,
+} from "./value-types.ts";
 
 type ParameterOrJSON = postgres.ParameterOrJSON<never>;
 
@@ -75,11 +79,15 @@ const booleanOid = 16;
 const byteaOid = 17;
 const bigintOid = 20;
 
-function typedParam(connection: ReservedSql | Sql, value: unknown): ParameterOrJSON {
+function typedParam(
+  connection: ReservedSql | Sql,
+  value: unknown,
+  position: number,
+): ParameterOrJSON {
   // A client with `infer: true` types an array param by its first element, so a bigint array would
   // be sent as a bigint. Untyped, the array takes its type from where it's used, and that type's
   // serializer writes it: an array type's as array text, jsonb's as JSON.
-  if (Array.isArray(value)) return connection.typed(value, 0);
+  if (Array.isArray(value)) return connection.typed(withArrayParamPosition(value, position), 0);
   // Untyped bytes go out as `0,255` wherever Postgres doesn't name bytea itself: for text, or for a
   // domain over bytea that postgres.js hasn't loaded.
   if (value instanceof Uint8Array) return connection.typed(value, byteaOid);
@@ -96,7 +104,7 @@ function queryable(connection: ReservedSql | Sql): Queryable {
       // A client with `infer: true` types a Date param as timestamptz, which Postgres converts to a
       // timestamp in the session's zone. Sent as untyped UTC text, it takes its column's type.
       const bound = bindDateParams(text, params);
-      const values = bound.values.map((value) => typedParam(connection, value));
+      const values = bound.values.map((value, index) => typedParam(connection, value, index + 1));
       const result = await connection.unsafe(bound.text, values, prepared);
       return { rows: [...result], count: result.count ?? 0 };
     },
