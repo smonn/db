@@ -30,6 +30,7 @@ export type {
   TableDefinition,
   Target,
 } from "./definition/index.ts";
+export { ChainBrokenError, UnmodeledBlockerError } from "./errors/index.ts";
 export { migrate, verify } from "./migrator/index.ts";
 export type { MigrateOptions, MigrateResult, VerifyResult } from "./migrator/index.ts";
 export type {

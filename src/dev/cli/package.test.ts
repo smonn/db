@@ -25,10 +25,12 @@ const config: unknown = await import(pathToFileURL(join(repo, "tsdown.config.ts"
 const entries = stringRecord(field(field(config, "default"), "entry"), "tsdown.config.ts entry");
 
 const CONSUMER = `import {
+  ChainBrokenError,
   defineDatabase,
   defineTable,
   deleteFrom,
   insert,
+  UnmodeledBlockerError,
   update,
   type Fragment,
   type InsertNeedsValues,
@@ -42,6 +44,7 @@ import { postgresJsDriver } from "@smonn/db/postgres-js";
 
 export const used: unknown[] = [defineDatabase, defineConfig, nodeMigrationSource, postgresJsDriver, WatcherLockedError];
 export type Used = [Fragment, Config, InsertNeedsValues<{ id: number }, { id: number }>, SqlClass];
+export type MigrationError = ChainBrokenError | UnmodeledBlockerError;
 
 // @ts-expect-error -- an unknown key is present even without exactOptionalPropertyTypes.
 defineTable((c) => ({ a: c.integer(), b: c.integer() }), (t) => ({ primaryKey: [t.a, t.b], uniques: undefined }));
@@ -184,6 +187,30 @@ describe("the packed package", () => {
     );
 
     expect(() => run(join(repo, "node_modules/.bin/tsc"), [], project)).not.toThrow();
+  });
+
+  it("throws the package root's ChainBrokenError when rebase finds a broken base", () => {
+    const check = `import { rejects } from "node:assert/strict";
+import { ChainBrokenError, UnmodeledBlockerError } from "@smonn/db";
+import { rebase } from "@smonn/db/dev";
+import { nodeFileSystem } from "@smonn/db/node";
+
+const broken = {
+  filename: "000001-create.sql",
+  content: "--! Previous: -\\n--! Hash: sha256:" + "0".repeat(64) + "\\n\\nselect 1;\\n",
+};
+await rejects(
+  rebase({
+    fileSystem: nodeFileSystem(),
+    migrations: "./migrations",
+    base: { list: async () => [broken] },
+    onto: "main",
+    unheld: [],
+  }),
+  (error) => error instanceof ChainBrokenError && !(error instanceof UnmodeledBlockerError),
+);
+`;
+    expect(() => run("node", ["--input-type=module", "--eval", check], project)).not.toThrow();
   });
 
   // The built package's check runs deeper than the 10 frames Node keeps by default.

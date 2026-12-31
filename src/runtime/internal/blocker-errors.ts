@@ -1,5 +1,4 @@
-/** Another object, outside what generate models, blocks a drop or retype. */
-export class UnmodeledBlockerError extends Error {}
+import { UnmodeledBlockerError } from "../errors/index.ts";
 
 /** Where the SQL that Postgres refused came from, which decides who can fix it and how. */
 export type BlockerSource =

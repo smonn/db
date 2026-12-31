@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import {
   DEFAULT_TRACKING_SCHEMA,
   parseMigration,
   trackingSchema,
-  UnmodeledBlockerError,
   writeMigration,
 } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";

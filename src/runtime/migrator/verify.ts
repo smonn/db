@@ -1,5 +1,5 @@
+import { ChainBrokenError } from "../errors/index.ts";
 import {
-  ChainBrokenError,
   matchingPrefix,
   migrationHash,
   parseMigration,

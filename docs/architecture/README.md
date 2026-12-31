@@ -51,7 +51,8 @@ flowchart TB
     sql["<b>sql</b><br/>[module]<br/>SQL fragments, the sql template, rendering to text and params"]
     migrator["<b>migrator</b><br/>[module]<br/>Verifies the hash chain and applies Committed migrations under an advisory lock"]
     ports["<b>ports</b><br/>[types only]<br/>Driver, Connect, MigrationSource, FileSystem"]
-    internal["<b>internal</b><br/>[module, never exported]<br/>Shared helpers: sha256, the migration file, folder, and lock, the Tracking schema, identifier quoting, and blocker errors"]
+    errors["<b>errors</b><br/>[module]<br/>ChainBrokenError and UnmodeledBlockerError"]
+    internal["<b>internal</b><br/>[module, never exported]<br/>Shared helpers: sha256, the migration file, folder, and lock, the Tracking schema, identifier quoting, and blocker mapping"]
   end
 
   adapters["<b>adapters/</b><br/>[container]"]
@@ -60,6 +61,8 @@ flowchart TB
   query -- "renders with" --> sql
   migrator -- "reads migrations and runs SQL through" --> ports
   migrator -- "parses and hashes migration files with" --> internal
+  migrator -- "throws ChainBrokenError from" --> errors
+  internal -- "maps Postgres errors to UnmodeledBlockerError from" --> errors
   adapters -- "implement" --> ports
 
   classDef external stroke-dasharray: 5 5
@@ -158,7 +161,7 @@ CI enforces the boundaries. `scripts/check-imports.ts` holds the dependency-crui
 
 | Entry                   | Source                              | Contents                                                    |
 | ----------------------- | ----------------------------------- | ----------------------------------------------------------- |
-| `@smonn/db`             | `src/runtime/index.ts`              | runtime: sql, definition, query, migrator, port types       |
+| `@smonn/db`             | `src/runtime/index.ts`              | sql, definition, query, migrator, errors, port types        |
 | `@smonn/db/postgres-js` | `src/adapters/postgres-js/index.ts` | Driver adapter                                              |
 | `@smonn/db/node`        | `src/adapters/node/index.ts`        | Node MigrationSource and FileSystem adapters                |
 | `@smonn/db/dev`         | `src/dev/index.ts`                  | config, catalog, introspect, diff, shadow, generate, output |

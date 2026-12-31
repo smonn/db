@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ChainBrokenError, writeMigration } from "../internal/index.ts";
+import { ChainBrokenError } from "../errors/index.ts";
+import { writeMigration } from "../internal/index.ts";
 import type { MigrationFile, MigrationSource } from "../ports/index.ts";
 import { verify } from "./verify.ts";
 

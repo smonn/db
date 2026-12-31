@@ -1,8 +1,5 @@
-import {
-  ChainBrokenError,
-  trackingSchema,
-  type ParsedMigration,
-} from "../../runtime/internal/index.ts";
+import { ChainBrokenError } from "../../runtime/errors/index.ts";
+import { trackingSchema, type ParsedMigration } from "../../runtime/internal/index.ts";
 import { checkRecorded } from "../../runtime/migrator/index.ts";
 import type { Queryable } from "../../runtime/ports/index.ts";
 import type { ToolFile } from "./format.ts";

@@ -1,10 +1,10 @@
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import {
   acquireMigrationLock,
   CURRENT_FILENAME,
   type CurrentMigration,
   type ParsedMigration,
   type TrackingSchema,
-  UnmodeledBlockerError,
 } from "../../runtime/internal/index.ts";
 import type {
   Driver,

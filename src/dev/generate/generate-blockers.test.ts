@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
-import { UnmodeledBlockerError, writeMigration } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
+import { writeMigration } from "../../runtime/internal/index.ts";
 import { generate, type GenerateOptions, type GenerateResult } from "./generate.ts";
 import { generateOptions } from "./generate-options.test-helper.ts";
 import { useGenerateDatabase } from "./test-database.test-helper.ts";

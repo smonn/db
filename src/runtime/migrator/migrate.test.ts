@@ -4,7 +4,8 @@ import {
   useTestDatabase,
   whileMigrationLockHeld,
 } from "../../adapters/postgres-js/test-database.test-helper.ts";
-import { ChainBrokenError, writeMigration } from "../internal/index.ts";
+import { ChainBrokenError } from "../errors/index.ts";
+import { writeMigration } from "../internal/index.ts";
 import type { MigrationFile, MigrationSource } from "../ports/index.ts";
 import { migrate } from "./migrate.ts";
 

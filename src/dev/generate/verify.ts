@@ -1,3 +1,4 @@
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import { splitCurrentHeader, type TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
 import {
@@ -6,9 +7,22 @@ import {
   type Catalog,
   type Fact,
   type Key,
+  type Rename,
 } from "../catalog/index.ts";
+import type { Scan } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
+import { unmodeledBlockers } from "./blockers.ts";
+import { withRollback } from "./rollback.ts";
 import { explainShadowError } from "./shadow-errors.ts";
+
+export async function refuseShadowBlockers(
+  shadow: Driver,
+  renames: readonly Rename[],
+  scans: readonly Scan[],
+): Promise<void> {
+  const blockers = await withRollback(shadow, (tx) => unmodeledBlockers(tx, renames, scans));
+  if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
+}
 
 /**
  * Applies the Current migration to the Shadow database and refuses, naming each remaining

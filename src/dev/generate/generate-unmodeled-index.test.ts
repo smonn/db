@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
-import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import { sql } from "../../runtime/query/index.ts";
 import { commit } from "./commit.ts";
 import { generate, type GenerateOptions } from "./generate.ts";

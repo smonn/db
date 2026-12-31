@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  explainBlockerError,
-  UnmodeledBlockerError,
-  type BlockerSource,
-} from "./blocker-errors.ts";
+import { UnmodeledBlockerError } from "../errors/index.ts";
+import { explainBlockerError, type BlockerSource } from "./blocker-errors.ts";
 
 function postgresError(code: string, message: string, detail?: string): Error {
   return Object.assign(new Error(message), { code, detail });

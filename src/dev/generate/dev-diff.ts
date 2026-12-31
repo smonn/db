@@ -1,4 +1,5 @@
-import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
+import type { TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Queryable } from "../../runtime/ports/index.ts";
 import { appliedRenames, type Catalog, type Rename } from "../catalog/index.ts";
 import { diff, renameSql, type Hazard, type Scan } from "../diff/index.ts";
