@@ -8,6 +8,7 @@ import type {
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import { columnsOf, expr, sortable, termOf } from "./expr.ts";
 import type { Expr, Ordering, Sortable } from "./expr.ts";
+import { jsonbReplacer, type Broad, type JsonbPredicates } from "./jsonb-predicates.ts";
 import {
   assertComparable,
   columnSides,
@@ -84,12 +85,11 @@ type ComparisonMethods<V, S extends SqlClass> = {
 type BroadComparison<V, S extends SqlClass> = <O extends NonNullable<V>>(
   operand: O & (Extract<O, RefBrand> extends ColumnOperand<S> ? unknown : never),
 ) => Comparison<V | OperandValue<O>>;
-type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
-  (object extends V
-    ? keyof NonNullable<V> extends never
-      ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V, S>>
-      : unknown
-    : unknown);
+type Predicates<V, S extends SqlClass> = ComparisonMethods<V, S> &
+  (Broad<V> extends true ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V, S>> : unknown) &
+  ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
+  ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
+  ([S] extends ["text"] ? PatternMatches<V> : unknown);
 
 /**
  * `S` is the column's SQL type class. A union offers a call only when every member does.
@@ -99,10 +99,9 @@ export type ColumnRef<V, S extends SqlClass = ComparableClass> = SelectableColum
   RefBrand &
   ColumnOperand<S, V> &
   (null extends V ? NullChecks : unknown) &
-  (Record<ComparableClass, Sortable<V> & Comparisons<V, S>> & Record<JsonClass, unknown>)[S] &
-  ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
-  ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
-  ([S] extends ["text"] ? PatternMatches<V> : unknown);
+  (Record<Exclude<ComparableClass, "jsonb" | "jsonb[]">, Sortable<V> & Predicates<V, S>> &
+    Record<"jsonb" | "jsonb[]", Sortable<V> & JsonbPredicates<V, S, RefBrand, Predicates<V, S>>> &
+    Record<JsonClass, unknown>)[S];
 
 /** The SQL type class of each key of a row `R`. */
 export type Classes<R, S extends SqlClass = SqlClass> = { readonly [K in keyof R]: S };
@@ -170,6 +169,8 @@ function entryOf(value: unknown): Side | undefined {
   return typeof value === "object" && value !== null ? refEntries.get(value) : undefined;
 }
 
+const predicateValue = jsonbReplacer(entryOf);
+
 function refOf(source: ColumnSource, definition: Column): AnyRef {
   const column = () => columnSql(source);
   const columns = [source];
@@ -179,7 +180,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     const other = entryOf(operand);
     const render =
       other === undefined
-        ? () => sides(side, { kind: "value", value: operand })
+        ? () => sides(side, { kind: "value", value: operand }, predicateValue)
         : columnSides(side, other);
     return expr<boolean | null>(other === undefined ? columns : [source, other.source], () => {
       const [left, right] = render();
@@ -188,7 +189,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
   };
   const matches = (value: readonly unknown[], negated: boolean) =>
     predicate(() => {
-      const [left, list] = sides(side, { kind: "list", value });
+      const [left, list] = sides(side, { kind: "list", value }, predicateValue);
       return negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`;
     });
   const pattern = (operator: Fragment, value: string) =>
@@ -208,7 +209,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     notIn: (values) => matches(values, true),
     includes: (value) =>
       predicate(() => {
-        const [array, element] = sides(side, { kind: "element", value });
+        const [array, element] = sides(side, { kind: "element", value }, predicateValue);
         return fragment`${element} = any(${array})`;
       }),
     like: (value) => pattern(fragment`like`, value),

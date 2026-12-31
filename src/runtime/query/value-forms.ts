@@ -1,7 +1,14 @@
 import type { Domain, Enum, Table } from "../definition/index.ts";
 import { quoteIdentifier } from "../internal/index.ts";
 import { fragment, identifier, verbatim, type Fragment } from "../sql/index.ts";
-import { arrayText, elementSqlType, isJsonType, isTextArray } from "./array-text.ts";
+import {
+  arrayText,
+  elementSqlType,
+  isJsonType,
+  isTextArray,
+  type JsonReplacer,
+  type Subject,
+} from "./array-text.ts";
 import { elementEncoder, mapElements } from "./codecs.ts";
 
 /**
@@ -16,7 +23,6 @@ export type ColumnSource = {
 
 type Column = Table["columns"][string];
 type Source = Pick<ColumnSource, "table" | "key">;
-type Subject = Source & { readonly definition: Column };
 type ComparedColumn = { readonly source: ColumnSource; readonly definition: Column };
 export type Side = ComparedColumn & { readonly sql: () => Fragment };
 type Sides = readonly [column: Fragment, operand: Fragment];
@@ -88,7 +94,7 @@ export function columnSides(left: Side, right: Side): () => Sides {
 }
 
 // A bare JS boolean or bigint gets typed as bool or int8 by postgres.js, so send JSON text.
-function jsonText(table: Table, column: string, value: unknown): string {
+function jsonText(table: Table, column: string, value: unknown, replacer?: JsonReplacer): string {
   const failure = (cause?: unknown): Error => {
     const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
     return new Error(`Can't write column ${quoteIdentifier(column)} of ${where} as JSON`, {
@@ -97,7 +103,7 @@ function jsonText(table: Table, column: string, value: unknown): string {
   };
   let text: string | undefined;
   try {
-    text = JSON.stringify(value);
+    text = JSON.stringify(value, replacer);
   } catch (error) {
     throw failure(error);
   }
@@ -109,6 +115,7 @@ function scalarParam(
   { table, key, definition }: Subject,
   value: unknown,
   assignment: boolean,
+  replacer?: JsonReplacer,
 ): Fragment {
   const base = elementSqlType(definition);
   if (!isJsonType(base)) return fragment`${value}`;
@@ -118,7 +125,7 @@ function scalarParam(
     if (definition.state.domainType === undefined) return fragment`${null}::text::${type}`;
     if (!assignment) return fragment`${value}`;
   }
-  const text = value === null ? null : jsonText(table, key, value);
+  const text = value === null ? null : jsonText(table, key, value, replacer);
   return fragment`${text}::text::${type}`;
 }
 
@@ -135,30 +142,42 @@ function arrayParam(subject: Subject, value: unknown, assignment: boolean): Frag
   return fragment`${value}::text::${identifier(named.schema)}.${identifier(named.name)}[]`;
 }
 
-export function encodeValue(table: Table, key: string, value: unknown): unknown {
+export function encodeValue(
+  table: Table,
+  key: string,
+  value: unknown,
+  replacer?: JsonReplacer,
+): unknown {
   const definition = table.columns[key];
   if (definition === undefined || value === null || value === undefined) return value;
   const run = elementEncoder(table, key, definition);
   if (!definition.state.array) return run(value);
   const encoded = mapElements(value, run);
-  return Array.isArray(encoded) ? arrayText(table, key, definition, encoded) : encoded;
+  return Array.isArray(encoded)
+    ? arrayText({ table, key, definition }, encoded, replacer)
+    : encoded;
 }
 
-function valueParam(table: Table, key: string, value: unknown, assignment: boolean): Fragment {
+function valueParam(
+  { table, key }: Source,
+  value: unknown,
+  assignment: boolean,
+  replacer?: JsonReplacer,
+): Fragment {
   const definition = table.columns[key];
   if (definition === undefined) return fragment`${value}`;
   const subject = { table, key, definition };
-  const encoded = encodeValue(table, key, value);
+  const encoded = encodeValue(table, key, value, replacer);
   return definition.state.array
     ? arrayParam(subject, encoded, assignment)
-    : scalarParam(subject, encoded, assignment);
+    : scalarParam(subject, encoded, assignment, replacer);
 }
 
 export function assignedParam(table: Table, key: string, value: unknown): Fragment {
-  return valueParam(table, key, value, true);
+  return valueParam({ table, key }, value, true);
 }
 
-export function sides(side: Side, operand: Operand): Sides {
+export function sides(side: Side, operand: Operand, replacer?: JsonReplacer): Sides {
   const {
     source: { table, key },
     definition,
@@ -166,15 +185,15 @@ export function sides(side: Side, operand: Operand): Sides {
   const { kind, value } = operand;
   if (kind === "pattern") return [side.sql(), fragment`${value}`];
   const column = () => comparedColumn(side, kind === "element");
-  if (kind === "value") return [column(), valueParam(table, key, value, false)];
+  if (kind === "value") return [column(), valueParam(side.source, value, false, replacer)];
   // #752: unlike a whole array, a list or single element passes even a JS null through the codec.
   const encode = elementEncoder(table, key, definition);
   if (kind === "list") {
     const left = column();
     const items = value.map((item) => encode(item));
-    return [left, fragment`${arrayText(table, key, definition, items)}`];
+    return [left, fragment`${arrayText({ table, key, definition }, items, replacer)}`];
   }
-  const element = scalarParam({ table, key, definition }, encode(value), false);
+  const element = scalarParam({ table, key, definition }, encode(value), false, replacer);
   return [column(), element];
 }
 
