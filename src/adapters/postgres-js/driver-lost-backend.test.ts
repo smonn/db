@@ -5,6 +5,7 @@ import { postgresJsDriver } from "./driver.ts";
 import { leasing } from "./leasing.test-helper.ts";
 import { startTcpProxy, type TcpProxy } from "./tcp-proxy.test-helper.ts";
 import {
+  backendPid,
   backendRunning,
   terminateBackendRunning,
   useTestDatabase,
@@ -12,6 +13,23 @@ import {
 import { postgresJsConnection, postgresJsTypes } from "./value-types.ts";
 
 const db = useTestDatabase();
+
+describe("postgresJsDriver when the backend ends while the session is idle", () => {
+  it("serves the next query on a new backend", async () => {
+    const pool = db.ownPool({ max: 1 });
+    const ended = await pool.session(async (session) => {
+      const pid = await backendPid(session);
+      const { rows } = await db.driver.query(
+        "select pg_terminate_backend(pid, 5000) as terminated from pg_stat_activity where pid = $1::int and datname = current_database() and state = 'idle'",
+        [pid],
+      );
+      expect(rows).toStrictEqual([{ terminated: true }]);
+      return pid;
+    });
+    const { rows } = await pool.query("select pg_backend_pid() <> $1::int as fresh", [ended]);
+    expect(rows).toStrictEqual([{ fresh: true }]);
+  });
+});
 
 describe("postgresJsDriver when the backend ends mid-statement", () => {
   const doomed = "select pg_sleep(30)";

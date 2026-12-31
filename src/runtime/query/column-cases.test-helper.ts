@@ -1,5 +1,5 @@
 import { expectTypeOf } from "vitest";
-import type { ColumnRef, OnConflict } from "./index.ts";
+import type { ColumnRef, OnConflict, Orderable } from "./index.ts";
 import {
   defineDomain,
   defineEnum,
@@ -69,28 +69,35 @@ const bases = {
   date: { make: (c) => c.date(), group: "time", family: "date" },
   timestamp: { make: (c) => c.timestamp(), group: "time", family: "time" },
   timestamptz: { make: (c) => c.timestamptz(), group: "time", family: "time" },
+  json: { make: (c) => c.json<Values["jsonb"]>(), group: "json", family: "jsonb" },
   jsonb: { make: (c) => c.jsonb<Values["jsonb"]>(), group: "jsonb", family: "jsonb" },
   bytea: { make: (c) => c.bytea(), group: "bytea", family: "bytea" },
   enum: { make: (c) => c.enum(mood), group: "enum", family: "enum" },
 } satisfies { [K in Base]: Spec<K> };
 
-type Named = Columns[string] & {
-  readonly "~types": { readonly sqlClass: SqlClass; readonly identityMode: undefined };
+type Named<S extends SqlClass> = Columns[string] & {
+  readonly "~types": { readonly sqlClass: S; readonly identityMode: undefined };
 };
 
 type Sample = Values[keyof Values] | { box: Values[keyof Values] };
 type Value = Sample | (Sample | null)[];
 
-export type Case = {
+export type Case<S extends SqlClass = SqlClass> = {
   readonly key: string;
-  readonly group: SqlClass;
+  readonly group: S;
   readonly family: string;
   readonly type: string;
   readonly low: Value;
   readonly high: Value;
   readonly element?: Sample;
-  readonly column: { name(key: string): Named };
+  readonly column: { name(key: string): Named<S> };
 };
+
+export type Comparable = Exclude<SqlClass, "json" | "json[]">;
+
+export function hasComparison(kind: Case): kind is Case<Comparable> {
+  return kind.group !== "json" && kind.group !== "json[]";
+}
 
 export const domains: Record<string, Domain> = {};
 
@@ -164,14 +171,22 @@ type Ref<T extends Shape> = ColumnRef<T["value"], T["group"]>;
 type Update<T extends Shape> = OnConflict<{ v: T["value"] }, { v: T["group"] }, never>["doUpdate"];
 
 type Offered<L extends Shape, R extends Shape> = {
-  compare: Ref<R> extends Parameters<Ref<L>["eq"]>[0] ? true : false;
-  less: Ref<R> extends Parameters<Ref<L>["lt"]>[0] ? true : false;
+  compare: Ref<L> extends { eq(operand: infer O): unknown }
+    ? Ref<R> extends O
+      ? true
+      : false
+    : false;
+  less: Ref<L> extends { lt(operand: infer O): unknown }
+    ? Ref<R> extends O
+      ? true
+      : false
+    : false;
   assign: Update<L> extends (set: () => { v: Ref<R> }) => unknown ? true : false;
 };
 
 type Expected<L extends Shape, R extends Shape> = {
-  compare: L["group"] extends R["group"] ? true : false;
-  less: L["group"] extends R["group"] ? true : false;
+  compare: L["group"] extends Comparable & R["group"] ? true : false;
+  less: L["group"] extends Comparable & R["group"] ? true : false;
   assign: L extends Pick<R, "group" | "family"> ? true : false;
 };
 
@@ -184,16 +199,21 @@ type Mismatch<L extends Shape, R extends Shape> = L extends Shape
     : never
   : never;
 
-type Methods = "like" | "ilike" | "includes" | "in" | "notIn";
-type Matches<S extends SqlClass> = S extends "text"
-  ? "like" | "ilike" | "in" | "notIn"
-  : S extends ScalarClass
-    ? "in" | "notIn"
-    : "includes";
+type CompareAndSort = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "asc" | "desc";
+type Methods = CompareAndSort | "like" | "ilike" | "includes" | "in" | "notIn";
+type Matches<S extends SqlClass> = S extends "json" | "json[]"
+  ? never
+  : S extends "text"
+    ? CompareAndSort | "like" | "ilike" | "in" | "notIn"
+    : S extends ScalarClass
+      ? CompareAndSort | "in" | "notIn"
+      : CompareAndSort | "includes";
 
 export function checkTypes(): void {
   expectTypeOf<Mismatch<Shape, Shape>>().toEqualTypeOf<never>();
   expectTypeOf<{ [S in SqlClass]: Extract<keyof ColumnRef<unknown, S>, Methods> }>().toEqualTypeOf<{
     [S in SqlClass]: Matches<S>;
   }>();
+  expectTypeOf<ColumnRef<unknown, "json">>().not.toExtend<Orderable>();
+  expectTypeOf<ColumnRef<unknown[], "json[]">>().not.toExtend<Orderable>();
 }

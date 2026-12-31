@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HazardNotAcceptedError, hazardRefusal, hazardRefusalError } from "./hazard-refusal.ts";
+import { HazardNotAcceptedError, hazardRefusalError } from "./hazard-refusal.ts";
+
+function hazardRefusal(body: string, accepted: readonly string[]): string | undefined {
+  return hazardRefusalError(body, accepted, "current.sql")?.message;
+}
 
 const sql = [
   'create table "public"."a" (id int);',
@@ -30,6 +34,30 @@ describe("hazardRefusal", () => {
         "to commit anyway, pass --accept data_loss,rewrite,access_exclusive_lock",
       ].join("\n"),
     );
+  });
+
+  it("lists each kind once per statement even when the SQL repeats", () => {
+    const body = [
+      "-- hazard: rewrite",
+      "-- hazard: access_exclusive_lock",
+      "-- hazard: rewrite",
+      "select 1;",
+      "-- hazard: data_loss",
+      "-- hazard: rewrite",
+      "select 1;",
+    ].join("\n");
+
+    const error = hazardRefusalError(body, [], "current.sql");
+
+    expect(error?.message).toBe(
+      [
+        "current.sql has Hazards that --accept doesn't name:",
+        "  rewrite, access_exclusive_lock: select 1;",
+        "  data_loss, rewrite: select 1;",
+        "to commit anyway, pass --accept rewrite,access_exclusive_lock,data_loss",
+      ].join("\n"),
+    );
+    expect(error).toHaveProperty("kinds", ["rewrite", "access_exclusive_lock", "data_loss"]);
   });
 
   it("lists only the kinds still missing, and the flag keeps the ones already named", () => {
@@ -109,31 +137,54 @@ describe("hazardRefusal", () => {
 });
 
 describe("hazardRefusalError", () => {
+  it("names the file for stray, missing, and unknown kinds in one refusal", () => {
+    const body = "--hazard: data_loss\n-- hazard: rewrite\n-- hazard: typo\nselect 1;";
+    const error = hazardRefusalError(body, [], "/db/current.sql");
+
+    expect(error?.message).toBe(
+      [
+        '/db/current.sql:1 looks like a Hazard comment but isn\'t one: "--hazard: data_loss"; use "-- hazard: <kind>" above a statement or delete the line',
+        "/db/current.sql has Hazards that --accept doesn't name:",
+        "  rewrite: select 1;",
+        'unknown Hazard kind "typo" in /db/current.sql; fix or delete the comment',
+        "to commit anyway, pass --accept rewrite",
+      ].join("\n"),
+    );
+  });
+
   it("is undefined when every kind is named", () => {
     expect(
-      hazardRefusalError(sql, ["rewrite", "data_loss", "access_exclusive_lock"]),
+      hazardRefusalError(sql, ["rewrite", "data_loss", "access_exclusive_lock"], "current.sql"),
     ).toBeUndefined();
   });
 
-  it("names each missing kind once, in order, with the refusal as its message", () => {
-    const error = hazardRefusalError(sql, ["rewrite"]);
+  it("names each missing kind once, in order", () => {
+    const error = hazardRefusalError(sql, ["rewrite"], "current.sql");
 
     expect(error).toBeInstanceOf(HazardNotAcceptedError);
     expect(error).toHaveProperty("kinds", ["data_loss", "access_exclusive_lock"]);
-    expect(error?.message).toBe(hazardRefusal(sql, ["rewrite"]));
+    expect(error?.message).toContain(
+      "to commit anyway, pass --accept rewrite,data_loss,access_exclusive_lock",
+    );
   });
 
   it("is a plain error when only a typo'd kind remains, which --accept can't fix", () => {
-    const error = hazardRefusalError('-- hazard: dataloss\ndrop table "public"."d";\n', [
-      "data_loss",
-    ]);
+    const error = hazardRefusalError(
+      '-- hazard: dataloss\ndrop table "public"."d";\n',
+      ["data_loss"],
+      "current.sql",
+    );
 
     expect(error).not.toBeInstanceOf(HazardNotAcceptedError);
     expect(error?.message).toMatch(/^unknown Hazard kind "dataloss"/u);
   });
 
   it("is a plain error when only a stray Hazard-looking comment remains", () => {
-    const error = hazardRefusalError("create table a (n int);\n-- hazard: data_loss\n", []);
+    const error = hazardRefusalError(
+      "create table a (n int);\n-- hazard: data_loss\n",
+      [],
+      "current.sql",
+    );
 
     expect(error).not.toBeInstanceOf(HazardNotAcceptedError);
     expect(error?.message).toMatch(/looks like a Hazard comment/u);

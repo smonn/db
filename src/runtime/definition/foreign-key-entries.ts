@@ -1,6 +1,6 @@
 import type { Columns } from "./column.ts";
 import type { KeyPart, TableForeignKeyOptions, Target } from "./references.ts";
-import type { OwnRef, Ref } from "./refs.ts";
+import type { KeyRef, Ref } from "./refs.ts";
 
 /**
  * A foreign key from one or more of this table's columns. `references` is this table's own
@@ -8,9 +8,9 @@ import type { OwnRef, Ref } from "./refs.ts";
  * cycle load in either order.
  */
 type ForeignKeyEntry<C extends Columns> = TableForeignKeyOptions & {
-  readonly columns: readonly [OwnRef<C>, ...OwnRef<C>[]];
+  readonly columns: readonly [KeyRef<C>, ...KeyRef<C>[]];
   readonly references:
-    | readonly [OwnRef<C>, ...OwnRef<C>[]]
+    | readonly [KeyRef<C>, ...KeyRef<C>[]]
     | (() => readonly [KeyPart, ...KeyPart[]]);
 };
 

@@ -11,6 +11,7 @@ import {
   refsOf,
   renderQualified,
   type Classes,
+  type ComparableClasses,
   type Orderable,
   type Refs,
   type Selected,
@@ -22,7 +23,7 @@ import { assertRegistered, brand, unfinished, type Query, type Statement } from 
  * Typed over the table's row `T` and its SQL type classes `C`, not its Table, so an error prints
  * the row's keys; `R` is the result row.
  */
-export type SelectQuery<T, R = T, C extends Classes<T> = Classes<T>> = Query<R> & {
+export type SelectQuery<T, R = T, C extends Classes<T> = ComparableClasses<T>> = Query<R> & {
   /** The keys of the returned object name the output columns; each value is a column or an Expr. */
   select<S extends Selection>(pick: (columns: Refs<T, C>) => S): SelectQuery<T, Selected<S>, C>;
   /** Selects each named column under its own key. The names are typed inline, so a wrong one prints the row's keys. */
@@ -41,7 +42,7 @@ export type SelectQuery<T, R = T, C extends Classes<T> = Classes<T>> = Query<R> 
  * What `from` returns: every column of one table, which takes joins until `select` or `pick` names
  * the output. Typed over the table's row `T` and its SQL type classes `C`, not its Table.
  */
-export type FromQuery<T, C extends Classes<T> = Classes<T>> = Query<T> &
+export type FromQuery<T, C extends Classes<T> = ComparableClasses<T>> = Query<T> &
   Joins<[Refs<T, C>]> & {
     /** The keys of the returned object name the output columns; each value is a column or an Expr. */
     select<S extends Selection>(pick: (columns: Refs<T, C>) => S): SelectQuery<T, Selected<S>, C>;

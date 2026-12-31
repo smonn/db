@@ -27,18 +27,18 @@ type IndexShared<R> = {
 };
 
 /**
- * An entry of the second callback's `indexes`, where `R` is a reference to one of the table's own
- * columns. A key is a reference, or an `sql` expression naming references, such as
+ * An entry of the second callback's `indexes`. Only `K` can be a key, but `include` can store any
+ * column `R`. A key is a reference, or an `sql` expression naming references, such as
  * `` sql`lower(${t.email})` ``; an entry with an expression key must give its own `name`.
  */
-export type IndexEntry<R> =
+export type IndexEntry<K, R> =
   | (IndexShared<R> & {
-      readonly columns: IndexKeys<R>;
+      readonly columns: IndexKeys<K>;
       /** Replaces the derived name, `<table>_<columns joined by _>_idx`. */
       readonly name?: string;
     })
   | (IndexShared<R> & {
-      readonly columns: IndexKeys<R | SqlExpression>;
+      readonly columns: IndexKeys<K | SqlExpression>;
       /** Postgres's default for an expression key, `<table>_expr_idx`, says nothing and collides. */
       readonly name: string;
     });

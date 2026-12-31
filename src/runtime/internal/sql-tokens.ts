@@ -37,11 +37,14 @@ export function* sqlTokens(text: string): Generator<{ text: string; digits: stri
   }
 }
 
-function skipContinuationSpace(text: string, scan: RegExp): boolean {
+function* continuationSpace(text: string, scan: RegExp): Generator<string, boolean> {
   const space = /--[^\r\n]*|[ \t-\r]/uy;
   const start = scan.lastIndex;
   space.lastIndex = start;
-  while (space.test(text)) scan.lastIndex = space.lastIndex;
+  for (let match = space.exec(text); match !== null; match = space.exec(text)) {
+    yield match[0];
+    scan.lastIndex = space.lastIndex;
+  }
   return /[\r\n]/u.test(text.slice(start, scan.lastIndex));
 }
 
@@ -55,7 +58,7 @@ export function* migrationSqlTokens(text: string): Generator<string> {
     if (!/^[eE]'/u.test(token)) continue;
 
     // Postgres carries the E prefix across a newline, including one ending a line comment.
-    while (skipContinuationSpace(text, scan)) {
+    while (yield* continuationSpace(text, scan)) {
       segment.lastIndex = scan.lastIndex;
       const next = segment.exec(text);
       if (next === null) break;

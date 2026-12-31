@@ -114,9 +114,9 @@ function printFailure(error: unknown): void {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
 }
 
-function parseAccept(value: string | undefined): HazardKind[] {
+function parseAccept(value: string): HazardKind[] {
   const accepted: HazardKind[] = [];
-  for (const kind of value === undefined ? [] : value.split(",")) {
+  for (const kind of value.split(",")) {
     const known = HAZARD_KINDS.find((candidate) => candidate === kind);
     if (known === undefined) {
       throw new UsageError(
@@ -161,7 +161,7 @@ function checkNoArguments(name: string, args: readonly string[]): void {
 }
 
 const OPTIONS = {
-  accept: { type: "string" },
+  accept: { type: "string", multiple: true },
   config: { type: "string" },
   "dbmate-dir": { type: "string" },
   "dry-run": { type: "boolean" },
@@ -190,13 +190,13 @@ function checkFlagScope(values: object, name: string | undefined): void {
 function parseCommit(
   args: readonly string[],
   config: string,
-  accept: string | undefined,
+  accept: readonly string[] = [],
 ): DatabaseCommand {
   const [slug] = args;
   if (slug === undefined || args.length > 1) {
     throw new UsageError("commit takes one argument, the slug");
   }
-  return { name: "commit", slug, config, accept: parseAccept(accept) };
+  return { name: "commit", slug, config, accept: accept.flatMap((value) => parseAccept(value)) };
 }
 
 function parseCommand(argv: readonly string[]): Command {

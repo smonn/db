@@ -1,3 +1,5 @@
+import type { ComparableClass } from "./sql-class.ts";
+
 export type ForeignKeyAction = "no action" | "restrict" | "cascade" | "set null" | "set default";
 
 export type ForeignKeyOptions = {
@@ -25,9 +27,12 @@ export type DeclaredForeignKey = {
   readonly options: TableForeignKeyOptions;
 };
 
-/** A column of a composite foreign key's target, which is a key only with the others; `defineDatabase` checks that. */
+/** A column that can be part of a key. `defineDatabase` checks that a foreign key points at a whole key. */
 export type KeyPart<V = unknown> = Omit<Target<V>, "~types"> & {
-  readonly "~types": Omit<Target<V>["~types"], "key"> & { readonly key: boolean };
+  readonly "~types": Omit<Target<V>["~types"], "key"> & {
+    readonly key: boolean;
+    readonly sqlClass?: ComparableClass;
+  };
 };
 
 /** A column's foreign key before `defineDatabase` finds the table its target belongs to. */

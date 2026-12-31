@@ -67,6 +67,26 @@ beforeEach(async () => {
 });
 
 describe("commit Hazards", () => {
+  it.each([
+    ["with", `--! Generated: sha256:${"0".repeat(64)}\n\n`, 4],
+    ["without", "\n", 3],
+  ] as const)("reports the file line %s a Generated header", async (_name, prefix, line) => {
+    const fileSystem = memoryFileSystem();
+    const content = `${prefix}select 1;\n-- hazard: data_loss\n`;
+    fileSystem.files.set(CURRENT, content);
+
+    await expect(
+      commit({
+        driver: db.driver,
+        fileSystem,
+        migrations: MIGRATIONS,
+        slug: "create-users",
+        accept: ["data_loss"],
+      }),
+    ).rejects.toThrow(`${CURRENT}:${line} looks like a Hazard comment`);
+    expect(fileSystem.files.get(CURRENT)).toBe(content);
+  });
+
   it("refuses a Hazard kind outside accept, and writes nothing", async () => {
     const fileSystem = await withHazard();
     const before = new Map(fileSystem.files);
@@ -82,7 +102,7 @@ describe("commit Hazards", () => {
       }),
     ).rejects.toThrow(
       [
-        "current.sql has Hazards that --accept doesn't name:",
+        `${CURRENT} has Hazards that --accept doesn't name:`,
         '  data_loss: drop table "public"."users";',
         "to commit anyway, pass --accept data_loss",
       ].join("\n"),
@@ -109,7 +129,7 @@ describe("commit Hazards", () => {
         slug: "create-users",
         accept: ["data_loss", "rewrite", "access_exclusive_lock"],
       }),
-    ).rejects.toThrow('unknown Hazard kind "dataloss" in current.sql; fix or delete the comment');
+    ).rejects.toThrow(`unknown Hazard kind "dataloss" in ${CURRENT}; fix or delete the comment`);
     expect(fileSystem.files).toStrictEqual(before);
   });
 
@@ -134,7 +154,7 @@ describe("commit Hazards", () => {
       }),
     ).rejects.toThrow(
       [
-        "current.sql has Hazards that --accept doesn't name:",
+        `${CURRENT} has Hazards that --accept doesn't name:`,
         '  rename: alter table "public"."users" rename column "nick" to "handle";',
         "to commit anyway, pass --accept data_loss,rename",
       ].join("\n"),

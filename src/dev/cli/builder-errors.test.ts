@@ -271,12 +271,12 @@ describe("Builder type errors", () => {
       `error TS2741: Property 'toSql' is missing in type '${BUILDER}' but required in type 'Statement'.`,
       `error TS2345: Argument of type '${FILTERED}' is not assignable to parameter of type 'Query<unknown>'.`,
       `error TS2345: Argument of type '${FILTERED}' is not assignable to parameter of type 'Statement & { readonly "~returns": "rows"; readonly "~row": unknown; } & { readonly "~many"?: never; readonly "~maybe"?: never; }'.`,
-      `error TS2345: Argument of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, SqlClass>; }>; } & Many' is not assignable to parameter of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, SqlClass>; }>; } & { readonly "~many"?: never; readonly "~maybe"?: never; }'.`,
+      `error TS2345: Argument of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, "number">; }>; } & Many' is not assignable to parameter of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, "number">; }>; } & { readonly "~many"?: never; readonly "~maybe"?: never; }'.`,
       `error TS2339: Property 'nope' does not exist on type 'Refs<${ROW}, ${CLASSES}>'.`,
-      `error TS2345: Argument of type 'number' is not assignable to parameter of type 'string | ColumnOperand<"text">'.`,
+      `error TS2345: Argument of type 'number' is not assignable to parameter of type 'ColumnOperand<"text"> | ComparisonValue<string>'.`,
       `error TS2339: Property 'like' does not exist on type 'ColumnRef<number, "number">'.`,
       `error TS2339: Property 'returning' does not exist on type '${BUILDER}'.`,
-      `error TS2339: Property 'where' does not exist on type 'DeleteStatement<${ROW}, Many>'.`,
+      `error TS2339: Property 'where' does not exist on type 'DeleteStatement<${ROW}, Many, ${CLASSES}>'.`,
     ]);
     expect(errors.join("\n")).not.toMatch(/Table<|No overload/u);
   });

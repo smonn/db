@@ -97,13 +97,13 @@ describe("smonndb", () => {
     expect(output).toContain('hazard data_loss: drop table "public"."users";\n');
   });
 
-  it("commits a hand-edited Hazard only once --accept names its kind", async () => {
+  it("commits once repeated --accept flags name every hand-edited Hazard kind", async () => {
     const devConfig = join(project, "dev.config.ts");
     expect(await main(["generate", "--config", devConfig])).toBe(0);
     const file = join(project, "db", "migrations", "current.sql");
     await writeFile(
       file,
-      `${await readFile(file, "utf8")}-- hazard: data_loss\ndrop table "public"."users";\n`,
+      `${await readFile(file, "utf8")}-- hazard: data_loss\n-- hazard: access_exclusive_lock\ndrop table "public"."users";\n`,
     );
     expect(await main(["generate", "--config", devConfig])).toBe(0);
     let stderr = "";
@@ -115,16 +115,25 @@ describe("smonndb", () => {
     expect(await main(["commit", "create-users", "--config", devConfig])).toBe(1);
     expect(stderr).toBe(
       [
-        "current.sql has Hazards that --accept doesn't name:",
-        '  data_loss: drop table "public"."users";',
-        "to commit anyway, pass --accept data_loss",
+        `${file} has Hazards that --accept doesn't name:`,
+        '  data_loss, access_exclusive_lock: drop table "public"."users";',
+        "to commit anyway, pass --accept data_loss,access_exclusive_lock",
         "",
       ].join("\n"),
     );
     expect(await readFile(file, "utf8")).toContain("-- hazard: data_loss");
 
     expect(
-      await main(["commit", "create-users", "--accept", "data_loss", "--config", devConfig]),
+      await main([
+        "commit",
+        "create-users",
+        "--accept",
+        "rewrite,data_loss",
+        "--accept",
+        "access_exclusive_lock",
+        "--config",
+        devConfig,
+      ]),
     ).toBe(0);
     const committed = join(project, "db", "migrations", "000001-create-users.sql");
     expect(await readFile(committed, "utf8")).toContain("-- hazard: data_loss\n");

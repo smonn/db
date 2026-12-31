@@ -31,12 +31,22 @@ const ids = async (query: typeof scores) => (await client.all(query)).map((row) 
 
 const orderedIds = (...order: Parameters<typeof scores.orderBy>) => ids(scores.orderBy(...order));
 
+const select = <T, K extends keyof T & string>(s: Refs<T>, key: K) => ({ value: s[key] });
+const ordered = <K extends "points" | "note">(key: K) =>
+  scores.orderBy((s) => s[key].asc()).select((s) => select(s, key));
+
 /** Plain-JS callers reach options TypeScript rejects. */
 const orderByOptions = (options: unknown) => () =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Plain-JS callers reach this; TypeScript rejects it.
   scores.orderBy((s) => s.note.asc(options as { nulls: "first" }));
 
 describe("orderBy", () => {
+  it("orders and selects a generic choice of columns", () => {
+    const query = ordered("note");
+    expectTypeOf<(typeof query)["~row"]>().toEqualTypeOf<{ value: string | null }>();
+    expect(query.toSql().text).toContain('order by "scores"."note" asc');
+  });
+
   it("renders an ordering, a bare column, and a list in order", () => {
     expect(scores.orderBy((s) => s.id.asc()).toSql()).toStrictEqual({
       text: `select ${ALL} from "public"."scores" order by "scores"."id" asc`,

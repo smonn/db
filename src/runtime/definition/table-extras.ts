@@ -2,7 +2,7 @@ import type { Columns } from "./column.ts";
 import type { CheckedForeignKeys, ForeignKeyEntries } from "./foreign-key-entries.ts";
 import type { IndexEntry } from "./index-entries.ts";
 import type { SqlExpression } from "./index-expressions.ts";
-import type { ColumnRefs, OwnRef, Ref } from "./refs.ts";
+import type { ColumnRefs, KeyRef, OwnRef, Ref } from "./refs.ts";
 
 // An unresolved column can be `any` after another type error. Only a literal true marks it.
 type Marked<Flag extends boolean> = false extends Flag ? false : true extends Flag ? true : false;
@@ -28,7 +28,7 @@ type PrimaryKeyProblem<C extends Columns, Extras> =
         ? "Remove primaryKey() from the column or remove the table's primaryKey"
         : never;
 
-type KeyRefs<C extends Columns> = readonly [OwnRef<C>, OwnRef<C>, ...OwnRef<C>[]];
+type KeyRefs<C extends Columns> = readonly [KeyRef<C>, KeyRef<C>, ...KeyRef<C>[]];
 
 /** A composite key's columns, or its columns and the constraint name that replaces the derived one. */
 type KeyEntry<C extends Columns> = KeyRefs<C> | NamedKey<C>;
@@ -86,7 +86,7 @@ type TableExtras<C extends Columns> = GeneratedEntry<C> & {
   readonly unique?: readonly UniqueEntry<C>[];
   readonly foreignKeys?: ForeignKeyEntries<C>;
   /** The empty tuple makes TypeScript infer a tuple, so two partial indexes on one column set stay apart. */
-  readonly indexes?: readonly [] | readonly IndexEntry<OwnRef<C>>[];
+  readonly indexes?: readonly [] | readonly IndexEntry<KeyRef<C>, OwnRef<C>>[];
 };
 
 export type TableExtraKey = keyof TableExtras<Columns>;

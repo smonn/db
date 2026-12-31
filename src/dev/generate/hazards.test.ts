@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hazardsIn, strayHazardComments } from "./hazards.ts";
+import { hazardsIn, scanHazards } from "./hazards.ts";
+
+function strayHazardComments(sql: string) {
+  return scanHazards(sql).strays;
+}
 
 describe("hazardsIn", () => {
   it("pairs each hazard comment with the statement under it", () => {
@@ -38,26 +42,100 @@ describe("hazardsIn", () => {
     ]);
   });
 
-  it("reads a hazard comment inside a statement as part of that statement", () => {
+  it("leaves a misplaced hazard comment out of the statement", () => {
     const sql = ["-- hazard: a", "alter table x", "-- hazard: b", "  drop column y;"].join("\n");
 
     expect(hazardsIn(sql)).toStrictEqual([
-      { kind: "a", statement: "alter table x -- hazard: b drop column y;" },
+      { kind: "a", statement: "alter table x drop column y;" },
     ]);
   });
 
-  it("starts the statement at the first line after the hazards, even a blank or comment line", () => {
-    const sql = ["-- hazard: a", "", "-- note", "drop table t;"].join("\n");
+  it("omits blank and comment lines before and inside the statement", () => {
+    const sql = [
+      "-- hazard: a",
+      "",
+      "  -- note",
+      "/* reason",
+      "   for this change */",
+      "drop table",
+      "   ",
+      "-- another note;",
+      "  t;",
+    ].join("\n");
 
-    const found = hazardsIn(sql);
+    expect(hazardsIn(sql)).toStrictEqual([{ kind: "a", statement: "drop table t;" }]);
+  });
 
-    expect(found).toHaveLength(1);
-    expect(found[0]?.kind).toBe("a");
-    expect(found[0]?.statement.trim()).toBe("-- note drop table t;");
+  it("keeps the statement boundary when a literal contains dashes", () => {
+    const sql = [
+      "-- hazard: rewrite",
+      "select 'it''s;--here'",
+      "  as label;",
+      "-- hazard: data_loss",
+      "select '--'; -- note",
+      "-- hazard: rename",
+      "select 3;",
+    ].join("\n");
+
+    expect(hazardsIn(sql)).toStrictEqual([
+      { kind: "rewrite", statement: "select 'it''s;--here' as label;" },
+      { kind: "data_loss", statement: "select '--'; -- note" },
+      { kind: "rename", statement: "select 3;" },
+    ]);
+    expect(strayHazardComments(sql)).toStrictEqual([]);
+  });
+
+  it("ends a continued escape string before the next Hazard", () => {
+    const sql = [
+      "-- hazard: rewrite",
+      "select E'a'",
+      "  'it\\'s';",
+      "-- hazard: data_loss",
+      "drop table t;",
+      "select 'z';",
+    ].join("\n");
+
+    expect(scanHazards(sql)).toStrictEqual({
+      statements: [
+        { kinds: ["rewrite"], statement: "select E'a' 'it\\'s';" },
+        { kinds: ["data_loss"], statement: "drop table t;" },
+      ],
+      strays: [],
+    });
+  });
+
+  it("keeps misplaced comments and their line numbers between and after escape strings", () => {
+    const sql = [
+      "-- hazard: rewrite",
+      "select E'a' -- note",
+      "-- hazard: rename",
+      "  'it\\'s'",
+      "",
+      "-- hazard: data_loss",
+      "  as label;",
+    ].join("\n");
+
+    expect(scanHazards(sql)).toStrictEqual({
+      statements: [{ kinds: ["rewrite"], statement: "select E'a' -- note 'it\\'s' as label;" }],
+      strays: [
+        { line: 3, text: "-- hazard: rename" },
+        { line: 6, text: "-- hazard: data_loss" },
+      ],
+    });
+  });
+
+  it("keeps lines inside a quoted value even when they look like comments", () => {
+    const sql = "-- hazard: rewrite\nselect $tag$a;\n-- text\nb$tag$;\nselect 2;";
+
+    expect(hazardsIn(sql)).toStrictEqual([
+      { kind: "rewrite", statement: "select $tag$a; -- text b$tag$;" },
+    ]);
   });
 
   it("finds none in a migration without hazard comments", () => {
-    expect(hazardsIn("-- hazard lookalike\ncreate table a (n int);\n")).toStrictEqual([]);
+    const sql = "-- hazard lookalike\ncreate table a (n int);\n";
+    expect(scanHazards(sql)).toStrictEqual({ statements: [], strays: [] });
+    expect(hazardsIn(sql)).toStrictEqual([]);
   });
 });
 
@@ -91,6 +169,20 @@ describe("strayHazardComments", () => {
     expect(strayHazardComments("create table a (n int);\n-- hazard: data_loss\n")).toStrictEqual([
       { line: 2, text: "-- hazard: data_loss" },
     ]);
+  });
+
+  it("refuses an unpaired comment even when a block comment follows it", () => {
+    const sql = "-- hazard: data_loss\n/* just a note */";
+
+    expect(strayHazardComments(sql)).toStrictEqual([{ line: 1, text: "-- hazard: data_loss" }]);
+    expect(hazardsIn(sql)).toStrictEqual([]);
+  });
+
+  it("keeps a Hazard-looking line inside a block comment stray", () => {
+    const sql = "/*\n-- hazard: rewrite\n*/\nselect 1;";
+
+    expect(strayHazardComments(sql)).toStrictEqual([{ line: 2, text: "-- hazard: rewrite" }]);
+    expect(hazardsIn(sql)).toStrictEqual([]);
   });
 
   it("flags an exact comment inside a multi-line statement that has no Hazard above it", () => {
