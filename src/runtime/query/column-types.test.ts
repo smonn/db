@@ -70,8 +70,8 @@ const filled = {
   bigint: 9007199254740993n,
   numeric: "12345678901234567890.123456789",
   scaled: "1234.500",
-  real: 1.5,
-  doublePrecision: 0.1,
+  real: -0,
+  doublePrecision: -0,
   boolean: true,
   uuid: "123e4567-e89b-12d3-a456-426614174000",
   date: "2024-02-29",
@@ -96,7 +96,7 @@ beforeEach(async () => {
 
 describe("every column type through the postgres-js driver", () => {
   it("round-trips a filled row as the Definition's value types", async () => {
-    await insert(filled);
+    await client.run(insertInto(db.public.everything).values(filled));
 
     const rows = await client.all(from(db.public.everything));
 

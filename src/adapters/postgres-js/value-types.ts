@@ -1,5 +1,7 @@
 import {
   elementText,
+  floatElementText,
+  floatText,
   formatArrayLiteral,
   formatTimestamp,
   parseArrayLiteral,
@@ -22,6 +24,13 @@ const bigint: ValueType<bigint> = {
   from: [20],
   serialize: (value) => value.toString(),
   parse: BigInt,
+};
+
+const float: ValueType<number> = {
+  to: 701,
+  from: [700, 701],
+  serialize: floatText,
+  parse: Number,
 };
 
 const date: ValueType<string> = {
@@ -109,8 +118,8 @@ const textArrayOids = [
 
 const arrays = {
   textArray: arrayType(textArrayOids, asText),
-  // int2, int4, oid, float4, and float8, which postgres.js reads as numbers.
-  numberArray: arrayType([1007, 1005, 1028, 1021, 1022], Number),
+  numberArray: arrayType([1007, 1005, 1028], Number),
+  floatArray: arrayType([1021, 1022], float.parse, { formatElement: floatElementText }),
   booleanArray: arrayType([1000], (text) => text === "t"),
   jsonArray: arrayType([3807, 199], (text): unknown => JSON.parse(text), {
     formatElement: (element) => JSON.stringify(element),
@@ -135,12 +144,14 @@ const arrays = {
  */
 export const postgresJsTypes: {
   readonly bigint: ValueType<bigint>;
+  readonly float: ValueType<number>;
   readonly date: ValueType<string>;
   readonly timestamp: ValueType<Date>;
   readonly timestamptz: ValueType<Date>;
   readonly bytea: ValueType<Uint8Array>;
   readonly textArray: ArrayType<string>;
   readonly numberArray: ArrayType<number>;
+  readonly floatArray: ArrayType<number>;
   readonly booleanArray: ArrayType<boolean>;
   readonly jsonArray: ArrayType<unknown>;
   readonly bigintArray: ArrayType<bigint>;
@@ -149,7 +160,7 @@ export const postgresJsTypes: {
   readonly timestamptzArray: ArrayType<Date>;
   readonly byteaArray: ArrayType<Uint8Array>;
   readonly boxArray: ArrayType<string>;
-} = { bigint, date, timestamp, timestamptz, bytea, ...arrays };
+} = { bigint, float, date, timestamp, timestamptz, bytea, ...arrays };
 
 /**
  * The postgres.js `connection` option that `postgresJsTypes` reads by. It sends DateStyle at
@@ -162,13 +173,8 @@ export const postgresJsTypes: {
 export const postgresJsConnection: { readonly DateStyle: "ISO" } = { DateStyle: "ISO" };
 
 export function hasPostgresJsTypes(parsers: Record<number, unknown>): boolean {
-  return (
-    parsers[bigint.to] === bigint.parse &&
-    parsers[date.to] === date.parse &&
-    parsers[timestamp.to] === timestamp.parse &&
-    parsers[timestamptz.to] === timestamptz.parse &&
-    parsers[bytea.to] === bytea.parse &&
-    Object.values(arrays).every((type) => type.from.every((oid) => parsers[oid] === type.parse))
+  return Object.values(postgresJsTypes).every((type) =>
+    type.from.every((oid) => parsers[oid] === type.parse),
   );
 }
 
