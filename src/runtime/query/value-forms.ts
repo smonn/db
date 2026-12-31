@@ -28,7 +28,7 @@ export type Side = ComparedColumn & { readonly sql: () => Fragment };
 type Sides = readonly [column: Fragment, operand: Fragment];
 type Operand =
   | { readonly kind: "list"; readonly value: readonly unknown[] }
-  | { readonly kind: "value" | "element" | "pattern"; readonly value: unknown };
+  | { readonly kind: "value" | "element"; readonly value: unknown };
 
 function missingFromDatabase(table: Table, column: string, what: string): Error {
   const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
@@ -93,30 +93,30 @@ export function columnSides(left: Side, right: Side): () => Sides {
   return () => [comparedColumn(left, false), comparedColumn(right, false)];
 }
 
+function jsonFailure({ table, key }: Source, cause?: unknown): Error {
+  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+  return new Error(`Can't write column ${quoteIdentifier(key)} of ${where} as JSON`, { cause });
+}
+
 // A bare JS boolean or bigint gets typed as bool or int8 by postgres.js, so send JSON text.
-function jsonText(table: Table, column: string, value: unknown, replacer?: JsonReplacer): string {
-  const failure = (cause?: unknown): Error => {
-    const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
-    return new Error(`Can't write column ${quoteIdentifier(column)} of ${where} as JSON`, {
-      cause,
-    });
-  };
+function jsonText(source: Source, value: unknown, replacer?: JsonReplacer): string {
   let text: string | undefined;
   try {
     text = JSON.stringify(value, replacer);
   } catch (error) {
-    throw failure(error);
+    throw jsonFailure(source, error);
   }
-  if (text === undefined) throw failure();
+  if (text === undefined) throw jsonFailure(source);
   return text;
 }
 
 function scalarParam(
-  { table, key, definition }: Subject,
+  subject: Subject,
   value: unknown,
   assignment: boolean,
   replacer?: JsonReplacer,
 ): Fragment {
+  const { definition } = subject;
   const base = elementSqlType(definition);
   if (!isJsonType(base)) return fragment`${value}`;
   const type = verbatim(base);
@@ -125,7 +125,7 @@ function scalarParam(
     if (definition.state.domainType === undefined) return fragment`${null}::text::${type}`;
     if (!assignment) return fragment`${value}`;
   }
-  const text = value === null ? null : jsonText(table, key, value, replacer);
+  const text = value === null ? null : jsonText(subject, value, replacer);
   return fragment`${text}::text::${type}`;
 }
 
@@ -177,13 +177,30 @@ export function assignedParam(table: Table, key: string, value: unknown): Fragme
   return valueParam({ table, key }, value, true);
 }
 
-export function sides(side: Side, operand: Operand, replacer?: JsonReplacer): Sides {
+export type JsonbGuard = {
+  /** Checks an operand before a codec, which can copy a ref into plain data. */
+  readonly operand: (value: unknown) => void;
+  /** Checks what `JSON.stringify` visits, including what `toJSON` and getters return. */
+  readonly replacer: JsonReplacer;
+};
+
+function guardOperand({ source, definition }: Side, value: unknown, guard: JsonbGuard): void {
+  if (definition["~codec"] === undefined || !isJsonType(elementSqlType(definition))) return;
+  try {
+    guard.operand(value);
+  } catch (error) {
+    throw jsonFailure(source, error);
+  }
+}
+
+export function sides(side: Side, operand: Operand, guard: JsonbGuard): Sides {
   const {
     source: { table, key },
     definition,
   } = side;
+  const { replacer } = guard;
   const { kind, value } = operand;
-  if (kind === "pattern") return [side.sql(), fragment`${value}`];
+  guardOperand(side, value, guard);
   const column = () => comparedColumn(side, kind === "element");
   if (kind === "value") return [column(), valueParam(side.source, value, false, replacer)];
   // #752: unlike a whole array, a list or single element passes even a JS null through the codec.

@@ -1,51 +1,66 @@
-import type { JsonReplacer } from "./array-text.ts";
+import type { SqlClass } from "../definition/index.ts";
 import { isExpr, type Expr } from "./expr.ts";
+import type { JsonbGuard } from "./value-forms.ts";
 
-// Stop at a repeated type so a recursive JSON type can still be a value.
-type QueryPart<T, Ref, Seen = never> = T extends Ref | Expr
-  ? T
-  : T extends Seen
-    ? never
-    : T extends readonly (infer E)[]
-      ? QueryPart<E, Ref, Seen | T>
-      : T extends object
-        ? { [K in keyof T]-?: QueryPart<T[K], Ref, Seen | T> }[keyof T]
-        : never;
+type JsonbClass = "jsonb" | "jsonb[]";
+type Levels = [1, 2, 3, 4, 5, 6, 7, 8];
 
-type ValueOnly<T, Ref> = [QueryPart<T, Ref>] extends [never] ? unknown : never;
-type Match<V, Ref, R> = <T extends V>(value: T & ValueOnly<T, Ref>) => R;
-type Comparison<V> = Expr<boolean | (null extends V ? null : never)>;
-type ColumnValue<T> = T extends { readonly "~value"?: infer V } ? V : never;
-type Compare<V, Ref, Compatible> = <O extends NonNullable<V> | Compatible>(
-  operand: O & ValueOnly<Exclude<O, Compatible>, Ref>,
-) => Comparison<V | ColumnValue<Extract<O, Compatible>>>;
-
-type Element<V> = NonNullable<V> extends readonly (infer E)[] ? NonNullable<E> : never;
-export type Broad<V> = object extends V
-  ? keyof NonNullable<V> extends never
+/**
+ * `true` when a ref or an expression is visible within eight levels of `T`, else `never`. The cap
+ * keeps recursive types cheap; rendering checks every level. The tuples in the `any` test let an
+ * operand of a generic type pass `JsonbOperand`.
+ */
+type HoldsQuery<T, Ref, Depth extends readonly unknown[] = Levels> = [0] extends [1 & T]
+  ? never
+  : T extends Ref | Expr
     ? true
-    : false
-  : false;
+    : Depth extends readonly [unknown, ...infer Rest]
+      ? T extends readonly (infer E)[]
+        ? HoldsQuery<E, Ref, Rest>
+        : T extends object
+          ? { [K in keyof T]-?: HoldsQuery<T[K], Ref, Rest> }[keyof T]
+          : never
+      : never;
 
-// Inferring an operand bypasses excess property checks. Keep the declared methods on typed documents.
-export type JsonbPredicates<V, S, Ref, Declared> = [S] extends ["jsonb"] | ["jsonb[]"]
-  ? Broad<[S] extends ["jsonb"] ? V : Element<V>> extends true
-    ? Record<
-        "eq" | "ne" | "lt" | "lte" | "gt" | "gte",
-        Compare<V, Ref, Ref & { readonly "~class": S }>
-      > &
-        ([S] extends ["jsonb"]
-          ? Record<"in" | "notIn", Match<readonly NonNullable<V>[], Ref, Comparison<V>>>
-          : { includes: Match<Element<V>, Ref, Expr<boolean | null>> })
-    : Declared
-  : Declared;
+type Misuse = { readonly "use sql.expr to compare jsonb with a column or expression": never };
 
-// Check what JSON.stringify actually visits, including the result of toJSON and getters.
-export function jsonbReplacer(refOf: (value: unknown) => unknown): JsonReplacer {
-  return (_key, value) => {
-    if (isExpr(value) || refOf(value) !== undefined) {
+/**
+ * Intersected with a parameter, refuses a jsonb value that holds a ref or an expression. `O` infers
+ * through the refusing branch; a valid value leaves `unknown`, which keeps excess property checks.
+ */
+export type JsonbOperand<O, S extends SqlClass, Ref> = [true] extends [
+  [Extract<S, JsonbClass>] extends [never] ? never : HoldsQuery<O, Ref>,
+]
+  ? O & Misuse
+  : unknown;
+
+// A getter runs only for the codec, so read descriptors.
+function contents(value: object): Iterable<unknown> {
+  if (value instanceof Map || value instanceof Set) return value;
+  return Object.values(Object.getOwnPropertyDescriptors(value))
+    .filter(({ enumerable }) => enumerable === true)
+    .map((property): unknown => property.value);
+}
+
+export function jsonbGuard(isRef: (value: unknown) => boolean): JsonbGuard {
+  const refuse = (value: unknown) => {
+    if (isExpr(value) || isRef(value)) {
       throw new TypeError("Use sql.expr to compare a JSONB value with a SQL expression or column");
     }
-    return value;
+  };
+  return {
+    operand: (value) => {
+      // A Set visits what is added while it iterates, and each object once, so a cycle ends.
+      const found = new Set([value]);
+      for (const item of found) {
+        refuse(item);
+        if (typeof item !== "object" || item === null || ArrayBuffer.isView(item)) continue;
+        for (const child of contents(item)) found.add(child);
+      }
+    },
+    replacer: (_key, value) => {
+      refuse(value);
+      return value;
+    },
   };
 }

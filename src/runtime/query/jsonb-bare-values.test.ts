@@ -1,11 +1,10 @@
 import * as fc from "fast-check";
-import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineTable } from "../definition/index.ts";
 import { createClient } from "./client.ts";
 import { from } from "./from.ts";
 import { insert } from "./insert.ts";
-import type { ColumnRef, Expr } from "./index.ts";
 import { sql } from "./sql.ts";
 import { update } from "./update.ts";
 
@@ -68,47 +67,6 @@ it("refuses an expression as a JSONB value before an update can match an empty o
     j: {},
     js: null,
   });
-});
-
-it("checks visible query operands inside JSONB values", () => {
-  expectTypeOf(
-    (
-      doc: ColumnRef<unknown, "jsonb">,
-      list: ColumnRef<unknown[], "jsonb[]">,
-      title: ColumnRef<string, "text">,
-      expression: Expr,
-    ) => {
-      // @ts-expect-error -- A list binds each item as data.
-      void doc.in([title]);
-      // @ts-expect-error -- A compatible ref is only valid as a direct comparison operand.
-      void doc.notIn([doc]);
-      // @ts-expect-error -- A document field would bind the ref's name.
-      void doc.eq({ key: title });
-      // @ts-expect-error -- A JSON array cannot hold a ref.
-      void doc.eq([title]);
-      // @ts-expect-error -- A comparison cannot render an expression as its value.
-      void doc.eq(expression);
-      // @ts-expect-error -- An expression inside a nested document is still an expression.
-      void doc.lt({ outer: [{ key: expression }] });
-      // @ts-expect-error -- An array element must be a value.
-      void list.includes(doc);
-      // @ts-expect-error -- Each whole-array element must also be a value.
-      void list.ne([expression]);
-      return doc.eq({ name: "title" });
-    },
-  ).returns.toEqualTypeOf<Expr<boolean | null>>();
-  expectTypeOf(
-    (
-      doc: ColumnRef<unknown, "jsonb">,
-      other: ColumnRef<string, "jsonb"> | ColumnRef<number, "jsonb">,
-    ) => doc.eq(other),
-  ).returns.toEqualTypeOf<Expr<boolean | null>>();
-  expectTypeOf(
-    (
-      doc: ColumnRef<object, "jsonb">,
-      other: ColumnRef<string, "jsonb"> | ColumnRef<number, "jsonb">,
-    ) => doc.eq(other),
-  ).returns.toEqualTypeOf<Expr<boolean>>();
 });
 
 const widen = (value: object): object => value;

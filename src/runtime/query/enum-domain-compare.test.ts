@@ -3,6 +3,7 @@ import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-h
 import { defineDatabase, defineDomain, defineEnum, defineTable } from "../definition/index.ts";
 import { fragment } from "../sql/index.ts";
 import { createClient, from, insert, type Query } from "./index.ts";
+import { jsonbGuard } from "./jsonb-predicates.ts";
 import { sides } from "./value-forms.ts";
 
 const testDatabase = useTestDatabase();
@@ -118,6 +119,7 @@ describe("a comparison with an enum domain column", () => {
           sql: () => fragment`"d"`,
         },
         { kind: "element", value: "ok" },
+        jsonbGuard(() => false),
       );
       expect(fragment`${operand} = any(${column})`.toSql()).toStrictEqual({
         text: '$1 = any("d")',
