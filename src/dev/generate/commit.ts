@@ -108,7 +108,7 @@ async function readAcceptedBody(
   const content = await fileSystem.readFile(currentPath);
   if (content === undefined) throw new Error(`${currentPath} doesn't exist; run generate first`);
   const { body } = await parseCurrent(content);
-  const refusal = hazardRefusalError(body, accept);
+  const refusal = hazardRefusalError(body, accept, currentPath);
   if (refusal !== undefined) throw refusal;
   return body;
 }

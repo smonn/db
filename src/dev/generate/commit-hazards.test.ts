@@ -82,7 +82,7 @@ describe("commit Hazards", () => {
       }),
     ).rejects.toThrow(
       [
-        "current.sql has Hazards that --accept doesn't name:",
+        `${CURRENT} has Hazards that --accept doesn't name:`,
         '  data_loss: drop table "public"."users";',
         "to commit anyway, pass --accept data_loss",
       ].join("\n"),
@@ -109,7 +109,7 @@ describe("commit Hazards", () => {
         slug: "create-users",
         accept: ["data_loss", "rewrite", "access_exclusive_lock"],
       }),
-    ).rejects.toThrow('unknown Hazard kind "dataloss" in current.sql; fix or delete the comment');
+    ).rejects.toThrow(`unknown Hazard kind "dataloss" in ${CURRENT}; fix or delete the comment`);
     expect(fileSystem.files).toStrictEqual(before);
   });
 
@@ -134,7 +134,7 @@ describe("commit Hazards", () => {
       }),
     ).rejects.toThrow(
       [
-        "current.sql has Hazards that --accept doesn't name:",
+        `${CURRENT} has Hazards that --accept doesn't name:`,
         '  rename: alter table "public"."users" rename column "nick" to "handle";',
         "to commit anyway, pass --accept data_loss,rename",
       ].join("\n"),
