@@ -1,5 +1,5 @@
+import { ChainBrokenError } from "../../runtime/errors/index.ts";
 import {
-  ChainBrokenError,
   CURRENT_FILENAME,
   committedFilenames,
   migrationHash,

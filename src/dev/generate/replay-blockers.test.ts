@@ -1,9 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  DEFAULT_TRACKING_SCHEMA,
-  trackingSchema,
-  UnmodeledBlockerError,
-} from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
+import { DEFAULT_TRACKING_SCHEMA, trackingSchema } from "../../runtime/internal/index.ts";
 import * as migrator from "../../runtime/migrator/index.ts";
 import type { Driver } from "../../runtime/ports/index.ts";
 import { catalogBuilder, type Rename } from "../catalog/index.ts";

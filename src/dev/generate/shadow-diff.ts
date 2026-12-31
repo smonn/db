@@ -1,13 +1,13 @@
-import { UnmodeledBlockerError, type TrackingSchema } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
+import type { TrackingSchema } from "../../runtime/internal/index.ts";
 import type { Connect, Driver, Queryable } from "../../runtime/ports/index.ts";
 import { namesOf, type Catalog, type CatalogDefinition, type Rename } from "../catalog/index.ts";
 import { diff, type Diff } from "../diff/index.ts";
 import { introspect } from "../introspect/index.ts";
 import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
-import { unmodeledBlockers } from "./blockers.ts";
 import { replayInShadow, type ReplayBlockers, type ShadowPlan } from "./replay-in-shadow.ts";
 import { renameInShadow, withRenames } from "./shadow-renames.ts";
-import { leftoverAfter, verifyInShadow, type ShadowAfter } from "./verify.ts";
+import { leftoverAfter, refuseShadowBlockers, verifyInShadow, type ShadowAfter } from "./verify.ts";
 
 export type ShadowDiffOptions = {
   /** The Dev database, which creates and drops the Shadow and Definition databases. */
@@ -78,11 +78,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
       if (refusal !== undefined) {
         throw new Error(`${refusal.reason}. Generate wrote no migration: ${refusal.byHand}`);
       }
-      // With no renames of its own this only rolls back: the scan runs them.
-      const blockers = await withRenames(databases.shadow, [], (tx) =>
-        unmodeledBlockers(tx, renames, result.scans),
-      );
-      if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
+      await refuseShadowBlockers(databases.shadow, renames, result.scans);
       return finish(await verifyInShadow(databases.shadow, result.sql, target, tracking));
     },
     options.shadowOptions,

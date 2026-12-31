@@ -1,4 +1,4 @@
-import { ChainBrokenError, UnmodeledBlockerError } from "../../runtime/internal/index.ts";
+import { ChainBrokenError, UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import {
   CatchUpFailedError,
   DevDatabaseLockedError,

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { ChainBrokenError, writeMigration } from "../../runtime/internal/index.ts";
+import { ChainBrokenError } from "../../runtime/errors/index.ts";
+import { writeMigration } from "../../runtime/internal/index.ts";
 import { A, B, C, folder, ONTO, rebaseFolder, X } from "./rebase.test-helper.ts";
 
 it("throws a ChainBrokenError for each way the moving files or the base ref's chain break", async () => {

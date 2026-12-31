@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineDatabase, defineTable } from "../../runtime/definition/index.ts";
-import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import { generate } from "./generate.ts";
 import { generateOptions } from "./generate-options.test-helper.ts";
 import { memoryFileSystem } from "./memory-file-system.test-helper.ts";

@@ -1,4 +1,4 @@
-import { UnmodeledBlockerError } from "../../runtime/internal/index.ts";
+import { UnmodeledBlockerError } from "../../runtime/errors/index.ts";
 import { migrate } from "../../runtime/migrator/index.ts";
 import type { Connect, Driver, MigrationFile, Queryable } from "../../runtime/ports/index.ts";
 import { keyAt } from "../catalog/index.ts";

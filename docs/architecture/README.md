@@ -51,7 +51,8 @@ flowchart TB
     sql["<b>sql</b><br/>[module]<br/>SQL fragments, the sql template, rendering to text and params"]
     migrator["<b>migrator</b><br/>[module]<br/>Verifies the hash chain and applies Committed migrations under an advisory lock"]
     ports["<b>ports</b><br/>[types only]<br/>Driver, Connect, MigrationSource, FileSystem"]
-    internal["<b>internal</b><br/>[module, never exported]<br/>Shared helpers: sha256, the migration file, folder, and lock, the Tracking schema, identifier quoting, and blocker errors"]
+    errors["<b>errors</b><br/>[module]<br/>ChainBrokenError and UnmodeledBlockerError"]
+    internal["<b>internal</b><br/>[module, never exported]<br/>Shared helpers: sha256, the migration file, folder, and lock, the Tracking schema, identifier quoting, and blocker mapping"]
   end
 
   adapters["<b>adapters/</b><br/>[container]"]
@@ -60,6 +61,8 @@ flowchart TB
   query -- "renders with" --> sql
   migrator -- "reads migrations and runs SQL through" --> ports
   migrator -- "parses and hashes migration files with" --> internal
+  migrator -- "throws ChainBrokenError from" --> errors
+  internal -- "maps Postgres errors to UnmodeledBlockerError from" --> errors
   adapters -- "implement" --> ports
 
   classDef external stroke-dasharray: 5 5
