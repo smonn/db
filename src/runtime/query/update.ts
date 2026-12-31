@@ -1,6 +1,6 @@
 import type { AlwaysKeys, Row, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { assertColumns, cellOf, has, returning } from "./clauses.ts";
+import { assertColumns, assertVisible, cellOf, has, returning } from "./clauses.ts";
 import {
   and,
   columnIdentifier,
@@ -100,6 +100,7 @@ function filteredUpdate<T, C extends Classes<T>>(
   if (predicate === undefined) {
     throw new Error("update.where callback must return a predicate");
   }
+  assertVisible([{ table, alias: table.name }], predicate);
   return brand<FilteredUpdate<T, C>>({
     ...updateStatement<T, C>(table, assignments, predicate),
     where(pick) {
@@ -152,6 +153,7 @@ function needsSet<T, C extends Classes<T>, S extends object>(
         .filter((name) => has(given, name))
         .map((name): Assignment => [name, resolve(table, given[name])]);
       if (assignments.length === 0) throw new Error("update needs at least one column to set");
+      for (const [, value] of assignments) assertVisible([{ table, alias: table.name }], value);
       return needsWhereOrAllRows(table, assignments);
     },
   });

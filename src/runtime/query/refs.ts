@@ -6,7 +6,8 @@ import type {
   Table,
 } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
-import { expr, sortable, termOf, type Expr, type Ordering, type Sortable } from "./expr.ts";
+import { columnsOf, expr, sortable, termOf } from "./expr.ts";
+import type { Expr, Ordering, Sortable } from "./expr.ts";
 import {
   assertComparable,
   columnSides,
@@ -64,11 +65,11 @@ type ColumnOperand<S extends SqlClass, V = unknown> = { readonly "~class": S } &
 
 type OperandValue<O> = O extends ColumnOperand<SqlClass> ? O["~value"] : never;
 
-declare const cannotCompare: unique symbol;
-type IncomparableRef = { readonly [cannotCompare]: true };
+declare const columnRef: unique symbol;
+type RefBrand = { readonly [columnRef]: true };
 
-// A json ref can fit a document structurally, e.g. { name: string }.
-type ComparisonValue<V> = NonNullable<V> & { readonly [cannotCompare]?: never };
+// A ref can fit a document structurally, and "~class" is a valid JSON key.
+type ComparisonValue<V> = NonNullable<V> & { readonly [columnRef]?: never };
 type ComparisonMethods<V, S extends SqlClass> = {
   eq<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
   ne<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
@@ -81,7 +82,7 @@ type ComparisonMethods<V, S extends SqlClass> = {
 // With no declared fields the optional symbol alone rejects ordinary values. Infer the
 // operand only then, since inference would bypass excess property checks on typed documents.
 type BroadComparison<V> = <O extends NonNullable<V>>(
-  operand: O & (Extract<O, IncomparableRef> extends never ? unknown : never),
+  operand: O & (Extract<O, RefBrand> extends never ? unknown : never),
 ) => Comparison<V | OperandValue<O>>;
 type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
   (object extends V
@@ -95,10 +96,10 @@ type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
  * A comparison takes a value, which binds through the column's codec, or a column, which runs none.
  */
 export type ColumnRef<V, S extends SqlClass = ComparableClass> = SelectableColumn<V> &
+  RefBrand &
   ColumnOperand<S, V> &
   (null extends V ? NullChecks : unknown) &
-  (Record<ComparableClass, Sortable<V> & Comparisons<V, S>> &
-    Record<JsonClass, IncomparableRef>)[S] &
+  (Record<ComparableClass, Sortable<V> & Comparisons<V, S>> & Record<JsonClass, unknown>)[S] &
   ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
   ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
   ([S] extends ["text"] ? PatternMatches<V> : unknown);
@@ -130,16 +131,12 @@ export type Orderable =
   | (SelectableColumn<unknown> & Partial<ColumnOperand<ComparableClass>>)
   | Expr;
 
-const predicate: (render: () => Fragment) => BooleanExpr = expr;
-
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
 const refEntries = new WeakMap<object, Side>();
 
-/**
- * What every ref carries at run time; `Refs` hides the calls a column's class can't take, and
- * `~class` exists only in types.
- */
-type AnyRef = Omit<ColumnRef<string | null, "text">, "~class"> & ArrayMatches<string[]>;
+/** Runtime refs have all methods. The brands exist only in types. */
+type AnyRef = Omit<ColumnRef<string | null, "text">, "~class" | typeof columnRef> &
+  ArrayMatches<string[]>;
 
 /** Whether refs render qualified by their table's alias, as they do while a joined query renders. */
 let qualifying = false;
@@ -174,8 +171,9 @@ function entryOf(value: unknown): Side | undefined {
 }
 
 function refOf(source: ColumnSource, definition: Column): AnyRef {
-  const { key: name } = source;
   const column = () => columnSql(source);
+  const columns = [source];
+  const predicate = (render: () => Fragment): BooleanExpr => expr(columns, render);
   const side = { source, definition, sql: column };
   const compare = (operator: Fragment, operand: unknown) => {
     const other = entryOf(operand);
@@ -183,7 +181,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       other === undefined
         ? () => sides(side, { kind: "value", value: operand })
         : columnSides(side, other);
-    return predicate(() => {
+    return expr<boolean | null>(other === undefined ? columns : [source, other.source], () => {
       const [left, right] = render();
       return fragment`${left} ${operator} ${right}`;
     });
@@ -199,7 +197,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       return fragment`${left} ${operator} ${right}`;
     });
   const ref: AnyRef = {
-    name,
+    name: source.key,
     eq: (value) => compare(fragment`=`, value),
     ne: (value) => compare(fragment`<>`, value),
     gt: (value) => compare(fragment`>`, value),
@@ -215,9 +213,9 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       }),
     like: (value) => pattern(fragment`like`, value),
     ilike: (value) => pattern(fragment`ilike`, value),
-    ...sortable(() => qualifiedColumn(source)),
-    isNull: () => expr(() => fragment`${column()} is null`),
-    isNotNull: () => expr(() => fragment`${column()} is not null`),
+    ...sortable(columns, () => qualifiedColumn(source)),
+    isNull: () => expr(columns, () => fragment`${column()} is null`),
+    isNotNull: () => expr(columns, () => fragment`${column()} is not null`),
   };
   refEntries.set(ref, side);
   return ref;
@@ -266,13 +264,16 @@ export function refsOf<R, C extends Classes<R> = ComparableClasses<R>>(
 type BooleanTerms = [first: Expr<boolean | null>, ...rest: Expr<boolean | null>[]];
 
 function combine<V>(separator: Fragment, terms: readonly BooleanExpr[]): Comparison<V> {
-  return expr(() => {
-    const inner = join(
-      terms.map((term) => termOf(term)),
-      separator,
-    );
-    return fragment`(${inner})`;
-  });
+  return expr(
+    terms.flatMap((term) => columnsOf(term)),
+    () => {
+      const inner = join(
+        terms.map((term) => termOf(term)),
+        separator,
+      );
+      return fragment`(${inner})`;
+    },
+  );
 }
 
 export function and<T extends BooleanTerms>(
@@ -288,7 +289,7 @@ export function or<T extends BooleanTerms>(
 }
 
 export function not<V extends boolean | null>(term: Expr<V | boolean | null>): Comparison<V> {
-  return expr(() => fragment`not (${term["~expr"]()})`);
+  return expr(columnsOf(term), () => fragment`not (${term["~expr"]()})`);
 }
 
 /** The column of key `key` as SQL names it, once `defineDatabase` mapped it. */

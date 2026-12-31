@@ -5,7 +5,15 @@ import { aliasFor } from "./alias.ts";
 import { withDecoder } from "./codecs.ts";
 import { isExpr, termOf, type Expr } from "./expr.ts";
 import type { Joins } from "./join.ts";
-import { decodeOutputs, outputsOf, renderOutput, sortKeyOf, type Output } from "./clauses.ts";
+import {
+  assertVisible,
+  decodeOutputs,
+  outputsOf,
+  renderOutput,
+  sortKeyOf,
+  type Output,
+  type Source,
+} from "./clauses.ts";
 import {
   and,
   refsOf,
@@ -57,9 +65,6 @@ export type FromQuery<T, C extends Classes<T> = ComparableClasses<T>> = Query<T>
     /** A non-negative safe integer. A later call replaces an earlier one. */
     offset(count: number): FromQuery<T, C>;
   };
-
-/** One table of the `from` list, under the alias a joined query qualifies its columns by. */
-type Source = { readonly table: Table; readonly alias: string };
 
 type Joined = Source & { readonly keyword: Fragment; readonly on: Expr<boolean | null> };
 
@@ -143,19 +148,22 @@ function sqlOf(state: State): RenderedSql {
 
 /** `where`, `orderBy`, `limit`, and `offset` keep the builder's kind, which `next` makes; `select` ends it. */
 function clauses(state: State, next: (state: State) => object) {
+  const sources = [state.from, ...state.joins];
   return {
     select(pick: Callback<Selection>): object {
-      const outputs = outputsOf("select", pick(...refsFor(state)));
+      const outputs = outputsOf("select", pick(...refsFor(state)), sources);
       if (outputs.length === 0) throw new Error("select needs at least one column");
       return selected({ ...state, outputs });
     },
     where(pick: Callback<Expr<boolean | null>>): object {
       const added = pick(...refsFor(state));
+      assertVisible(sources, added);
       return next({ ...state, predicate: state.predicate ? and(state.predicate, added) : added });
     },
     orderBy(pick: Callback<Orderable | readonly Orderable[]>): object {
       const picked = pick(...refsFor(state));
       const terms = isList(picked) ? picked : [picked];
+      for (const term of terms) assertVisible(sources, term);
       if (terms.length === 0) throw new Error("orderBy needs at least one column");
       return next({
         ...state,
@@ -183,6 +191,7 @@ function joinWith(state: State, method: "innerJoin" | "leftJoin", keyword: Fragm
     const source: Source = { table, alias: aliasFor(table.name, used) };
     const condition = on(...refsFor(state), refsOf(table, source.alias));
     if (!isExpr(condition)) throw new Error(`${method}'s on callback must return a predicate`);
+    assertVisible([state.from, ...state.joins, source], condition);
     return needsSelect({
       ...state,
       joins: [...state.joins, { ...source, keyword, on: condition }],

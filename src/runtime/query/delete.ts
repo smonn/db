@@ -1,6 +1,6 @@
 import type { Row, SqlClass, Table } from "../definition/index.ts";
 import { fragment, identifier, type Fragment } from "../sql/index.ts";
-import { returning } from "./clauses.ts";
+import { assertVisible, returning } from "./clauses.ts";
 import {
   and,
   refsOf,
@@ -83,6 +83,7 @@ function filteredDelete<T, C extends Classes<T>>(
   if (predicate === undefined) {
     throw new Error("deleteFrom.where callback must return a predicate");
   }
+  assertVisible([{ table, alias: table.name }], predicate);
   return brand<FilteredDelete<T, C>>({
     ...deleteStatement<T, C>(table, predicate),
     where(pick) {

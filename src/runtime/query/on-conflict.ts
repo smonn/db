@@ -1,7 +1,15 @@
 import type { Table } from "../definition/index.ts";
 import { quoteIdentifier } from "../internal/index.ts";
 import { fragment, join, type Fragment } from "../sql/index.ts";
-import { assertColumns, cellOf, has, returning } from "./clauses.ts";
+import {
+  assertColumns,
+  assertVisible,
+  cellOf,
+  columnLabel,
+  has,
+  returning,
+  type Source,
+} from "./clauses.ts";
 import { conflictTarget, targetNames, type ConflictRefs } from "./conflict-target.ts";
 import type { Expr } from "./expr.ts";
 import {
@@ -92,6 +100,13 @@ type Assignment = readonly [name: string, value: unknown];
 
 type Rows<T, C extends Classes<T>> = readonly [existing: Refs<T, C>, excluded: Refs<T, C>];
 
+function conflictSources(table: Table): Source[] {
+  return [
+    { table, alias: table.name },
+    { table, alias: "excluded" },
+  ];
+}
+
 /**
  * A value as `set` takes it, or a column of either row: Postgres casts a column to another only
  * where it compares the two, so an enum column takes no other enum's.
@@ -102,13 +117,14 @@ function assignmentOf<T, C extends Classes<T>>(
   [name, value]: Assignment,
 ): () => Fragment {
   const source = sourceOf(value);
-  if (source === undefined) return () => cellOf(table, name, value);
-  if (source.table !== table) {
+  if (source !== undefined && source.table !== table) {
     const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
     throw new Error(
-      `doUpdate: ${where}.${quoteIdentifier(table.columnNames[name] ?? name)} takes a column of another table`,
+      `doUpdate: ${where}.${quoteIdentifier(table.columnNames[name] ?? name)} takes a column of another table: ${columnLabel(source)}`,
     );
   }
+  assertVisible(conflictSources(table), value);
+  if (source === undefined) return () => cellOf(table, name, value);
   assertComparableRefs(Reflect.get(existing, name), value);
   return () => columnSql(source);
 }
@@ -138,6 +154,7 @@ function filteredUpdate<T, C extends Classes<T>>(
   if (predicate === undefined) {
     throw new Error("doUpdate.where callback must return a predicate");
   }
+  assertVisible(conflictSources(table), predicate);
   const action = () => fragment`do update set ${set()} where ${predicate["~expr"]()}`;
   const parts: ConflictStatement<T, unknown, C> & Pick<FilteredConflictUpdate<T, C>, "where"> = {
     ...conflictStatement<T, C>(table, clause(action)),

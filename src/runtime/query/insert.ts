@@ -8,7 +8,7 @@ import type {
 } from "../definition/index.ts";
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import type { Expr } from "./expr.ts";
-import { assertColumns, cellOf, has, returning } from "./clauses.ts";
+import { assertColumns, assertVisible, cellOf, has, returning } from "./clauses.ts";
 import type { ConflictRef, ConflictRefs, TargetCheck } from "./conflict-target.ts";
 import { onConflict, type ConflictStatement, type OnConflict } from "./on-conflict.ts";
 import { columnIdentifier, type Classes, type ComparableClasses } from "./refs.ts";
@@ -102,7 +102,10 @@ function check(table: Table, rows: readonly Record<string, unknown>[]): void {
   if (rows.length === 0) throw new Error("insert needs at least one row");
   if (Object.keys(table.columns).length === 0)
     throw new Error("insert needs a table with a column");
-  for (const row of rows) assertColumns(table, Object.keys(row));
+  for (const row of rows) {
+    assertColumns(table, Object.keys(row));
+    for (const value of Object.values(row)) assertVisible([], value);
+  }
 }
 
 /**

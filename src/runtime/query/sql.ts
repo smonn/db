@@ -1,4 +1,5 @@
 import { boundValues, fragment, holdsStatement, markStatement } from "../sql/index.ts";
+import { readColumns } from "./clauses.ts";
 import { isExpr, isOrdering, writtenExpr, type Expr } from "./expr.ts";
 import { refSql, sourceOf } from "./refs.ts";
 import { brand, statementKind, type Query, type Statement } from "./statement.ts";
@@ -98,14 +99,16 @@ function statement<R>(strings: TemplateStringsArray, ...values: unknown[]): Quer
 
 function expr<V = unknown>(strings: TemplateStringsArray, ...values: unknown[]): Expr<V> {
   refuseNonValues("sql.expr", values, true);
-  return writtenExpr<V>(() =>
-    fragment(
-      strings,
-      ...values.map((value) => {
-        if (isExpr(value)) return fragment`(${value["~expr"]()})`;
-        return refSql(value) ?? value;
-      }),
-    ),
+  return writtenExpr<V>(
+    values.flatMap((value) => readColumns(value)),
+    () =>
+      fragment(
+        strings,
+        ...values.map((value) => {
+          if (isExpr(value)) return fragment`(${value["~expr"]()})`;
+          return refSql(value) ?? value;
+        }),
+      ),
   );
 }
 
