@@ -33,6 +33,8 @@ describe("main", () => {
       'unknown Hazard kind "drop"; the kinds are data_loss, rewrite, access_exclusive_lock, share_lock, share_row_exclusive_lock',
     ],
     [["commit", "a", "--accept", ""], 'unknown Hazard kind ""'],
+    [["commit", "a", "--accept", "drop", "--accept", "rewrite"], 'unknown Hazard kind "drop"'],
+    [["commit", "a", "--accept", "rewrite", "--accept", "drop"], 'unknown Hazard kind "drop"'],
     [["rebase", "main"], "rebase takes no arguments: main"],
     [["verify", "--onto", "main"], "--onto applies only to rebase"],
     [["commit", "a", "--watch"], "--watch applies only to generate"],

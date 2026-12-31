@@ -107,10 +107,9 @@ async function readAcceptedBody(
 ): Promise<string> {
   const content = await fileSystem.readFile(currentPath);
   if (content === undefined) throw new Error(`${currentPath} doesn't exist; run generate first`);
-  const { body } = await parseCurrent(content);
-  const refusal = hazardRefusalError(body, accept);
+  const refusal = hazardRefusalError(content, accept, currentPath);
   if (refusal !== undefined) throw refusal;
-  return body;
+  return (await parseCurrent(content)).body;
 }
 
 /** Refuses unless the Dev database holds `current.sql` as it reads now and the whole Committed chain. */
