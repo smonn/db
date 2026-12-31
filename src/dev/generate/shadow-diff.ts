@@ -156,10 +156,12 @@ async function definitionSql(database: Driver, wanted: Catalog): Promise<string>
 export class StrictLeftoverError extends Error {
   /** The difference, as `GenerateResult.leftover` words it. */
   readonly leftover: string;
+  readonly summary: string;
 
-  constructor(message: string, leftover: string) {
+  constructor(message: string, leftover: string, summary: string = message) {
     super(message);
     this.leftover = leftover;
+    this.summary = summary;
   }
 }
 
@@ -168,10 +170,11 @@ export function strictLeftoverError(
   path: string,
   config: string,
 ): StrictLeftoverError {
-  const message = [
-    `error: current.sql leaves a difference from the Definition (strict mode, ${config}):`,
+  const heading = `current.sql leaves a difference from the Definition (strict mode, ${config})`;
+  const fix = `fix the hand edit in ${path}, or set strict: false in ${config}`;
+  return new StrictLeftoverError(
+    `${heading}:\n${leftover}\n${fix}`,
     leftover,
-    `fix the hand edit in ${path}, or set strict: false in ${config}`,
-  ].join("\n");
-  return new StrictLeftoverError(message, leftover);
+    `${heading}\n${fix}`,
+  );
 }

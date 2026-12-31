@@ -32,9 +32,9 @@ const RULES: readonly Rule[] = [
     error instanceof HazardNotAcceptedError
       ? { code: "hazard_not_accepted", message, kinds: error.kinds }
       : undefined,
-  (error, message) =>
+  (error) =>
     error instanceof StrictLeftoverError
-      ? { code: "leftover", message, leftover: error.leftover }
+      ? { code: "leftover", message: error.summary, leftover: error.leftover }
       : undefined,
   // A blocker's fix is to drop or change the object, which a reset would wipe, so it keeps its code.
   (error, message, displayPath) =>

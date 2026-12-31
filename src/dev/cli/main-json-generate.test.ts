@@ -220,21 +220,43 @@ describe("main generate --json", () => {
     expect(await readFile(CURRENT(), "utf8")).toBe("select 1;\n");
   });
 
-  it("prints a leftover failure under strict: true, and leaves the Dev database alone", async () => {
+  it("prints the strict refusal and its leftover in separate JSON fields", async () => {
     await writeProject(USERS, true);
     await writeFile(CURRENT(), "select 1;\n");
 
     const { code, document } = await generateJson();
 
+    const configPath = relative(process.cwd(), config);
     expect(code).toBe(1);
+    expect(cli.stderr).toBe("");
     expect(document).toStrictEqual({
       command: "generate",
       ok: false,
       error: {
         code: "leftover",
-        message: expect.stringContaining("current.sql leaves a difference") as unknown,
-        leftover: expect.stringContaining("the Shadow database") as unknown,
+        message: `current.sql leaves a difference from the Definition (strict mode, ${configPath})\nfix the hand edit in ${CURRENT()}, or set strict: false in ${configPath}`,
+        leftover: `the Current migration leaves the Shadow database unlike the Definition database:
+  table "public"."users" is missing from the Shadow database
+  column "public"."users"."id" is missing from the Shadow database`,
       },
     });
   });
+});
+
+it("prints the strict refusal with one leftover on plain stderr", async () => {
+  await writeProject(USERS, true);
+  await writeFile(CURRENT(), "select 1;\n");
+
+  const code = await main(["generate", "--config", config]);
+
+  const configPath = relative(process.cwd(), config);
+  expect(code).toBe(1);
+  expect(cli.stdout).toBe("");
+  expect(cli.stderr)
+    .toBe(`current.sql leaves a difference from the Definition (strict mode, ${configPath}):
+the Current migration leaves the Shadow database unlike the Definition database:
+  table "public"."users" is missing from the Shadow database
+  column "public"."users"."id" is missing from the Shadow database
+fix the hand edit in ${CURRENT()}, or set strict: false in ${configPath}
+`);
 });

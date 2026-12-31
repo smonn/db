@@ -140,7 +140,7 @@ it("refuses a hand edit's leftover under the config's strict key, and migrate ig
   expect(refusal).toHaveProperty(
     "message",
     expect.stringContaining(
-      "error: current.sql leaves a difference from the Definition (strict mode, app/smonndb.config.ts):",
+      "current.sql leaves a difference from the Definition (strict mode, app/smonndb.config.ts):",
     ) as unknown,
   );
   await writeMigrationFile("000001-strict.sql", "select 1;\n");
