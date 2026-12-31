@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { repo } from "./packed-package.test-helper.ts";
-import { typeErrors } from "./type-errors.test-helper.ts";
+import { typeDiagnostics, typeErrors } from "./type-errors.test-helper.ts";
 
 const FIXTURE = `import { createClient, defineDatabase, defineTable, from, insert, type SelectQuery } from ${JSON.stringify(join(repo, "src/runtime/index.ts"))};
 
@@ -18,6 +18,8 @@ declare const client: ReturnType<typeof createClient>;
 
 void client.run(insert(db.public.users));
 export const wrong: SelectQuery<{ id: string }> = from(db.public.users);
+void wrong.nope;
+void from(db.public.users).where((u) => u.id.eq(1)).select((u) => ({ mail: u.email })).nope;
 void from(db.public.users).where((u) => u.nope.isNull());
 `;
 
@@ -169,7 +171,7 @@ const NEW_ROW =
   "{ email: string | Expr<string>; id?: number | Expr<number>; name?: string | Expr<string | null> | null; }";
 
 describe("Builder type errors", () => {
-  it("print rows, and name the call an unfinished insert needs", async () => {
+  it("print the source row once for default and projected selects and name unfinished inserts", async () => {
     // TypeScript 7.0 and 7.1 shorten these two type arguments differently.
     const errors = (await typeErrors(FIXTURE)).map((line) =>
       line.replace("{ ...; }, readonly [...]", "..., ..."),
@@ -177,6 +179,8 @@ describe("Builder type errors", () => {
     expect(errors).toEqual([
       `error TS2741: Property 'toSql' is missing in type 'InsertNeedsValues<${ROW}, ${NEW_ROW}, ..., ..., never>' but required in type 'Statement'.`,
       `error TS2322: Type 'FromQuery<${ROW}, ${CLASSES}>' is not assignable to type 'SelectQuery<{ id: string; }>'.`,
+      `error TS2339: Property 'nope' does not exist on type 'SelectQuery<{ id: string; }>'.`,
+      `error TS2339: Property 'nope' does not exist on type 'SelectQuery<${ROW}, Selected<{ mail: ColumnRef<string, "text">; }>, ${CLASSES}>'.`,
       `error TS2339: Property 'nope' does not exist on type 'Refs<${ROW}, ${CLASSES}>'.`,
     ]);
   });
@@ -198,10 +202,12 @@ describe("Builder type errors", () => {
   });
 
   it("name the bad key of one row or many, with no overload to blame", async () => {
-    const errors = await typeErrors(VALUES_FIXTURE);
+    const diagnostics = await typeDiagnostics(VALUES_FIXTURE);
+    const errors = diagnostics.map(({ message }) => message);
     const MISSING = `error TS2741: Property 'email' is missing in type '{ name: string; }' but required in type '${NEW_ROW}'.`;
     const UNKNOWN = `error TS2353: Object literal may only specify known properties, and 'nope' does not exist in type '${NEW_ROW}'.`;
     const WRONG_TYPE = `error TS2322: Type 'number' is not assignable to type 'string | Expr<string>'.`;
+    const PROPERTY = `The expected type comes from property 'email' which is declared here on type '${NEW_ROW}'`;
     expect(errors).toEqual([
       UNKNOWN,
       MISSING,
@@ -212,6 +218,9 @@ describe("Builder type errors", () => {
       WRONG_TYPE,
       `error TS2353: Object literal may only specify known properties, and 'email' does not exist in type 'readonly ${NEW_ROW}[]'.`,
     ]);
+    for (const { details } of diagnostics.filter(({ message }) => message === WRONG_TYPE)) {
+      expect(details).toContain(PROPERTY);
+    }
     expect(errors.join("\n")).not.toMatch(/Table<|No overload/u);
   });
 
