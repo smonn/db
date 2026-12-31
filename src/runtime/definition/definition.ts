@@ -5,6 +5,7 @@ import { generationsOf } from "./generations.ts";
 import { indexesOf } from "./indexes.ts";
 import type { ColumnRefs } from "./refs.ts";
 import type {
+  CheckedDefinition,
   ExtrasArgs,
   KeyOf,
   KeySetsOf,
@@ -110,7 +111,7 @@ export function defineTable<
   Args extends ExtrasArgs<C, Args>,
   C extends Columns = UninferredColumns,
 >(
-  define: (c: ColumnFactories) => C,
+  define: NoInfer<CheckedDefinition<C, Args>> & ((c: ColumnFactories) => C),
   ...args: Args
 ): TableDefinition<C, KeyOf<C, Args>, KeySetsOf<C, Args>> {
   const columns = define(factories);

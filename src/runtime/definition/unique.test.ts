@@ -109,7 +109,7 @@ describe("a unique entry in the second callback", () => {
 
   it("rejects an unknown key by name, and an entry that is not an object in a list", () => {
     expect(() =>
-      // TypeScript lets an extra key through an arrow function's inferred return, so only the load check catches `where`, which belongs to indexes.
+      // @ts-expect-error -- where belongs to indexes, not unique constraints.
       defineTable(columns, (r) => ({ unique: [{ columns: [r.a, r.b], where: "true" }] })),
     ).toThrow('does not take "where"');
     expect(() =>

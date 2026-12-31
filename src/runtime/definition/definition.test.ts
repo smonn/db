@@ -135,8 +135,8 @@ describe("defineTable", () => {
   it("fails at load on a key declared twice, on several columns, or on a bad reference", () => {
     expect(() =>
       defineTable(
-        (c) => ({ a: c.integer().primaryKey(), b: c.integer() }),
         // @ts-expect-error -- a column key and a callback key can't both be declared.
+        (c) => ({ a: c.integer().primaryKey(), b: c.integer() }),
         (r) => ({ primaryKey: [r.a, r.b] }),
       ),
     ).toThrow('Column "a" calls primaryKey() and the table\'s second callback also declares');

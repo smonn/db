@@ -103,7 +103,11 @@ export type WithFlags<F extends ColumnFlags, P extends Partial<ColumnFlags>> = F
   ? { [K in keyof ColumnFlags]: K extends keyof P ? P[K] : F[K] }
   : never;
 
-/** `V` is the value a row holds; `F` says which modifiers ran, and so which remain. */
+/**
+ * `V` is the value a row holds; `F` says which modifiers ran, and so which remain. TypeScript
+ * reports an absent modifier as a missing property. A custom call error would expose the
+ * invalid modifier in the type and in completions.
+ */
 export type Column<V, F extends ColumnFlags = FreshFlags> = {
   readonly state: ColumnState;
   /** Runtime-only: the codec `.codec()` set. It stays out of `state`, so it never reaches the catalog. */
