@@ -7,7 +7,7 @@ import { withShadowDatabases, type ShadowOptions } from "../shadow/index.ts";
 import { unmodeledBlockers } from "./blockers.ts";
 import { replayInShadow, type ReplayBlockers, type ShadowPlan } from "./replay-in-shadow.ts";
 import { renameInShadow, withRenames } from "./shadow-renames.ts";
-import { leftoverAfter, verifyInShadow } from "./verify.ts";
+import { leftoverAfter, verifyInShadow, type ShadowAfter } from "./verify.ts";
 
 export type ShadowDiffOptions = {
   /** The Dev database, which creates and drops the Shadow and Definition databases. */
@@ -54,23 +54,25 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         await definitionSql(databases.definition, definition.catalog),
       );
       const target = await introspect(databases.definition, tracking);
-      const { catalog, renames } = await renameInShadow(
-        databases.shadow,
-        definition.renames,
-        tracking,
-      );
+      const renamed = await renameInShadow(databases.shadow, definition.renames, tracking);
+      const { catalog, renames } = renamed;
       const result = diff(catalog, target, renames);
+      const finish = async ({ shadow, resolved, leftover }: ShadowAfter): Promise<ShadowDiff> => {
+        // A committed cast can change the Hazard comments without changing the statements.
+        const generated = resolved === undefined ? result : diff(catalog, resolved, renames);
+        const replayBlockers = await finishReplay(options.edited ?? generated.sql);
+        return { ...generated, shadow, leftover, replayBlockers };
+      };
       if (options.edited !== undefined) {
         const after = await leftoverAfter(databases.shadow, options.edited, target, {
           tracking,
           handEdited: true,
         });
-        return { ...result, ...after, replayBlockers: await finishReplay(options.edited) };
+        return finish(after);
       }
       await refuseUnreadIndexes(definition.catalog, target, {
         shadow: databases.shadow,
-        catalog,
-        renames,
+        ...renamed,
       });
       const [refusal] = result.refusals;
       if (refusal !== undefined) {
@@ -81,8 +83,7 @@ export function diffInShadow(options: ShadowDiffOptions): Promise<ShadowDiff> {
         unmodeledBlockers(tx, renames, result.scans),
       );
       if (blockers !== undefined) throw new UnmodeledBlockerError(blockers);
-      const shadow = await verifyInShadow(databases.shadow, result.sql, target, tracking);
-      return { ...result, shadow, replayBlockers: await finishReplay(result.sql) };
+      return finish(await verifyInShadow(databases.shadow, result.sql, target, tracking));
     },
     options.shadowOptions,
   );
