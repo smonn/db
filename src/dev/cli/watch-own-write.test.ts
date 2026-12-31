@@ -7,7 +7,8 @@ import {
   type generateFromCatalog,
   type GenerateResult,
 } from "../generate/index.ts";
-import { readOnlyFiles, useWatchFolders } from "./watch-directories.test-helper.ts";
+import { keepCurrent, readOnlyFiles, useWatchFolders } from "./watch-directories.test-helper.ts";
+import { errorOf } from "./watch.test-helper.ts";
 import type { WatchRun } from "./watch.ts";
 
 const SQL = "select 1;\n";
@@ -130,6 +131,34 @@ describe("watch's own write to current.sql", () => {
 
     expect(generate).toHaveBeenCalledTimes(1);
     expect(runs.map(({ ok }) => ok)).toStrictEqual([false]);
+  });
+
+  it("ignores late events for an overwrite before catch-up failed, then runs on an edit", async () => {
+    writeFileSync(currentPath(), SQL);
+    const generate = vi.fn<typeof generateFromCatalog>(keepCurrent);
+    const { runs } = await folders.start({ fileSystem: disk, generate });
+    await untilRuns(runs, 1);
+
+    generate.mockImplementationOnce(async () => {
+      throw new CatchUpFailedError(new Error("boom"), await write());
+    });
+    await folders.save(folders.app, "definition.ts");
+    await untilRuns(runs, 2);
+    await folders.change(folders.migrations, "current.sql");
+    await folders.change(folders.parent, "migrations");
+
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(runs).toMatchObject([
+      { ok: true, changes: [] },
+      { ok: false, changes: [definitionPath()] },
+    ]);
+    expect(errorOf(runs[1])).toBeInstanceOf(CatchUpFailedError);
+
+    await folders.save(folders.migrations, "current.sql");
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(runs[2]).toMatchObject({ ok: true, changes: [currentPath()] });
   });
 });
 

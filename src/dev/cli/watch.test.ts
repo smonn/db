@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -135,11 +135,17 @@ describe("watch", () => {
     await watching.runAfter(() => project.writeTable("id: c.integer(), name: c.text()"));
     await db.driver.execute("create view public.names as select name from public.widgets");
 
+    const widgets = join(project.dir, "tables/widgets.ts");
+    const before = await stat(widgets, { bigint: true });
     const failed = await watching.runAfter(() => project.writeTable("id: c.integer()"));
 
     expect(errorOf(failed)).toBeInstanceOf(CatchUpFailedError);
-    const count = watching.runs.length;
-    expect(await watching.quiet()).toBe(count);
+    expect(failed.changes).toStrictEqual([widgets]);
+    const count = watching.runs.indexOf(failed) + 1;
+    const after = await watching.quiet();
+    const extra = watching.runs.slice(count);
+    expect({ count: after, extra }).toStrictEqual({ count, extra: [] });
+    expect((await stat(widgets, { bigint: true })).ino).not.toBe(before.ino);
   });
 
   it("skips the event of its own removal of current.sql", async () => {
