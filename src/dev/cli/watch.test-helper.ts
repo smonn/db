@@ -89,17 +89,20 @@ export function useWatchProject(db: TestDatabase): WatchProject {
   };
 }
 
-async function writeWidgets(dir: string, columns: string): Promise<void> {
-  // An in-place write can leave widgets.ts empty for two looks and trigger a second run (#1071).
-  const path = join(dir, "tables/widgets.ts");
+async function writeModule(path: string, source: string): Promise<void> {
+  // An in-place write can leave a module empty for two looks and trigger a second run (#1071).
   const staged = `${path}.tmp`;
-  await writeFile(
-    staged,
+  await writeFile(staged, source);
+  await rename(staged, path);
+}
+
+function writeWidgets(dir: string, columns: string): Promise<void> {
+  return writeModule(
+    join(dir, "tables/widgets.ts"),
     `import { defineTable } from ${RUNTIME};
 export const widgets = defineTable((c) => ({ ${columns} }));
 `,
   );
-  await rename(staged, path);
 }
 
 async function writeProject(dir: string): Promise<void> {
