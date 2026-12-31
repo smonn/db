@@ -21,13 +21,14 @@ beforeEach(async () => {
 
 describe("verifyInShadow", () => {
   it("applies the SQL and passes when the Shadow then matches the Definition", async () => {
-    await verifyInShadow(
+    const after = await verifyInShadow(
       db.driver,
       "create table public.users (id text not null);",
       definition(),
       tracking,
     );
 
+    expect(after.resolved).toBeUndefined();
     expect(
       (await db.driver.query("select from information_schema.tables where table_name = 'users'"))
         .rows,

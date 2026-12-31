@@ -11,7 +11,7 @@ import type { Expr } from "./expr.ts";
 import { assertColumns, cellOf, has, returning } from "./clauses.ts";
 import type { ConflictRef, ConflictRefs, TargetCheck } from "./conflict-target.ts";
 import { onConflict, type ConflictStatement, type OnConflict } from "./on-conflict.ts";
-import { columnIdentifier, type Classes } from "./refs.ts";
+import { columnIdentifier, type Classes, type ComparableClasses } from "./refs.ts";
 import { assertRegistered, brand, unfinished, type Many } from "./statement.ts";
 
 type WritableKeys<T extends Table> = Exclude<keyof Row<T>, GeneratedKeys<T>>;
@@ -45,10 +45,10 @@ export type NewRow<T extends Table> = {
 export type InsertStatement<
   T,
   Marker = unknown,
-  C extends Classes<T> = Classes<T>,
+  C extends Classes<T> = ComparableClasses<T>,
   U extends KeySet = never,
   A = never,
-> = ConflictStatement<T, Marker> & {
+> = ConflictStatement<T, Marker, C> & {
   /**
    * Resolves a conflict on a key the Definition declares: the callback lists its columns, in any
    * order, and `doNothing()` or `doUpdate(...)` follows. A key only a partial unique index backs
@@ -112,7 +112,7 @@ function check(table: Table, rows: readonly Record<string, unknown>[]): void {
 export type InsertNeedsValues<
   T,
   N,
-  C extends Classes<T> = Classes<T>,
+  C extends Classes<T> = ComparableClasses<T>,
   U extends KeySet = never,
   A = never,
 > = {

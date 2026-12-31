@@ -7,6 +7,7 @@ import {
   qualifiedColumn,
   refsOf,
   sourceOf,
+  type Classes,
   type Orderable,
   type Refs,
   type Selected,
@@ -79,12 +80,12 @@ export function renderOutput([alias, source]: Output): Fragment {
 }
 
 /** Appends `returning` to the statement `body` builds, and decodes each row the picked columns return. */
-export function returning<R, S extends Selection>(
+export function returning<R, C extends Classes<R>, S extends Selection>(
   table: Table,
-  pick: (columns: Refs<R>) => S,
+  pick: (columns: Refs<R, C>) => S,
   body: () => Fragment,
 ): Query<Selected<S>> {
-  const outputs = outputsOf("returning", pick(refsOf(table)));
+  const outputs = outputsOf("returning", pick(refsOf<R, C>(table)));
   if (outputs.length === 0) throw new Error("returning needs at least one column");
   return withDecoder(
     brand<Query<Selected<S>>>({

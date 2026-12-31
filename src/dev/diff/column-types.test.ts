@@ -23,6 +23,7 @@ const allTypes = defineTable((c) => ({
   date: c.date(),
   timestamp: c.timestamp(),
   timestamptz: c.timestamptz(),
+  json: c.json(),
   jsonb: c.jsonb(),
   bytea: c.bytea().notNull(),
 }));
@@ -59,6 +60,7 @@ create table "types"."everything" (
   "date" date,
   "timestamp" timestamp without time zone,
   "timestamptz" timestamp with time zone,
+  "json" json,
   "jsonb" jsonb,
   "bytea" bytea not null
 );
@@ -72,7 +74,7 @@ create table "types"."everything" (
     expect(added).toContain(
       `alter table "types"."everything" add column "timestamptz" timestamp with time zone;`,
     );
-    expect(added.match(/add column/gu)).toHaveLength(17);
+    expect(added.match(/add column/gu)).toHaveLength(18);
   });
 
   it("applies to Postgres and introspects back with no remaining diff", async () => {

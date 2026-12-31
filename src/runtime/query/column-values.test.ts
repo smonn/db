@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 import { defineDatabase, defineTable } from "../definition/index.ts";
 import { from, insert, update, type Client } from "./index.ts";
-import { cases, checkTypes, type Case } from "./column-cases.test-helper.ts";
+import { cases, checkTypes, type Case, type Comparable } from "./column-cases.test-helper.ts";
 import {
+  comparablePairs,
   expectedRightsByLeft,
   pairs,
+  selectSamples,
   tables,
   useColumnFixture,
   type SampleTable,
@@ -39,17 +41,8 @@ async function writesFor(client: Client, writes: SampleTable, { low, high }: Cas
 }
 
 async function readsFor(client: Client, samples: SampleTable, kind: Case) {
-  const rows = await client.all(
-    from(samples)
-      .orderBy((r) => [r.a.asc(), r.id.asc()])
-      .select((r) => ({ id: r.id, v: r.a })),
-  );
-  expect(rows).toStrictEqual([
-    { id: 2, v: kind.low },
-    { id: 1, v: kind.high },
-    { id: 4, v: kind.high },
-    { id: 3, v: null },
-  ]);
+  const { statement, rows } = selectSamples(kind);
+  expect(await client.all(statement)).toStrictEqual(rows);
   await Promise.all(
     predicates(kind).map(async ([use, match, ids]) => {
       const selected = from(samples)
@@ -97,7 +90,7 @@ it("registers every ordered pair in each SQL class", () => {
   expect(rightsByLeft).toStrictEqual(expectedRightsByLeft());
 });
 
-function comparisons(samples: SampleTable) {
+function comparisons(samples: SampleTable<Comparable>) {
   return {
     equal: () =>
       from(samples)
@@ -128,13 +121,16 @@ const accepted = pairs.filter((pair) => !pair.refused);
 const error =
   "Postgres compares an enum, a domain over one, or an array only with the identical type";
 
-it.each(refused)("rejects $left.key with $right.key during construction", ({ left, right }) => {
-  const { samples } = tables(left, right);
-  const { equal, less, join } = comparisons(samples);
-  expect(join).toThrow(error);
-  expect(equal).toThrow(error);
-  expect(less).toThrow(error);
-});
+it.each(comparablePairs.filter((pair) => pair.refused))(
+  "rejects $left.key with $right.key during construction",
+  ({ left, right }) => {
+    const { samples } = tables(left, right);
+    const { equal, less, join } = comparisons(samples);
+    expect(join).toThrow(error);
+    expect(equal).toThrow(error);
+    expect(less).toThrow(error);
+  },
+);
 
 it.each(refused.filter((pair) => pair.assign))(
   "rejects assigning $right.key to $left.key",
@@ -144,23 +140,26 @@ it.each(refused.filter((pair) => pair.assign))(
   },
 );
 
-it.concurrent.each(accepted)("runs $left.key with $right.key", async ({ left, right }) => {
-  const { samples } = tables(left, right);
-  const { equal, less, join } = comparisons(samples);
-  await Promise.all(
-    clients.map(async ({ client }) => {
-      expect(await client.all(equal())).toStrictEqual([{ id: 1 }]);
-      expect(await client.all(less())).toStrictEqual([{ id: 2 }]);
-      expect(await client.all(join())).toStrictEqual([
-        { id: 1, other: 1 },
-        { id: 1, other: 2 },
-        { id: 2, other: 4 },
-        { id: 4, other: 1 },
-        { id: 4, other: 2 },
-      ]);
-    }),
-  );
-});
+it.concurrent.each(comparablePairs.filter((pair) => !pair.refused))(
+  "runs $left.key with $right.key",
+  async ({ left, right }) => {
+    const { samples } = tables(left, right);
+    const { equal, less, join } = comparisons(samples);
+    await Promise.all(
+      clients.map(async ({ client }) => {
+        expect(await client.all(equal())).toStrictEqual([{ id: 1 }]);
+        expect(await client.all(less())).toStrictEqual([{ id: 2 }]);
+        expect(await client.all(join())).toStrictEqual([
+          { id: 1, other: 1 },
+          { id: 1, other: 2 },
+          { id: 2, other: 4 },
+          { id: 4, other: 1 },
+          { id: 4, other: 2 },
+        ]);
+      }),
+    );
+  },
+);
 
 it.concurrent.each(accepted.filter((pair) => pair.assign))(
   "assigns $right.key to $left.key",

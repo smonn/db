@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -89,8 +89,15 @@ export function useWatchProject(db: TestDatabase): WatchProject {
   };
 }
 
+export async function writeModule(path: string, source: string): Promise<void> {
+  // An in-place write can leave a module empty for two looks and trigger a second run (#1071).
+  const staged = `${path}.tmp`;
+  await writeFile(staged, source);
+  await rename(staged, path);
+}
+
 function writeWidgets(dir: string, columns: string): Promise<void> {
-  return writeFile(
+  return writeModule(
     join(dir, "tables/widgets.ts"),
     `import { defineTable } from ${RUNTIME};
 export const widgets = defineTable((c) => ({ ${columns} }));

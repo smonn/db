@@ -192,17 +192,16 @@ async function applyWithMarkers<T>(
   }
 }
 
-/**
- * Says the Dev database was left as it was, and names `reset`, which a blocker's own hint names
- * after the Dev fix. A blocker stays an `UnmodeledBlockerError`, so `--json` reports its code.
- */
+/** A blocker stays an `UnmodeledBlockerError`, so `--json` reports its code. */
 function failedCatchUp(error: unknown): Error {
   const prefix = "the Dev database didn't catch up, so it was left as it was: ";
   if (error instanceof UnmodeledBlockerError) {
     return new UnmodeledBlockerError(`${prefix}${error.message}`);
   }
   const message = error instanceof Error ? error.message : String(error);
-  return new Error(`${prefix}${message}; run smonndb reset to rebuild it from the files`, {
-    cause: error,
-  });
+  const hint =
+    error instanceof Error && (error as Error & { code?: unknown }).code === "55P04"
+      ? "\nAdd the label without using it yet and keep the old default. Run smonndb generate, then change the default to the new label and run smonndb generate again."
+      : "; run smonndb reset to rebuild it from the files";
+  return new Error(`${prefix}${message}${hint}`, { cause: error });
 }

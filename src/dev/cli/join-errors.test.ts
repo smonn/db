@@ -43,7 +43,7 @@ describe("Join type errors", () => {
       `error TS2339: Property 'innerJoin' does not exist on type 'JoinedQuery<${JOINED}, Selected<{ id: ColumnRef<number, "number">; }>>'.`,
       `error TS2339: Property 'leftJoin' does not exist on type 'SelectQuery<{ id: number; token: string; }, Selected<{ id: ColumnRef<number, "number">; }>, { id: "number"; token: "uuid"; }>'.`,
       `error TS2554: Expected 2 arguments, but got 1.`,
-      `error TS2345: Argument of type 'ColumnRef<string, "text">' is not assignable to parameter of type 'string | ColumnOperand<"uuid">'.`,
+      `error TS2345: Argument of type 'ColumnRef<string, "text">' is not assignable to parameter of type 'ColumnOperand<"uuid", string> | ComparisonValue<string>'.`,
       `error TS2339: Property 'isNull' does not exist on type 'ColumnRef<string, "text">'.`,
       `error TS2345: Argument of type '(u: any, p: any, x: any) => any' is not assignable to parameter of type '(refs_0: Refs<${USERS}>, refs_1: Refs<${POSTS}>) => Expr<boolean | null>'.`,
       `error TS7006: Parameter 'u' implicitly has an 'any' type.`,

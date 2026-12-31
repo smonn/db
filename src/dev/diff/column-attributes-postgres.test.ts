@@ -3,6 +3,7 @@ import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-h
 import { introspect } from "../introspect/index.ts";
 import { bareDiff as diff } from "./bare-sql.test-helper.ts";
 import { always, byDefault, table } from "./column-attributes.test-helper.ts";
+import { diff as diffWithHazards } from "./diff.ts";
 
 const db = useTestDatabase();
 
@@ -11,6 +12,28 @@ beforeEach(async () => {
 });
 
 describe("against Postgres", () => {
+  it("updates rewrite Hazards but leaves defaults alone after ALTER FUNCTION", async () => {
+    await db.driver.execute(`
+      create function f() returns integer language sql stable as 'select 1';
+      create domain d as integer default f();
+      create table t (id integer)`);
+    const original = await introspect(db.driver);
+    await db.driver.execute("alter table t add a integer default f(), add b d");
+    const stable = await introspect(db.driver);
+
+    await db.driver.execute("alter function f() volatile");
+    const volatile = await introspect(db.driver);
+
+    expect(diffWithHazards(stable, volatile).sql).toBe("");
+    expect(diffWithHazards(original, stable).hazards).toStrictEqual([]);
+    expect(diffWithHazards(original, volatile).hazards.map(({ kind }) => kind)).toStrictEqual([
+      "rewrite",
+      "access_exclusive_lock",
+      "rewrite",
+      "access_exclusive_lock",
+    ]);
+  });
+
   it("creates a table with every attribute and introspects back with no remaining diff", async () => {
     const wanted = table({
       id: { type: "integer", notNull: true, identity: always },

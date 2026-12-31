@@ -2,7 +2,7 @@ import type { Columns } from "./column.ts";
 import type { CheckedForeignKeys, ForeignKeyEntries } from "./foreign-key-entries.ts";
 import type { IndexEntry } from "./index-entries.ts";
 import type { SqlExpression } from "./index-expressions.ts";
-import type { ColumnRefs, OwnRef, Ref } from "./refs.ts";
+import type { ColumnRefs, KeyRef, OwnRef, Ref } from "./refs.ts";
 
 type KeyedColumns<C extends Columns> = {
   [Name in keyof C & string]: C[Name]["~types"]["primaryKey"] extends true ? Name : never;
@@ -16,7 +16,7 @@ type IsUnion<T, U = T> = [T] extends [never]
       : true
     : never;
 
-type KeyRefs<C extends Columns> = readonly [OwnRef<C>, OwnRef<C>, ...OwnRef<C>[]];
+type KeyRefs<C extends Columns> = readonly [KeyRef<C>, KeyRef<C>, ...KeyRef<C>[]];
 
 /** A composite key's columns, or its columns and the constraint name that replaces the derived one. */
 type KeyEntry<C extends Columns> =
@@ -69,7 +69,7 @@ type TableExtras<C extends Columns> = GeneratedEntry<C> & {
   readonly unique?: readonly UniqueEntry<C>[];
   readonly foreignKeys?: ForeignKeyEntries<C>;
   /** The empty tuple makes TypeScript infer a tuple, so two partial indexes on one column set stay apart. */
-  readonly indexes?: readonly [] | readonly IndexEntry<OwnRef<C>>[];
+  readonly indexes?: readonly [] | readonly IndexEntry<KeyRef<C>, OwnRef<C>>[];
 } & ([KeyedColumns<C>] extends [never]
     ? { readonly primaryKey?: KeyEntry<C> }
     : { readonly primaryKey?: never });

@@ -59,6 +59,18 @@ const bytea: ValueType<Uint8Array> = {
 
 type ArrayType<T> = ValueType<ArrayValue<T>>;
 
+const arrayParamPositions = new WeakMap<readonly unknown[], number>();
+
+export function withArrayParamPosition(
+  value: readonly unknown[],
+  position: number,
+): readonly unknown[] {
+  // A distinct array identity lets one value fill several params, even in overlapping queries.
+  const param = new Proxy(value, {});
+  arrayParamPositions.set(param, position);
+  return param;
+}
+
 // Array text a query layer already wrote passes through; a JS array is written here, once
 // Postgres has typed the param it fills. postgres.js loads only the array types a database adds, so
 // these stay in place for every built-in array.
@@ -70,8 +82,16 @@ function arrayType<T>(
   return {
     to: oids[0],
     from: [...oids],
-    serialize: (value: readonly unknown[] | string) =>
-      typeof value === "string" ? value : formatArrayLiteral(value, formatElement, delimiter),
+    serialize: (value: readonly unknown[] | string) => {
+      if (typeof value === "string") return value;
+      try {
+        return formatArrayLiteral(value, formatElement, delimiter);
+      } catch (cause) {
+        const position = arrayParamPositions.get(value);
+        if (position === undefined) throw cause;
+        throw new Error(`Param $${position}: ${String(cause)}`, { cause });
+      }
+    },
     parse: (text: string) => parseArrayLiteral(text, parseElement, delimiter),
   };
 }

@@ -126,7 +126,7 @@ export const HANDLING: HandlingTable<Fact> = {
     replacedOnChange: false,
     alter: (before, after, catalogs) =>
       // A retyped column's default was dropped first, whether or not it changed.
-      arePayloadsEqual(before.payload, after.payload) && !retyped(after.parent, catalogs)
+      before.payload.expression === after.payload.expression && !retyped(after.parent, catalogs)
         ? []
         : [{ kind: "set default", fact: after }],
     columnsNamed: () => [],
