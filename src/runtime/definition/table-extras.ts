@@ -100,17 +100,32 @@ declare const uninferred: unique symbol;
  */
 export type UninferredColumns = Columns & { readonly [uninferred]: true };
 
-/**
- * In the first inference pass any object fits, and the full check runs once `C` is known.
- */
-export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [UninferredColumns]
-  ? [extras?: (t: ColumnRefs<C>) => object]
-  : [GeneratedColumns<C>] extends [never]
-    ? [extras?: (t: ColumnRefs<C>) => Checked<C, Args>]
-    : [] | [extras: (t: ColumnRefs<C>) => Checked<C, Args>];
+// Wait for a tuple before checking for omission. With predeclared columns, TypeScript
+// can check a conditional callback against the required signature while inferring its
+// parameter, so it reports the undefined branch before we can give the hint.
+type GeneratedCallback<C extends Columns, Args> = [GeneratedColumns<C>] extends [never]
+  ? "optional"
+  : [Args] extends [[unknown?]]
+    ? [Args] extends [[(t: never) => unknown]]
+      ? "required"
+      : "missing"
+    : "required";
 
-type Checked<C extends Columns, Args> = TableExtras<C> &
-  CheckedForeignKeys<C, Args> &
+// Explicit undefined preserves the callback's inferred return under exactOptionalPropertyTypes.
+type OptionalExtras<C extends Columns, Result> = [
+  extras?: ((t: ColumnRefs<C>) => Result) | undefined,
+];
+
+/** A required callback points errors at its return value instead of the whole argument list. */
+export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [UninferredColumns]
+  ? OptionalExtras<C, object>
+  : GeneratedCallback<C, Args> extends "required"
+    ? [extras: (t: ColumnRefs<C>) => Checked<C, Args>]
+    : OptionalExtras<C, Checked<C, Args>>;
+
+type Checked<C extends Columns, Args> = TableExtras<C> & {
+  readonly [uninferred]?: never;
+} & CheckedForeignKeys<C, Args> &
   CheckedGenerated<C, Args> &
   CheckedExtraKeys<Args>;
 
@@ -151,6 +166,14 @@ export type KeySet = readonly [columns: string, partial: false | string];
 
 type ReturnOf<Args extends unknown[]> = Args extends [(t: never) => infer R] ? R : unknown;
 
+// The fallback Checked type has an optional primaryKey even when the caller supplied none.
+// Check possible callbacks for misuse. Only definite callbacks supply conflict targets.
+type PossibleExtras<Callback> = Callback extends (t: never) => infer R
+  ? typeof uninferred extends DeclaredKeys<R>
+    ? never
+    : R
+  : never;
+
 type EntryOf<Extras, K extends PropertyKey> = Extras extends unknown
   ? K extends keyof Extras
     ? Extras[K]
@@ -177,19 +200,16 @@ type KeyEntryProblem<C extends Columns, Extras> = FirstProblem<
   `Remove ${KeyLabel<ExtraEntryKeys<UniqueListEntry<EntryOf<Extras, "unique">>, UniqueEntry<C>>>} from the table's unique entry`
 >;
 
-type MissingGeneratedProblem<C extends Columns, Args extends unknown[]> = [Args] extends [
-  [undefined?],
-]
-  ? [GeneratedColumns<C>] extends [never]
-    ? never
-    : "Add the generated expressions in defineTable's second callback"
-  : never;
+type MissingGeneratedProblem<C extends Columns, Args> =
+  GeneratedCallback<C, Args> extends "missing"
+    ? "Add the generated expressions in defineTable's second callback"
+    : never;
 
 /** Checked after inference so the call's expected parameter prints the instruction. */
 export type CheckedDefinition<C extends Columns, Args extends unknown[]> = FirstProblem<
-  PrimaryKeyProblem<C, ReturnOf<Args>>,
+  PrimaryKeyProblem<C, PossibleExtras<Args[0]>>,
   FirstProblem<
-    KeyEntryProblem<C, ReturnOf<Args>>,
+    KeyEntryProblem<C, PossibleExtras<Args[0]>>,
     FirstProblem<MissingGeneratedProblem<C, Args>, unknown>
   >
 >;
