@@ -4,16 +4,33 @@ import {
   defineDatabase,
   defineTable,
   type BaseFactories,
+  type SqlClass,
   type Table,
 } from "../definition/index.ts";
-import { createClient, update, type Client } from "./index.ts";
-import { cases, domains, mood, type Case } from "./column-cases.test-helper.ts";
+import { createClient, from, update, type Client, type Query } from "./index.ts";
+import {
+  cases,
+  domains,
+  hasComparison,
+  mood,
+  type Case,
+  type Comparable,
+} from "./column-cases.test-helper.ts";
 
 type Id = ReturnType<ReturnType<BaseFactories["integer"]>["primaryKey"]>;
-type Named = ReturnType<Case["column"]["name"]>;
-export type SampleTable = Table<{ id: Id; a: Named; b: Named }, "id", readonly ["id", false]>;
+type Named<S extends SqlClass> = ReturnType<Case<S>["column"]["name"]>;
+export type SampleTable<S extends SqlClass = SqlClass> = Table<
+  { id: Id; a: Named<S>; b: Named<S> },
+  "id",
+  readonly ["id", false]
+>;
 
-type Pair = { left: Case; right: Case; assign: boolean; refused: boolean };
+type Pair<S extends SqlClass = SqlClass> = {
+  left: Case<S>;
+  right: Case<S>;
+  assign: boolean;
+  refused: boolean;
+};
 
 export const pairs: readonly Pair[] = cases.flatMap((left) =>
   cases
@@ -26,6 +43,10 @@ export const pairs: readonly Pair[] = cases.flatMap((left) =>
     })),
 );
 
+export const comparablePairs: readonly Pair<Comparable>[] = pairs.filter(
+  (pair): pair is Pair<Comparable> => hasComparison(pair.left) && hasComparison(pair.right),
+);
+
 export function expectedRightsByLeft(): Map<string, string[]> {
   const expected = new Map<string, string[]>();
   for (const members of Map.groupBy(cases, ({ group }) => group).values()) {
@@ -36,7 +57,10 @@ export function expectedRightsByLeft(): Map<string, string[]> {
 }
 
 // Expose just the two columns under test. Each has a twin so even a same-kind pair reads two columns.
-export function tables(left: Case, right: Case): { samples: SampleTable; writes: SampleTable } {
+export function tables<S extends SqlClass>(
+  left: Case<S>,
+  right: Case<S>,
+): { samples: SampleTable<S>; writes: SampleTable<S> } {
   const table = () =>
     defineTable((c) => ({
       id: c.integer().primaryKey(),
@@ -44,6 +68,32 @@ export function tables(left: Case, right: Case): { samples: SampleTable; writes:
       b: right.column.name(`other_${right.key}`),
     }));
   return defineDatabase({ public: { mood, ...domains, samples: table(), writes: table() } }).public;
+}
+
+type SampleRow = { id: number; v: unknown };
+
+export function selectSamples(kind: Case): {
+  statement: Query<SampleRow>;
+  rows: SampleRow[];
+} {
+  const one = { id: 1, v: kind.high };
+  const two = { id: 2, v: kind.low };
+  const three = { id: 3, v: null };
+  const four = { id: 4, v: kind.high };
+  if (hasComparison(kind)) {
+    return {
+      statement: from(tables(kind, kind).samples)
+        .orderBy((r) => [r.a.asc(), r.id.asc()])
+        .select((r) => ({ id: r.id, v: r.a })),
+      rows: [two, one, four, three],
+    };
+  }
+  return {
+    statement: from(tables(kind, kind).samples)
+      .orderBy((r) => r.id.asc())
+      .select((r) => ({ id: r.id, v: r.a })),
+    rows: [one, two, three, four],
+  };
 }
 
 const columns = cases.flatMap(({ key, type }) => [`"${key}" ${type}`, `"other_${key}" ${type}`]);

@@ -8,9 +8,14 @@ export type ScalarClass =
   | "boolean"
   | "uuid"
   | "time"
+  | "json"
   | "jsonb"
   | "bytea"
   | "enum";
 
 /** A column's SQL type class: its base's, with `[]` after `.array()`. */
 export type SqlClass = ScalarClass | `${ScalarClass}[]`;
+
+/** Array comparisons need the element's operators. Domains carry their base class. */
+export type JsonClass = "json" | "json[]";
+export type ComparableClass = Exclude<SqlClass, JsonClass>;

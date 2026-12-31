@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
-import { defineDatabase, defineTable } from "../definition/index.ts";
-import { createClient, from } from "./index.ts";
+import { defineDatabase, defineDomain, defineTable } from "../definition/index.ts";
+import {
+  createClient,
+  deleteFrom,
+  from,
+  insert as insertInto,
+  update,
+  type ColumnRef,
+  type Predicate,
+} from "./index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
 
 const testDatabase = useTestDatabase();
@@ -199,4 +207,89 @@ describe("every column type through the postgres-js driver", () => {
 
     expect(rows).toStrictEqual([{ id: 5 }]);
   });
+});
+
+it("keeps column classes in returning callbacks", () => {
+  type Document = { z: number; a: number };
+  const { documents } = defineDatabase({
+    public: {
+      documents: defineTable((c) => ({ id: c.integer().primaryKey(), value: c.json<Document>() })),
+    },
+  }).public;
+  const fields = (r: {
+    id: ColumnRef<number, "number">;
+    value: ColumnRef<Document | null, "json">;
+  }) => ({ matched: r.id.eq(1), value: r.value });
+
+  const added = insertInto(documents).values({ id: 1, value: { z: 1, a: 2 } });
+  expect(added.returning(fields).toSql()).toStrictEqual({
+    text: 'insert into "public"."documents" ("id", "value") values ($1, $2::text::json) returning "id" = $3 as "matched", "value"',
+    params: [1, '{"z":1,"a":2}', 1],
+  });
+  expect(
+    added
+      .onConflict((r) => [r.id])
+      .doNothing()
+      .returning(fields)
+      .toSql().text,
+  ).toContain('do nothing returning "id" = $3 as "matched", "value"');
+  expect(update(documents).set({ value: null }).allRows().returning(fields).toSql().text).toContain(
+    'returning "id" = $2 as "matched", "value"',
+  );
+  expect(deleteFrom(documents).allRows().returning(fields).toSql().text).toContain(
+    'returning "id" = $1 as "matched", "value"',
+  );
+});
+
+it("casts the array literal for a domain over json through the base array type", () => {
+  const payload = defineDomain((c) => c.json<boolean | number[]>());
+  const { documents } = defineDatabase({
+    public: { payload, documents: defineTable((c) => ({ values: c.domain(payload).array() })) },
+  }).public;
+
+  expect(
+    insertInto(documents)
+      .values({ values: [false, null, [1, 2]] })
+      .toSql(),
+  ).toStrictEqual({
+    text: 'insert into "public"."documents" ("values") values ($1::text::json[])',
+    params: ['{"false",NULL,"[1,2]"}'],
+  });
+});
+
+it("checks jsonb object literals and still accepts generic comparison values", () => {
+  type Document = { name: string; age?: number };
+  expectTypeOf((jsonb: ColumnRef<Document, "jsonb">, json: ColumnRef<Document, "json">) => {
+    // @ts-expect-error -- The optional field is age.
+    jsonb.eq({ name: "a", agee: 3 });
+    // @ts-expect-error -- The ref's name also fits Document, but json has no equality operator.
+    jsonb.eq(json);
+    return jsonb.eq({ name: "a", age: 3 });
+  }).returns.toExtend<Predicate>();
+  expectTypeOf((jsonb: ColumnRef<Partial<Document>, "jsonb">) => {
+    // @ts-expect-error -- An all-optional document still has known keys.
+    return jsonb.eq({ name: "a", agee: 3 });
+  }).returns.toExtend<Predicate>();
+  expectTypeOf(<V>(ref: ColumnRef<V, "text">, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf(<V>(ref: ColumnRef<V>, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf(<V, S extends "number" | "text">(ref: ColumnRef<V, S>, value: NonNullable<V>) =>
+    ref.eq(value),
+  ).returns.toExtend<Predicate>();
+});
+
+it("refuses a json column as an operand of an untyped jsonb comparison", () => {
+  expectTypeOf((json: ColumnRef<unknown, "json">, jsonb: ColumnRef<unknown, "jsonb">) => {
+    // @ts-expect-error -- Postgres has no comparison operator between json and jsonb.
+    return jsonb.eq(json);
+  }).returns.toExtend<Predicate>();
+  expectTypeOf((jsonb: ColumnRef<unknown, "jsonb">) =>
+    jsonb.eq({ "~class": "json" } as const),
+  ).returns.toExtend<Predicate>();
+  expectTypeOf((jsonb: ColumnRef<object, "jsonb">) =>
+    jsonb.eq({ name: "a" }),
+  ).returns.toExtend<Predicate>();
 });

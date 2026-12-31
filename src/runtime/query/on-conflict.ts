@@ -13,6 +13,7 @@ import {
   renderQualified,
   sourceOf,
   type Classes,
+  type ComparableClasses,
   type Refs,
   type Selected,
   type Selection,
@@ -20,14 +21,18 @@ import {
 import { brand, unfinished, type Maybe, type Query, type Statement } from "./statement.ts";
 
 /** An insert with its conflict action, which takes no second `onConflict`. */
-export type ConflictStatement<T, Marker = unknown> = Statement & {
+export type ConflictStatement<
+  T,
+  Marker = unknown,
+  C extends Classes<T> = ComparableClasses<T>,
+> = Statement & {
   /** Type-only: without `returning`, only `client.run` takes it. */
   readonly "~returns": "count";
   /**
    * The keys of the returned object name the output columns, read from the rows inserted or
    * updated, so a skipped row returns none. Each value is a column or an Expr.
    */
-  returning<S extends Selection>(pick: (columns: Refs<T>) => S): Query<Selected<S>> & Marker;
+  returning<S extends Selection>(pick: (columns: Refs<T, C>) => S): Query<Selected<S>> & Marker;
 };
 
 /** A ref to a column holding `V` of SQL type class `S`; the optional brand lets NOT NULL fit nullable. */
@@ -35,7 +40,8 @@ type ColumnOf<V, S> = { readonly "~value"?: V; readonly "~class": S };
 
 export type FilteredConflictUpdate<T, C extends Classes<T>, Marker = unknown> = ConflictStatement<
   T,
-  Marker & Maybe
+  Marker & Maybe,
+  C
 > & {
   /** Combines with the earlier `where` using `and`. */
   where(
@@ -45,7 +51,8 @@ export type FilteredConflictUpdate<T, C extends Classes<T>, Marker = unknown> = 
 
 export type ConflictUpdate<T, C extends Classes<T>, Marker = unknown> = ConflictStatement<
   T,
-  Marker
+  Marker,
+  C
 > & {
   /**
    * Updates a conflicting row only where this holds, so a row may be skipped. `existing` is the
@@ -62,7 +69,7 @@ export type ConflictUpdate<T, C extends Classes<T>, Marker = unknown> = Conflict
  */
 export type OnConflict<T, C extends Classes<T>, A, Marker = unknown> = {
   /** Skips a row whose key is taken, so it returns none. */
-  doNothing(): ConflictStatement<T, Marker & Maybe>;
+  doNothing(): ConflictStatement<T, Marker & Maybe, C>;
   /**
    * Updates the row whose key is taken, under `set`'s rules: a value is a value of the column's
    * type, a column of the same type and class, such as `excluded.name`, or an Expr of that type,
@@ -106,8 +113,11 @@ function assignmentOf<T, C extends Classes<T>>(
   return () => columnSql(source);
 }
 
-function conflictStatement<T>(table: Table, body: () => Fragment): ConflictStatement<T> {
-  return brand<ConflictStatement<T>>({
+function conflictStatement<T, C extends Classes<T>>(
+  table: Table,
+  body: () => Fragment,
+): ConflictStatement<T, unknown, C> {
+  return brand<ConflictStatement<T, unknown, C>>({
     returning(pick) {
       return returning(table, pick, body);
     },
@@ -129,8 +139,8 @@ function filteredUpdate<T, C extends Classes<T>>(
     throw new Error("doUpdate.where callback must return a predicate");
   }
   const action = () => fragment`do update set ${set()} where ${predicate["~expr"]()}`;
-  const parts: ConflictStatement<T> & Pick<FilteredConflictUpdate<T, C>, "where"> = {
-    ...conflictStatement<T>(table, clause(action)),
+  const parts: ConflictStatement<T, unknown, C> & Pick<FilteredConflictUpdate<T, C>, "where"> = {
+    ...conflictStatement<T, C>(table, clause(action)),
     where(pick) {
       const next: Expr<boolean | null> | undefined = pick(...rows);
       return filteredUpdate(
@@ -142,7 +152,7 @@ function filteredUpdate<T, C extends Classes<T>>(
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The marker exists only in types.
-  return brand<ConflictStatement<T>>(parts) as FilteredConflictUpdate<T, C>;
+  return brand<ConflictStatement<T, unknown, C>>(parts) as FilteredConflictUpdate<T, C>;
 }
 
 function conflictUpdate<T, C extends Classes<T>>(
@@ -163,7 +173,7 @@ function conflictUpdate<T, C extends Classes<T>>(
       fragment`, `,
     );
   return brand<ConflictUpdate<T, C>>({
-    ...conflictStatement<T>(
+    ...conflictStatement<T, C>(
       table,
       clause(() => fragment`do update set ${set()}`),
     ),
@@ -192,10 +202,10 @@ export function onConflict<T, C extends Classes<T>, A>(
   const parts: OnConflict<T, C, A> & Pick<Statement, "toSql"> = {
     doNothing() {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The marker exists only in types.
-      return conflictStatement<T>(
+      return conflictStatement<T, C>(
         table,
         clause(() => fragment`do nothing`),
-      ) as ConflictStatement<T, Maybe>;
+      ) as ConflictStatement<T, Maybe, C>;
     },
     doUpdate(set) {
       const values: object | null | undefined = set(...rows);

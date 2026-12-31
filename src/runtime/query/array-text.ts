@@ -17,6 +17,10 @@ export function elementSqlType(column: Column): string {
   return (domainType === undefined ? sqlType : domainType.base.sqlType).replace(/\(.*/u, "");
 }
 
+export function isJsonType(type: string): type is "json" | "jsonb" {
+  return type === "json" || type === "jsonb";
+}
+
 function arrayWriteFailure(table: Table, column: string, cause: unknown): Error {
   const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
   return new Error(`Can't write the array in column ${quoteIdentifier(column)} of ${where}`, {
@@ -24,7 +28,7 @@ function arrayWriteFailure(table: Table, column: string, cause: unknown): Error 
   });
 }
 
-// Postgres infers the array type from the column (ADR-0023). Stringify jsonb elements first
+// Postgres infers the array type from the column (ADR-0023). Stringify JSON elements first
 // so a nested JS array stays one element.
 export function arrayText(
   table: Table,
@@ -32,10 +36,10 @@ export function arrayText(
   definition: Column,
   value: readonly unknown[],
 ): string {
-  const jsonb = elementSqlType(definition) === "jsonb";
+  const json = isJsonType(elementSqlType(definition));
   try {
     return formatArrayLiteral(
-      jsonb ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+      json ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
     );
   } catch (error) {
     throw arrayWriteFailure(table, column, error);
@@ -43,6 +47,7 @@ export function arrayText(
 }
 
 const asText = (text: string): string => text;
+const parseJson = (text: string): unknown => JSON.parse(text);
 
 const parsers: Readonly<Record<string, (text: string) => unknown>> = {
   smallint: Number,
@@ -54,7 +59,8 @@ const parsers: Readonly<Record<string, (text: string) => unknown>> = {
   date: parseDate,
   timestamp: parseTimestamp,
   timestamptz: parseTimestamp,
-  jsonb: (text): unknown => JSON.parse(text),
+  json: parseJson,
+  jsonb: parseJson,
   bytea: parseBytea,
 };
 

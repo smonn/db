@@ -52,7 +52,7 @@ describe("Upsert type errors", () => {
     const ROW =
       '{ id: number; sku: string; a: string | null; b: string | null; mood: "happy" | "sad" | null; }';
     const CLASSES = '{ id: "number"; sku: "text"; a: "text"; b: "text"; mood: "enum"; }';
-    const TO_ONE = `error TS2345: Argument of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, SqlClass>; }>; } & Maybe' is not assignable to parameter of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, SqlClass>; }>; } & { readonly "~many"?: never; readonly "~maybe"?: never; }'.`;
+    const TO_ONE = `error TS2345: Argument of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, "number">; }>; } & Maybe' is not assignable to parameter of type 'Statement & { readonly "~returns": "rows"; readonly "~row": Selected<{ id: ColumnRef<number, "number">; }>; } & { readonly "~many"?: never; readonly "~maybe"?: never; }'.`;
     const SKU = `'string | ColumnOf<string, "text"> | Expr<string> | undefined'`;
     const errors = await typeErrors(UPSERT_FIXTURE);
     expect(errors).toEqual([
@@ -67,7 +67,7 @@ describe("Upsert type errors", () => {
       `error TS2322: Type 'number' is not assignable to type ${SKU}.`,
       `error TS2322: Type 'ColumnRef<string | null, "text">' is not assignable to type ${SKU}.`,
       `error TS2322: Type 'ColumnRef<string | null, "text">' is not assignable to type '"happy" | "sad" | ColumnOf<"happy" | "sad" | null, "enum"> | Expr<"happy" | "sad" | null> | null | undefined'.`,
-      `error TS2339: Property 'onConflict' does not exist on type 'ConflictStatement<${ROW}, Maybe>'.`,
+      `error TS2339: Property 'onConflict' does not exist on type 'ConflictStatement<${ROW}, Maybe, ${CLASSES}>'.`,
       `error TS2339: Property 'nope' does not exist on type 'Refs<${ROW}, ${CLASSES}>'.`,
     ]);
     expect(errors.join("\n")).not.toMatch(/Table<|No overload/u);

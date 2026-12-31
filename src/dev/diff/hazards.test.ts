@@ -93,6 +93,11 @@ describe("retypeHazards branches", () => {
     ["real", "integer", true],
     ["real", "numeric", true],
     ["real", "double precision", false],
+    ["json", "jsonb", true],
+    ["jsonb", "json", false],
+    ["json", "text", false],
+    ["json[]", "jsonb[]", true],
+    ["jsonb[]", "json[]", false],
     ["double precision", "real", true],
     ["double precision", "bigint", true],
     ["double precision", "numeric(10,2)", true],
@@ -130,6 +135,8 @@ describe("retypeHazards branches", () => {
     ["numeric(10,2)", "numeric(8,2)", true],
     ["numeric(10,2)", "text", true],
     ["integer", "bigint", true],
+    ["json[]", "jsonb[]", true],
+    ["jsonb[]", "json[]", true],
   ];
 
   it.each(REWRITING)("%s to %s rewrites: %s", (before, after, rewrites) => {
