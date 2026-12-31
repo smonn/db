@@ -20,7 +20,7 @@ const definition = defineDatabase({
 const LEFTOVER_EDIT = "select 1;\n";
 const MATCHING_EDIT = 'create table "public"."users" (\n  "id" text\n);\n-- by hand\n';
 
-const REFUSAL = `error: current.sql leaves a difference from the Definition (strict mode, ${CONFIG}):
+const REFUSAL = `current.sql leaves a difference from the Definition (strict mode, ${CONFIG}):
 the Current migration leaves the Shadow database unlike the Definition database:
   table "public"."users" is missing from the Shadow database
   column "public"."users"."id" is missing from the Shadow database
