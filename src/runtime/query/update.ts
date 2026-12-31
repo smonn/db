@@ -11,7 +11,7 @@ import {
   type Selected,
   type Selection,
 } from "./refs.ts";
-import type { Expr } from "./expr.ts";
+import { isExpr, type Expr } from "./expr.ts";
 import {
   assertRegistered,
   brand,
@@ -135,7 +135,10 @@ function needsWhereOrAllRows<T, C extends Classes<T>>(
 
 /** A callback gets the table's columns and returns an Expr; any other value is the value itself. */
 function resolve(table: Table, value: unknown): unknown {
-  return typeof value === "function" ? Reflect.apply(value, undefined, [refsOf(table)]) : value;
+  if (typeof value !== "function") return value;
+  const result: unknown = Reflect.apply(value, undefined, [refsOf(table)]);
+  if (!isExpr(result)) throw new TypeError("update.set callback must return an Expr");
+  return result;
 }
 
 function needsSet<T, C extends Classes<T>, S extends object>(

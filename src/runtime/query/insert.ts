@@ -134,6 +134,7 @@ function needsValues<
       return insertStatement(table, list);
     },
     valuesMany(rows: readonly N[]): InsertStatement<T, Many, C, U, A> {
+      if (!Array.isArray(rows)) throw new TypeError("valuesMany expects an array of rows");
       check(table, rows);
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The marker exists only in types.
       return insertStatement<T, C, U, A>(table, rows) as InsertStatement<T, Many, C, U, A>;
