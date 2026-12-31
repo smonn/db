@@ -12,6 +12,10 @@ describe("postgresJsTypes serializers", () => {
   it("writes a Date as a timestamptz in UTC text", () => {
     expect(postgresJsTypes.timestamptz.serialize(at)).toBe(atText);
   });
+
+  it("reports the original error when called outside the driver", () => {
+    expect(() => postgresJsTypes.jsonArray.serialize([1n])).toThrow(TypeError);
+  });
 });
 
 describe("postgresJsTypes.boxArray", () => {
