@@ -41,6 +41,23 @@ it("compares jsonb with values and other jsonb columns, even across document sha
   });
 });
 
+function compareDocument(useColumn: boolean) {
+  return from(users)
+    .innerJoin(posts, (u, p) => u.id.eq(p.authorId))
+    .select((u, p) => {
+      // @ts-expect-error -- Both possible columns must be jsonb.
+      void u.doc.eq(useColumn ? p.metadata : p.title);
+      return { matches: u.doc.eq(useColumn ? p.metadata : { title: "a" }) };
+    });
+}
+
+it("compares untyped jsonb with a choice of a document or a jsonb column", () => {
+  const query = compareDocument(true);
+  expectTypeOf<(typeof query)["~row"]>().toEqualTypeOf<{ matches: boolean | null }>();
+  expect(query.toSql().text).toContain('"users"."doc" = "posts"."metadata"');
+  expect(compareDocument(false).toSql().params).toStrictEqual(['{"title":"a"}']);
+});
+
 it("allows a value or a matching column without losing the operand's nullability", () => {
   expectTypeOf(
     (doc: ColumnRef<unknown, "jsonb">, operand: { a: number } | ColumnRef<string, "text">) => {

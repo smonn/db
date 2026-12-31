@@ -81,13 +81,13 @@ type ComparisonMethods<V, S extends SqlClass> = {
 
 // With no declared fields the optional symbol alone rejects ordinary values. Infer the
 // operand only then, since inference would bypass excess property checks on typed documents.
-type BroadComparison<V> = <O extends NonNullable<V>>(
-  operand: O & (Extract<O, RefBrand> extends never ? unknown : never),
+type BroadComparison<V, S extends SqlClass> = <O extends NonNullable<V>>(
+  operand: O & (Extract<O, RefBrand> extends ColumnOperand<S> ? unknown : never),
 ) => Comparison<V | OperandValue<O>>;
 type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
   (object extends V
     ? keyof NonNullable<V> extends never
-      ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V>>
+      ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V, S>>
       : unknown
     : unknown);
 
