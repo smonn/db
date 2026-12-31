@@ -4,8 +4,11 @@ import type { IndexEntry } from "./index-entries.ts";
 import type { SqlExpression } from "./index-expressions.ts";
 import type { ColumnRefs, KeyRef, OwnRef, Ref } from "./refs.ts";
 
+// An unresolved column can be `any` after another type error. Only a literal true marks it.
+type Marked<Flag extends boolean> = false extends Flag ? false : true extends Flag ? true : false;
+
 type KeyedColumns<C extends Columns> = {
-  [Name in keyof C & string]: C[Name]["~types"]["primaryKey"] extends true ? Name : never;
+  [Name in keyof C & string]: Marked<C[Name]["~types"]["primaryKey"]> extends true ? Name : never;
 }[keyof C & string];
 
 type IsUnion<T, U = T> = [T] extends [never]
@@ -16,12 +19,21 @@ type IsUnion<T, U = T> = [T] extends [never]
       : true
     : never;
 
+type PrimaryKeyProblem<C extends Columns, Extras> =
+  IsUnion<KeyedColumns<C>> extends true
+    ? "Declare a composite primary key in defineTable's second callback"
+    : [KeyedColumns<C>] extends [never]
+      ? never
+      : "primaryKey" extends PossibleKeys<Extras>
+        ? "Remove primaryKey() from the column or remove the table's primaryKey"
+        : never;
+
 type KeyRefs<C extends Columns> = readonly [KeyRef<C>, KeyRef<C>, ...KeyRef<C>[]];
 
 /** A composite key's columns, or its columns and the constraint name that replaces the derived one. */
-type KeyEntry<C extends Columns> =
-  | KeyRefs<C>
-  | { readonly name: string; readonly columns: KeyRefs<C> };
+type KeyEntry<C extends Columns> = KeyRefs<C> | NamedKey<C>;
+
+type NamedKey<C extends Columns> = { readonly name: string; readonly columns: KeyRefs<C> };
 
 /** A unique constraint over at least two columns; one column calls `unique()` instead. */
 type UniqueEntry<C extends Columns> = {
@@ -34,7 +46,7 @@ type UniqueEntry<C extends Columns> = {
 
 /** The columns `.generatedAs()` marked, each of which the second callback's `generated` must cover. */
 type GeneratedColumns<C extends Columns> = {
-  [Name in keyof C & string]: C[Name]["~types"]["generatedAs"] extends true ? Name : never;
+  [Name in keyof C & string]: Marked<C[Name]["~types"]["generatedAs"]> extends true ? Name : never;
 }[keyof C & string];
 
 /** Each marked column's expression, as an `sql` expression over the table's references (ADR-0034). */
@@ -60,19 +72,22 @@ type CheckedGenerated<C extends Columns, Args> = Args extends [
       }
   : unknown;
 
-/** The table-level entries, keyed by kind. Later kinds (checks) join here. */
+/**
+ * The table-level entries contextualize the second callback's references and tuples. When the
+ * return fails this shape, TypeScript can fall back to the constraint during inference. Its
+ * assignment error then describes the callback first and can name the bad property in the details.
+ */
 type TableExtras<C extends Columns> = GeneratedEntry<C> & {
   /** The table's SQL name before this change; generate ignores it once the old name is gone. */
   readonly renamedFrom?: string;
   /** The table's SQL name in place of its key, for a name casing can't produce. */
   readonly name?: string;
+  readonly primaryKey?: KeyEntry<C>;
   readonly unique?: readonly UniqueEntry<C>[];
   readonly foreignKeys?: ForeignKeyEntries<C>;
   /** The empty tuple makes TypeScript infer a tuple, so two partial indexes on one column set stay apart. */
   readonly indexes?: readonly [] | readonly IndexEntry<KeyRef<C>, OwnRef<C>>[];
-} & ([KeyedColumns<C>] extends [never]
-    ? { readonly primaryKey?: KeyEntry<C> }
-    : { readonly primaryKey?: never });
+};
 
 export type TableExtraKey = keyof TableExtras<Columns>;
 
@@ -85,25 +100,32 @@ declare const uninferred: unique symbol;
  */
 export type UninferredColumns = Columns & { readonly [uninferred]: true };
 
-/**
- * The arguments after the columns; a misuse of the primary key leaves no argument list that fits.
- * In the first inference pass any object fits, and the full check runs once `C` is known.
- */
-export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [UninferredColumns]
-  ? [extras?: (t: ColumnRefs<C>) => object]
-  : IsUnion<KeyedColumns<C>> extends true
-    ? [
-        extras: (t: ColumnRefs<C>) => {
-          readonly primaryKey?: never;
-          readonly "several columns call primaryKey(); declare a composite key in the second callback": never;
-        },
-      ]
-    : [GeneratedColumns<C>] extends [never]
-      ? [extras?: (t: ColumnRefs<C>) => Checked<C, Args>]
-      : [extras: (t: ColumnRefs<C>) => Checked<C, Args>];
+// Wait for a tuple before checking for omission. With predeclared columns, TypeScript
+// can check a conditional callback against the required signature while inferring its
+// parameter, so it reports the undefined branch before we can give the hint.
+type GeneratedCallback<C extends Columns, Args> = [GeneratedColumns<C>] extends [never]
+  ? "optional"
+  : [Args] extends [[unknown?]]
+    ? [Args] extends [[(t: never) => unknown]]
+      ? "required"
+      : "missing"
+    : "required";
 
-type Checked<C extends Columns, Args> = TableExtras<C> &
-  CheckedForeignKeys<C, Args> &
+// Explicit undefined preserves the callback's inferred return under exactOptionalPropertyTypes.
+type OptionalExtras<C extends Columns, Result> = [
+  extras?: ((t: ColumnRefs<C>) => Result) | undefined,
+];
+
+/** A required callback points errors at its return value instead of the whole argument list. */
+export type ExtrasArgs<C extends Columns, Args = never> = [C] extends [UninferredColumns]
+  ? OptionalExtras<C, object>
+  : GeneratedCallback<C, Args> extends "required"
+    ? [extras: (t: ColumnRefs<C>) => Checked<C, Args>]
+    : OptionalExtras<C, Checked<C, Args>>;
+
+type Checked<C extends Columns, Args> = TableExtras<C> & {
+  readonly [uninferred]?: never;
+} & CheckedForeignKeys<C, Args> &
   CheckedGenerated<C, Args> &
   CheckedExtraKeys<Args>;
 
@@ -113,6 +135,12 @@ type CheckedExtraKeys<Args> = Args extends [(t: never) => infer Given]
 
 type DeclaredKeys<T> = T extends unknown
   ? keyof { [K in keyof T as ConcreteKey<K>]: never }
+  : never;
+
+type PossibleKeys<T> = T extends unknown
+  ? {
+      [K in DeclaredKeys<T>]: T extends { readonly [Key in K]?: never } ? never : K;
+    }[DeclaredKeys<T>]
   : never;
 
 // Making a concrete key optional weakens the record. An index signature already allows no keys.
@@ -137,6 +165,54 @@ export type KeyOf<C extends Columns, Args extends unknown[]> = Args extends [
 export type KeySet = readonly [columns: string, partial: false | string];
 
 type ReturnOf<Args extends unknown[]> = Args extends [(t: never) => infer R] ? R : unknown;
+
+// The fallback Checked type has an optional primaryKey even when the caller supplied none.
+// Check possible callbacks for misuse. Only definite callbacks supply conflict targets.
+type PossibleExtras<Callback> = Callback extends (t: never) => infer R
+  ? typeof uninferred extends DeclaredKeys<R>
+    ? never
+    : R
+  : never;
+
+type EntryOf<Extras, K extends PropertyKey> = Extras extends unknown
+  ? K extends keyof Extras
+    ? Extras[K]
+    : never
+  : never;
+
+type UniqueListEntry<List> = List extends readonly (infer Entry)[] ? Entry : never;
+
+type ExtraEntryKeys<Entry, Shape> = Entry extends Shape
+  ? Exclude<PossibleKeys<Entry>, keyof Shape>
+  : never;
+
+type KeyLabel<K> =
+  IsUnion<K> extends true
+    ? "the extra keys"
+    : K extends string | number
+      ? `'${K}'`
+      : "the symbol key";
+
+type FirstProblem<Problem, Next> = [Problem] extends [never] ? Next : Problem;
+
+type KeyEntryProblem<C extends Columns, Extras> = FirstProblem<
+  `Remove ${KeyLabel<ExtraEntryKeys<EntryOf<Extras, "primaryKey">, NamedKey<C>>>} from the table's primaryKey entry`,
+  `Remove ${KeyLabel<ExtraEntryKeys<UniqueListEntry<EntryOf<Extras, "unique">>, UniqueEntry<C>>>} from the table's unique entry`
+>;
+
+type MissingGeneratedProblem<C extends Columns, Args> =
+  GeneratedCallback<C, Args> extends "missing"
+    ? "Add the generated expressions in defineTable's second callback"
+    : never;
+
+/** Checked after inference so the call's expected parameter prints the instruction. */
+export type CheckedDefinition<C extends Columns, Args extends unknown[]> = FirstProblem<
+  PrimaryKeyProblem<C, PossibleExtras<Args[0]>>,
+  FirstProblem<
+    KeyEntryProblem<C, PossibleExtras<Args[0]>>,
+    FirstProblem<MissingGeneratedProblem<C, Args>, unknown>
+  >
+>;
 
 type ColumnKeySets<C extends Columns> = {
   [Name in keyof C & string]: C[Name]["~types"]["key"] extends true

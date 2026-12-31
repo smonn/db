@@ -1,5 +1,6 @@
 import type { Table } from "../definition/index.ts";
 import {
+  floatElementText,
   formatArrayLiteral,
   parseArrayLiteral,
   parseBytea,
@@ -36,10 +37,13 @@ export function arrayText(
   definition: Column,
   value: readonly unknown[],
 ): string {
-  const json = isJsonType(elementSqlType(definition));
+  const type = elementSqlType(definition);
+  const json = isJsonType(type);
+  const float = type === "real" || type === "double precision";
   try {
     return formatArrayLiteral(
       json ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+      float ? floatElementText : undefined,
     );
   } catch (error) {
     throw arrayWriteFailure(table, column, error);

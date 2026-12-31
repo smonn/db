@@ -1,4 +1,4 @@
-import { fragment, type Fragment } from "../sql/index.ts";
+import { fragment, verbatim, type Fragment } from "../sql/index.ts";
 
 /** One sort key for `orderBy`, made by `asc` or `desc`; a bare column sorts ascending. */
 export type Ordering = { readonly "~ordering": () => Fragment };
@@ -42,13 +42,14 @@ function nullsOf(options: NullsOptions | undefined): Fragment {
 
 /** `asc` and `desc` of what `sortKey` renders. */
 export function sortable(sortKey: () => Fragment): Sortable<null> {
-  const order = (direction: Fragment, options: NullsOptions | undefined): Ordering => {
+  const order = (direction: "asc" | "desc", options: NullsOptions | null | undefined): Ordering => {
+    if (options === null) throw new TypeError(`${direction} expects an options object`);
     const nulls = nullsOf(options);
-    return { "~ordering": () => fragment`${sortKey()} ${direction}${nulls}` };
+    return { "~ordering": () => fragment`${sortKey()} ${verbatim(direction)}${nulls}` };
   };
   return {
-    asc: (options) => order(fragment`asc`, options),
-    desc: (options) => order(fragment`desc`, options),
+    asc: (options) => order("asc", options),
+    desc: (options) => order("desc", options),
   };
 }
 

@@ -1,0 +1,32 @@
+{
+  "release": {
+    "number": 1025,
+    "headRefName": "release-please--branches--main--components--db",
+    "headRefOid": "7a5b4a57224645442b856b7ca97a154aa4ca9ede",
+    "isCrossRepository": false
+  },
+  "ordinary": {
+    "number": 698,
+    "headRefName": "renovate/postgres-18",
+    "headRefOid": "38a19abab0ab7435fac54492628b1247a6540dae",
+    "isCrossRepository": false
+  },
+  "blocker": {
+    "__typename": "Issue",
+    "number": 1059,
+    "url": "https://github.com/smonn/db/issues/1059",
+    "state": "OPEN"
+  },
+  "closed": {
+    "__typename": "Issue",
+    "number": 1048,
+    "url": "https://github.com/smonn/db/issues/1048",
+    "state": "CLOSED"
+  },
+  "pr": {
+    "__typename": "PullRequest",
+    "number": 1025,
+    "url": "https://github.com/smonn/db/pull/1025",
+    "state": "OPEN"
+  }
+}

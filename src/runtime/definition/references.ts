@@ -42,7 +42,11 @@ export type ColumnReference = {
   readonly options: ForeignKeyOptions;
 };
 
-/** What a foreign key may point at: a primary key or unique column holding a `V`. */
+/**
+ * A foreign key points to a primary key or unique column holding a `V`. TypeScript compares the
+ * thunk's returned column with this shape and shows the differing value or key flag in the
+ * assignment error's details.
+ */
 export type Target<V> = {
   readonly state: { readonly primaryKey: boolean; readonly unique: boolean };
   readonly "~types": {

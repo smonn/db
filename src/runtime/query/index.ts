@@ -10,7 +10,7 @@ export type { Query, Statement } from "./statement.ts";
 export { deleteFrom } from "./delete.ts";
 export type { DeleteNeedsWhereOrAllRows, DeleteStatement, FilteredDelete } from "./delete.ts";
 export { insert } from "./insert.ts";
-export type { InsertStatement, NewRow } from "./insert.ts";
+export type { InsertNeedsValues, InsertStatement, NewRow } from "./insert.ts";
 export type { ConflictRef, ConflictRefs } from "./conflict-target.ts";
 export type {
   ConflictStatement,
