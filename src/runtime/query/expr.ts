@@ -1,4 +1,17 @@
 import { fragment, verbatim, type Fragment } from "../sql/index.ts";
+import type { ColumnSource } from "./value-forms.ts";
+
+// Check a clause without rendering it, since rendering runs codecs and needs the final join list.
+const byExpression = new WeakMap<object, readonly ColumnSource[]>();
+
+function withColumns<T extends object>(value: T, columns: readonly ColumnSource[]): T {
+  byExpression.set(value, columns);
+  return value;
+}
+
+export function columnsOf(value: Expr | Ordering): readonly ColumnSource[] {
+  return byExpression.get(value) ?? [];
+}
 
 /** One sort key for `orderBy`, made by `asc` or `desc`; a bare column sorts ascending. */
 export type Ordering = { readonly "~ordering": () => Fragment };
@@ -41,11 +54,17 @@ function nullsOf(options: NullsOptions | undefined): Fragment {
 }
 
 /** `asc` and `desc` of what `sortKey` renders. */
-export function sortable(sortKey: () => Fragment): Sortable<null> {
+export function sortable(
+  columns: readonly ColumnSource[],
+  sortKey: () => Fragment,
+): Sortable<null> {
   const order = (direction: "asc" | "desc", options: NullsOptions | null | undefined): Ordering => {
     if (options === null) throw new TypeError(`${direction} expects an options object`);
     const nulls = nullsOf(options);
-    return { "~ordering": () => fragment`${sortKey()} ${verbatim(direction)}${nulls}` };
+    return withColumns(
+      { "~ordering": () => fragment`${sortKey()} ${verbatim(direction)}${nulls}` },
+      columns,
+    );
   };
   return {
     asc: (options) => order("asc", options),
@@ -69,18 +88,19 @@ const exprs = new WeakSet<object>();
 /** A hand-written fragment may hold any operator, so what follows or surrounds it wraps it in parentheses. */
 const handWritten = new WeakSet<object>();
 
-export function expr<V>(render: () => Fragment): Expr<V> {
+export function expr<V>(columns: readonly ColumnSource[], render: () => Fragment): Expr<V> {
   const made: { readonly "~expr": () => Fragment } & Sortable<null> = {
     "~expr": render,
-    ...sortable(() => (handWritten.has(made) ? fragment`(${render()})` : render())),
+    ...sortable(columns, () => (handWritten.has(made) ? fragment`(${render()})` : render())),
   };
   exprs.add(made);
+  withColumns(made, columns);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `~value` exists only in types.
   return made as unknown as Expr<V>;
 }
 
-export function writtenExpr<V>(render: () => Fragment): Expr<V> {
-  const made = expr<V>(render);
+export function writtenExpr<V>(columns: readonly ColumnSource[], render: () => Fragment): Expr<V> {
+  const made = expr<V>(columns, render);
   handWritten.add(made);
   return made;
 }

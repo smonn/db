@@ -182,7 +182,7 @@ const defaultJsonbText = () =>
     b: c.text().name("other_text_plain"),
   }));
 
-describe.each(clients)("#751 default JSONB with text ($mode)", ({ client }) => {
+describe.each(clients)("default JSONB with text ($mode)", ({ client }) => {
   const { samples, writes } = defineDatabase({
     public: { samples: defaultJsonbText(), writes: defaultJsonbText() },
   }).public;
@@ -192,6 +192,7 @@ describe.each(clients)("#751 default JSONB with text ($mode)", ({ client }) => {
       "eq",
       () =>
         from(samples)
+          // @ts-expect-error -- Postgres has no jsonb = text operator.
           .where((r) => r.a.eq(r.b))
           .pick("id"),
       "=",
@@ -200,6 +201,7 @@ describe.each(clients)("#751 default JSONB with text ($mode)", ({ client }) => {
       "lt",
       () =>
         from(samples)
+          // @ts-expect-error -- Postgres has no jsonb < text operator.
           .where((r) => r.a.lt(r.b))
           .pick("id"),
       "<",
@@ -208,6 +210,7 @@ describe.each(clients)("#751 default JSONB with text ($mode)", ({ client }) => {
       "join",
       () =>
         from(samples)
+          // @ts-expect-error -- A join compares the same incompatible classes.
           .innerJoin(samples, (a, b) => a.a.eq(b.b))
           .select((a) => ({ id: a.id })),
       "=",
