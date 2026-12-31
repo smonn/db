@@ -254,7 +254,11 @@ DATABASE_URL=postgres://localhost/app_prod node fragments.ts
 [ { id: 'u3', domain: 'example.com' } ]
 ```
 
-`where`, `and`, `or`, and `not` take an `Expr<boolean | null>`, which a fragment in `where` becomes without a type argument. A comparison such as `u.id.eq("u1")` is an `Expr<boolean>`, so it also selects as a boolean or sorts in `orderBy`. A fragment in `orderBy` sorts ascending, or takes `asc()` and `desc()`, with `nulls` only when `V` includes `null`. A fragment holding a comma sorts as one row, which is never NULL, so `nulls` doesn't place the NULLs inside it. A fragment runs no codec: its params bind as given and its value comes back as the driver reads it. A nested fragment or comparison inlines in parentheses, and a statement inside a fragment throws, so it can't hold a subquery.
+`where`, join `on` callbacks, and `doUpdate().where` accept `Expr<boolean>` and `Expr<boolean | null>`. An inline fragment in `where`, `and`, `or`, or `not` infers `Expr<boolean | null>` without a type argument. A comparison on a nullable column, such as `u.email.eq("a")`, selects as `boolean | null`. The same applies when the right-hand column is nullable. `isNull()` and `isNotNull()` always select as `boolean`. `includes()` can yield NULL even on a NOT NULL array when a NULL element is present and no element matches.
+
+Let TypeScript infer the type arguments to `and`, `or`, and `not`. The inferred result includes `null` when any operand's type includes it. An explicit type argument can hide `null`. For example, `not<boolean>(u.email.eq("a"))` selects as `boolean` even though Postgres returns NULL when `email` is NULL.
+
+An expression in `orderBy` sorts ascending, or takes `asc()` and `desc()`, with `nulls` only when `V` includes `null`. A fragment holding a comma sorts as one row, which is never NULL, so `nulls` doesn't place the NULLs inside it. A fragment runs no codec: its params bind as given and its value comes back as the driver reads it. A nested fragment or comparison inlines in parentheses, and a statement inside a fragment throws, so it can't hold a subquery.
 
 ### Joining tables
 

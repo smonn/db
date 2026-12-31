@@ -34,6 +34,18 @@ const db = defineDatabase(
 const { users, posts } = db.public;
 
 describe("innerJoin", () => {
+  it("takes nullable and non-null predicates in on and where", () => {
+    const base = from(users).where((u) => u.email.eq("a"));
+    const nullable = base
+      .innerJoin(posts, (u, p) => p.title.eq(u.handle))
+      .where((u) => u.handle.eq("b"))
+      .select((u) => ({ email: u.email }));
+    const definite = base
+      .innerJoin(posts, (u, p) => p.title.eq(u.email))
+      .select((u) => ({ email: u.email }));
+    expectTypeOf(nullable).toEqualTypeOf<typeof definite>();
+  });
+
   it("gives on, where, select, and orderBy one parameter per table, and qualifies every column", () => {
     const query = from(users)
       .innerJoin(posts, (u, p) => p.authorId.eq(u.id))

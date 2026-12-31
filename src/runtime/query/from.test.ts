@@ -3,7 +3,7 @@ import { defineDatabase, defineTable, type Row } from "../definition/index.ts";
 import type { Expr } from "./expr.ts";
 import { from } from "./from.ts";
 import { renderOutput } from "./clauses.ts";
-import { and, not, or, type Predicate, type Refs } from "./refs.ts";
+import { and, not, or, type Refs } from "./refs.ts";
 import type { Query } from "./statement.ts";
 
 const db = defineDatabase({
@@ -210,6 +210,7 @@ describe("where", () => {
   });
 
   it("negates with not", () => {
+    expectTypeOf<Expr<boolean>[]["map"]>().toBeCallableWith(not);
     const query = users.where((u) => not(u.id.eq("a")));
     expect(query.toSql().text).toBe(
       'select "id", "email" from "public"."users" where not ("id" = $1)',
@@ -247,10 +248,9 @@ describe("where", () => {
 
   it("takes one or more predicates in and and or, and exactly one in not", () => {
     type Term = Expr<boolean | null>;
-    expectTypeOf(and).parameters.toEqualTypeOf<[first: Term, ...rest: Term[]]>();
-    expectTypeOf(or).parameters.toEqualTypeOf<[first: Term, ...rest: Term[]]>();
-    expectTypeOf(not).parameters.toEqualTypeOf<[term: Term]>();
-    expectTypeOf(and).returns.toEqualTypeOf<Predicate>();
+    expectTypeOf<Parameters<typeof and>>().toEqualTypeOf<[first: Term, ...rest: Term[]]>();
+    expectTypeOf<Parameters<typeof or>>().toEqualTypeOf<[first: Term, ...rest: Term[]]>();
+    expectTypeOf<Parameters<typeof not>>().toEqualTypeOf<[term: Term]>();
   });
 
   it("offers isNull and isNotNull only on nullable columns", () => {

@@ -130,11 +130,16 @@ describe("onConflict types", () => {
       .doUpdate(() => ({ note: "n" }))
       .where((existing) => existing.note.like("a%"))
       .returning((u) => ({ sku: u.sku }));
+    const filteredBySku = conflict
+      .doUpdate(() => ({ note: "n" }))
+      .where((existing) => existing.sku.like("a%"))
+      .returning((u) => ({ sku: u.sku }));
     expectTypeOf(skipped).toExtend<Query<{ sku: string }> & Maybe>();
     expectTypeOf(skipped).toExtend<AllArgument>();
     expectTypeOf(skipped).not.toExtend<OneArgument>();
     expectTypeOf(filtered).toExtend<Query<{ sku: string }>>();
     expectTypeOf(filtered).not.toExtend<OneArgument>();
+    expectTypeOf(filteredBySku).toEqualTypeOf<typeof filtered>();
   });
 
   it("lets client.one take a bare doUpdate of one row, but not of many", () => {

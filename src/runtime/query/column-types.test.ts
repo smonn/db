@@ -7,6 +7,7 @@ import {
   insert as insertInto,
   update,
   type ColumnRef,
+  type Expr,
   type Predicate,
 } from "./index.ts";
 import { useTestDatabase } from "../../adapters/postgres-js/test-database.test-helper.ts";
@@ -272,23 +273,23 @@ it("checks jsonb object literals and still accepts generic comparison values", (
   }).returns.toExtend<Predicate>();
   expectTypeOf(<V>(ref: ColumnRef<V, "text">, value: NonNullable<V>) =>
     ref.eq(value),
-  ).returns.toExtend<Predicate>();
+  ).returns.toEqualTypeOf<Expr<boolean | null>>();
   expectTypeOf(<V>(ref: ColumnRef<V>, value: NonNullable<V>) =>
     ref.eq(value),
-  ).returns.toExtend<Predicate>();
+  ).returns.toEqualTypeOf<Expr<boolean | null>>();
   expectTypeOf(<V, S extends "number" | "text">(ref: ColumnRef<V, S>, value: NonNullable<V>) =>
     ref.eq(value),
-  ).returns.toExtend<Predicate>();
+  ).returns.toEqualTypeOf<Expr<boolean | null>>();
 });
 
 it("refuses a json column as an operand of an untyped jsonb comparison", () => {
   expectTypeOf((json: ColumnRef<unknown, "json">, jsonb: ColumnRef<unknown, "jsonb">) => {
     // @ts-expect-error -- Postgres has no comparison operator between json and jsonb.
     return jsonb.eq(json);
-  }).returns.toExtend<Predicate>();
+  }).returns.toEqualTypeOf<Expr<boolean | null>>();
   expectTypeOf((jsonb: ColumnRef<unknown, "jsonb">) =>
     jsonb.eq({ "~class": "json" } as const),
-  ).returns.toExtend<Predicate>();
+  ).returns.toEqualTypeOf<Expr<boolean | null>>();
   expectTypeOf((jsonb: ColumnRef<object, "jsonb">) =>
     jsonb.eq({ name: "a" }),
   ).returns.toExtend<Predicate>();
