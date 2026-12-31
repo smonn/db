@@ -29,6 +29,7 @@ describe("postgresJsDriver without postgresJsTypes", () => {
     "timestamptz",
     "bytea",
     "numberArray",
+    "floatArray",
     "booleanArray",
     "jsonArray",
     "bigintArray",
@@ -56,6 +57,17 @@ describe("postgresJsDriver without postgresJsTypes", () => {
           serialize: String,
           parse: (text: string) => text,
         },
+      },
+      connection: postgresJsConnection,
+    });
+    expect(() => postgresJsDriver(sql)).toThrow("postgresJsTypes");
+  });
+
+  it.each([700, 701])("refuses a client with another parser for float OID %s", (oid) => {
+    const sql = postgres(url, {
+      types: {
+        ...postgresJsTypes,
+        otherFloat: { to: oid, from: [oid], parse: String },
       },
       connection: postgresJsConnection,
     });

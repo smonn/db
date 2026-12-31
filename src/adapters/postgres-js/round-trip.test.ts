@@ -75,10 +75,6 @@ const box = fc
   .tuple(fc.integer(), fc.integer(), fc.nat(), fc.nat())
   .map(([x, y, width, height]) => `(${x + width},${y + height}),(${x},${y})`);
 
-// postgres.js writes -0 as 0 (#833).
-const floatParam = (value: fc.Arbitrary<number>): fc.Arbitrary<number> =>
-  value.filter((number) => !Object.is(number, -0));
-
 // A real holds a float32, so it reads back as the double that rounds to the value written.
 const fround = (value: unknown): unknown =>
   typeof value === "number" ? Math.fround(value) : value;
@@ -96,8 +92,8 @@ const columns: readonly Column[] = [
       fc.constantFrom("NaN", "Infinity", "-Infinity"),
     ),
   },
-  { type: "real", value: floatParam(fc.float()), settle: fround },
-  { type: "double precision", value: floatParam(fc.double()) },
+  { type: "real", value: fc.float(), settle: fround },
+  { type: "double precision", value: fc.double() },
   { type: "boolean", value: fc.boolean() },
   { type: "text", value: text },
   { type: "varchar", value: text },

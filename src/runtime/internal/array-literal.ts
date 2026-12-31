@@ -129,6 +129,14 @@ export function elementText(value: unknown): string {
   return typeof value === "object" && value !== null ? objectText(value) : primitiveText(value);
 }
 
+export function floatText(value: number): string {
+  return Object.is(value, -0) ? "-0" : String(value);
+}
+
+export function floatElementText(value: unknown): string {
+  return typeof value === "number" ? floatText(value) : elementText(value);
+}
+
 function objectText(value: object): string {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) throw new RangeError("An array element is an Invalid Date");

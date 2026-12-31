@@ -1,5 +1,7 @@
 export {
   elementText,
+  floatElementText,
+  floatText,
   formatArrayLiteral,
   parseArrayLiteral,
   type ArrayValue,

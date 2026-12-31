@@ -43,8 +43,8 @@ const filled = {
   integer: [2147483647, null],
   bigint: [9007199254740993n, null],
   numeric: ["12345678901234567890.123456789", null],
-  real: [1.5, null],
-  doublePrecision: [0.1, null],
+  real: [1.5, -0, 0, null],
+  doublePrecision: [0.1, -0, 0, null],
   boolean: [true, false, null],
   uuid: ["123e4567-e89b-12d3-a456-426614174000", null],
   date: ["2024-02-29", null],
@@ -71,11 +71,12 @@ describe("array columns through the query builder", () => {
 
   it("sends an array value as array text that the server types from the column", () => {
     const { params } = insert(db.public.arrays)
-      .values({ id: 1, bigint: [1n, null], timestamp: [at], jsonb: [{ n: 1 }, "s"] })
+      .values({ id: 1, integer: [-0], bigint: [1n, null], timestamp: [at], jsonb: [{ n: 1 }, "s"] })
       .toSql();
 
     expect(params).toStrictEqual([
       1,
+      '{"0"}',
       '{"1",NULL}',
       '{"2024-02-29 12:34:56.789+00"}',
       String.raw`{"{\"n\":1}","\"s\""}`,

@@ -3,6 +3,43 @@ import { useTestDatabase } from "./test-database.test-helper.ts";
 
 const db = useTestDatabase();
 
+describe("postgresJsTypes floats", () => {
+  it.each([false, true])("binds signed float zeros with infer: %s", async (infer) => {
+    const driver = db.ownPool({ infer });
+    const { rows } = await driver.query(
+      "select $1::real as real, $2::double precision as double, $3::real as positive",
+      [-0, -0, 0],
+    );
+    expect(rows).toStrictEqual([{ real: -0, double: -0, positive: 0 }]);
+  });
+
+  it.each([false, true])("binds signed float array elements with infer: %s", async (infer) => {
+    const driver = db.ownPool({ infer });
+    const { rows } = await driver.query(
+      "select $1::real[] as real, $2::double precision[] as double",
+      [[-0, 0, null], [[-0, "-0", 0, null]]],
+    );
+    expect(rows).toStrictEqual([{ real: [-0, 0, null], double: [[-0, -0, 0, null]] }]);
+  });
+
+  it("keeps zero in non-float parameters", async () => {
+    const { rows } = await db.driver.query(
+      `select $1::text as scalar, $2::text[] as texts, $3::integer[] as ints,
+        $4::numeric[] as decimals, $5::jsonb as json, $6::jsonb[] as jsons`,
+      [-0, [-0], [-0], [-0], [-0], [-0]],
+    );
+    expect(rows).toStrictEqual([
+      { scalar: "0", texts: ["0"], ints: [0], decimals: ["0"], json: [0], jsons: [0] },
+    ]);
+  });
+
+  it("names the invalid element in a float array parameter", async () => {
+    await expect(db.driver.query("select $1::real[]", [[Symbol("x")]])).rejects.toThrow(
+      "Param $1: TypeError: An array element is a symbol",
+    );
+  });
+});
+
 describe("postgresJsTypes timestamps", () => {
   it("reads BC and five-digit years as Dates", async () => {
     const { rows } = await db.driver.query(`
