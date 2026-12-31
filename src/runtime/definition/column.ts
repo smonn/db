@@ -178,31 +178,24 @@ export type Column<V, F extends ColumnFlags = FreshFlags> = {
             }
           >
         >;
-      } & (F["sqlClass"] extends `${ScalarClass}[]`
-        ? unknown
-        : {
-            /** A unique constraint on this column alone. */
-            unique(
-              options?: ConstraintOptions,
-            ): Column<V, WithFlags<F, { key: true; fresh: false }>>;
-          })) &
+        /** A unique constraint on this column alone. */
+        unique(options?: ConstraintOptions): Column<V, WithFlags<F, { key: true; fresh: false }>>;
+      }) &
   (F["references"] extends true
     ? unknown
-    : F["sqlClass"] extends `${ScalarClass}[]`
-      ? unknown
-      : {
-          /**
-           * A foreign key to another table's primary key or unique column holding the same value. The
-           * thunk reads the target late; two tables that point at each other need one thunk to name
-           * its type, such as `(): Target<number> => orders.columns.id`. A self reference or a
-           * composite key goes in the second callback's `foreignKeys`; `defineDatabase` refuses a
-           * self reference here.
-           */
-          references(
-            target: () => Target<V>,
-            options?: ForeignKeyOptions,
-          ): Column<V, WithFlags<F, { references: true; fresh: false }>>;
-        }) &
+    : {
+        /**
+         * A foreign key to another table's primary key or unique column holding the same value. The
+         * thunk reads the target late; two tables that point at each other need one thunk to name
+         * its type, such as `(): Target<number> => orders.columns.id`. A self reference or a
+         * composite key goes in the second callback's `foreignKeys`; `defineDatabase` refuses a
+         * self reference here.
+         */
+        references(
+          target: () => Target<V>,
+          options?: ForeignKeyOptions,
+        ): Column<V, WithFlags<F, { references: true; fresh: false }>>;
+      }) &
   (F["generated"] extends true
     ? unknown
     : {

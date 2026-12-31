@@ -89,17 +89,16 @@ test("the first diagnostic names unsupported keys in inferred constraint entries
   ]);
 });
 
-test("array columns have no unique or references method", () => {
-  const messages = firstLines([
-    "const target = defineTable((c) => ({ id: c.integer().array().primaryKey() }));",
+test("array columns can reference a unique array with the same element type", () => {
+  const messages = diagnostics([
+    "const target = defineTable((c) => ({ id: c.integer().array().notNull().unique() }));",
     "const jsonTarget = defineTable((c) => ({ id: c.jsonb<string[]>().unique() }));",
     "defineTable((c) => ({ a: c.jsonb<string[]>().references(() => jsonTarget.columns.id) }));",
-    "defineTable((c) => ({ a: c.integer().array().notNull().unique() }));",
     "defineTable((c) => ({ a: c.integer().array().default(\"'{}'\").references(() => target.columns.id) }));",
+    "defineTable((c) => ({ a: c.text().array().references(() => target.columns.id) }));",
   ]);
   expect(messages).toEqual([
-    expect.stringContaining("error TS2339: Property 'unique' does not exist"),
-    expect.stringContaining("error TS2339: Property 'references' does not exist"),
+    expect.stringContaining("The types of '[\"~types\"].value' are incompatible"),
   ]);
 });
 
