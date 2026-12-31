@@ -210,6 +210,7 @@ describe("where", () => {
   });
 
   it("negates with not", () => {
+    expectTypeOf<Expr<boolean>[]["map"]>().toBeCallableWith(not);
     const query = users.where((u) => not(u.id.eq("a")));
     expect(query.toSql().text).toBe(
       'select "id", "email" from "public"."users" where not ("id" = $1)',

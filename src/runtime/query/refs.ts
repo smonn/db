@@ -233,9 +233,7 @@ export function refsOf<R, C extends Classes<R> = Classes<R>>(
   return refs as unknown as Refs<R, C>;
 }
 
-// The tuple gives inline `sql.expr` a nullable context. Iterable checks narrower types across
-// all operands. Keeping the full range a plain tuple lets errors name the offending argument.
-type TermValues<V> = boolean | null extends V ? unknown : Iterable<Expr<V>>;
+/** The concrete tuple gives inline `sql.expr` fragments a nullable boolean context. */
 type BooleanTerms = [first: Expr<boolean | null>, ...rest: Expr<boolean | null>[]];
 
 function combine<V>(separator: Fragment, terms: readonly BooleanExpr[]): Comparison<V> {
@@ -248,22 +246,19 @@ function combine<V>(separator: Fragment, terms: readonly BooleanExpr[]): Compari
   });
 }
 
-export function and<V extends boolean | null>(
-  ...terms: BooleanTerms & TermValues<V>
-): Comparison<V> {
-  return combine<V>(fragment` and `, terms);
+export function and<T extends BooleanTerms>(
+  ...terms: T | BooleanTerms
+): Comparison<T[number]["~value"]> {
+  return combine<T[number]["~value"]>(fragment` and `, terms);
 }
 
-export function or<V extends boolean | null>(
-  ...terms: BooleanTerms & TermValues<V>
-): Comparison<V> {
-  return combine<V>(fragment` or `, terms);
+export function or<T extends BooleanTerms>(
+  ...terms: T | BooleanTerms
+): Comparison<T[number]["~value"]> {
+  return combine<T[number]["~value"]>(fragment` or `, terms);
 }
 
-export function not<V extends boolean | null>(
-  ...terms: [term: Expr<boolean | null>] & TermValues<V>
-): Comparison<V>;
-export function not(term: BooleanExpr): BooleanExpr {
+export function not<V extends boolean | null>(term: Expr<V | boolean | null>): Comparison<V> {
   return expr(() => fragment`not (${term["~expr"]()})`);
 }
 
