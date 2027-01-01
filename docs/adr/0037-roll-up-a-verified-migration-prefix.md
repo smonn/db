@@ -79,21 +79,25 @@ create table ...
 
 An interrupted creation leaves retired files beside the baseline, and a branch that forked before the cutoff can add its own. `verify` refuses both, deletes nothing, and tells them apart by content:
 
-| File beside the baseline                               | Meaning                           | Remedy                                                                                         |
-| ------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Its body matches its Hash, which the baseline covers   | A retired original                | If the roll-up is committed, delete the file; if not, undo the roll-up as below                |
-| Its body matches its Hash, which the baseline lacks    | Work from a branch                | Keep it and run `rebase`                                                                       |
-| A baseline whose sequence and checksum are listed here | An earlier baseline               | Same as a retired original                                                                     |
-| Any other baseline                                     | Two branches rolled up separately | Keep the base ref's baseline, restore the other branch's originals from git, and roll up again |
-| Its body doesn't match its Hash                        | An edited file                    | Keep it and compare it with git                                                                |
+| File beside the baseline                               | Meaning                           | Remedy                                                                          |
+| ------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------- |
+| Its body matches its Hash, which the baseline covers   | A retired original                | If the roll-up is committed, delete the file; if not, undo the roll-up as below |
+| Its body matches its Hash, which the baseline lacks    | Work from a branch                | Keep it and run `rebase`                                                        |
+| A baseline whose sequence and checksum are listed here | An earlier baseline               | Same as a retired original                                                      |
+| Any other baseline                                     | Two branches rolled up separately | Keep the base ref's baseline and recover the branch's work as below             |
+| Its body doesn't match its Hash                        | An edited file                    | Keep it and compare it with git                                                 |
 
 To undo an uncommitted roll-up, delete the new baseline and restore the retired files from git by name. Restoring the whole folder would also discard edits to `current.sql`.
 
 `rebase` lets a moving file follow any Hash the base ref holds or its baseline covers, and moves it onto the base ref's tip. `rebase` never moves or deletes a retired original or a baseline. It refuses, changing nothing, while a retired original or a second baseline remains, or while the branch lacks the base ref's baseline. It compares baselines by checksum, because a baseline shares its last file's Hash.
 
+If files must move and the base ref lacks the branch's baseline, `rebase` also refuses before changing anything. The baseline may include work that forked from the base ref. A clean git merge doesn't rule that out.
+
+Keep the base ref's baseline if it has one. Before removing the competing baseline, locate its originals in git. Restore only those whose Hashes the base ref's baseline doesn't cover, or all of them if it has no baseline. Run `rebase` if the histories forked. Roll up again only if files remain to cover.
+
 ### Dev databases
 
-`generate` picks its path by ADR-0030's rules, with one new refusal. When a Dev database has rows that verify but end before the cutoff, and those rules would have replayed the missing files, `generate` stops before running any SQL. It names the missing range and says to run `generate` from a checkout before the roll-up, then come back. `reset` is the other way out, and loses the data.
+`generate` picks its path by ADR-0030's rules, with one new refusal. When a Dev database has rows that verify but end before the cutoff, and those rules would have replayed the missing files, `generate` stops before running any SQL. It names the missing range and says to run `generate` from a checkout containing every missing file through the cutoff, then come back. `reset` is the other way out, and loses the data.
 
 The files it would replay are gone, and a diff isn't an equal substitute. Take a Dev database at 90, a baseline at 100, and a rename in 102 that the Definition doesn't declare. Replay keeps the column's data, while a diff drops the column and adds an empty one. A diff also records files whose seeds, backfills, and triggers never ran.
 
