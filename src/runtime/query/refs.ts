@@ -8,6 +8,7 @@ import type {
 import { fragment, identifier, join, type Fragment } from "../sql/index.ts";
 import { columnsOf, expr, sortable, termOf } from "./expr.ts";
 import type { Expr, Ordering, Sortable } from "./expr.ts";
+import { jsonbGuard, type JsonbOperand } from "./jsonb-predicates.ts";
 import {
   assertComparable,
   columnSides,
@@ -37,16 +38,18 @@ type SelectableColumn<V> = {
 };
 
 /** An array column takes `includes` in place of these: `= any($1)` would compare the array with each item. */
-type SetMatches<V> = {
-  in(values: readonly NonNullable<V>[]): Comparison<V>;
-  notIn(values: readonly NonNullable<V>[]): Comparison<V>;
+type SetMatches<V, S extends SqlClass> = {
+  in<O>(values: readonly NonNullable<V>[] & JsonbOperand<O, S, RefBrand>): Comparison<V>;
+  notIn<O>(values: readonly NonNullable<V>[] & JsonbOperand<O, S, RefBrand>): Comparison<V>;
 };
 
 /** An array column's element, as `includes` takes it: NULL never matches. */
 type Element<V> = NonNullable<V> extends readonly (infer E)[] ? NonNullable<E> : never;
 
 /** `ANY` can yield NULL when the array has a NULL element and no match. */
-type ArrayMatches<V> = { includes(value: Element<V>): BooleanExpr };
+type ArrayMatches<V, S extends SqlClass> = {
+  includes<O>(value: Element<V> & JsonbOperand<O, S, RefBrand>): BooleanExpr;
+};
 
 type PatternMatches<V> = {
   like(pattern: string): Comparison<V>;
@@ -67,28 +70,29 @@ type OperandValue<O> = O extends ColumnOperand<SqlClass> ? O["~value"] : never;
 
 declare const columnRef: unique symbol;
 type RefBrand = { readonly [columnRef]: true };
-
 // A ref can fit a document structurally, and "~class" is a valid JSON key.
 type ComparisonValue<V> = NonNullable<V> & { readonly [columnRef]?: never };
+type Operand<V, S extends SqlClass, O, R> = (ComparisonValue<V> | ColumnOperand<S, R>) &
+  JsonbOperand<Exclude<O, RefBrand>, S, RefBrand>;
 type ComparisonMethods<V, S extends SqlClass> = {
-  eq<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
-  ne<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
-  gt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
-  gte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
-  lt<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
-  lte<R = never>(operand: ComparisonValue<V> | ColumnOperand<S, R>): Comparison<V | NoInfer<R>>;
+  eq<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
+  ne<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
+  gt<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
+  gte<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
+  lt<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
+  lte<O, R = never>(operand: Operand<V, S, O, R>): Comparison<V | NoInfer<R>>;
 };
 
 // With no declared fields the optional symbol alone rejects ordinary values. Infer the
 // operand only then, since inference would bypass excess property checks on typed documents.
 type BroadComparison<V, S extends SqlClass> = <O extends NonNullable<V>>(
-  operand: O & (Extract<O, RefBrand> extends ColumnOperand<S> ? unknown : never),
+  operand: O &
+    (Extract<O, RefBrand> extends ColumnOperand<S> ? unknown : never) &
+    JsonbOperand<Exclude<O, RefBrand>, S, RefBrand>,
 ) => Comparison<V | OperandValue<O>>;
 type Comparisons<V, S extends SqlClass> = ComparisonMethods<V, S> &
-  (object extends V
-    ? keyof NonNullable<V> extends never
-      ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V, S>>
-      : unknown
+  ([object, keyof NonNullable<V>] extends [V, never]
+    ? Record<keyof ComparisonMethods<V, S>, BroadComparison<V, S>>
     : unknown);
 
 /**
@@ -100,8 +104,8 @@ export type ColumnRef<V, S extends SqlClass = ComparableClass> = SelectableColum
   ColumnOperand<S, V> &
   (null extends V ? NullChecks : unknown) &
   (Record<ComparableClass, Sortable<V> & Comparisons<V, S>> & Record<JsonClass, unknown>)[S] &
-  ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V> : unknown) &
-  ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V> : unknown) &
+  ([S] extends [Exclude<ScalarClass, "json">] ? SetMatches<V, S> : unknown) &
+  ([S] extends [Exclude<`${ScalarClass}[]`, "json[]">] ? ArrayMatches<V, S> : unknown) &
   ([S] extends ["text"] ? PatternMatches<V> : unknown);
 
 /** The SQL type class of each key of a row `R`. */
@@ -133,10 +137,11 @@ export type Orderable =
 
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
 const refEntries = new WeakMap<object, Side>();
+const guard = jsonbGuard((value) => entryOf(value) !== undefined);
 
 /** Runtime refs have all methods. The brands exist only in types. */
 type AnyRef = Omit<ColumnRef<string | null, "text">, "~class" | typeof columnRef> &
-  ArrayMatches<string[]>;
+  ArrayMatches<string[], "text[]">;
 
 /** Whether refs render qualified by their table's alias, as they do while a joined query renders. */
 let qualifying = false;
@@ -179,7 +184,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     const other = entryOf(operand);
     const render =
       other === undefined
-        ? () => sides(side, { kind: "value", value: operand })
+        ? () => sides(side, { kind: "value", value: operand }, guard)
         : columnSides(side, other);
     return expr<boolean | null>(other === undefined ? columns : [source, other.source], () => {
       const [left, right] = render();
@@ -188,14 +193,11 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
   };
   const matches = (value: readonly unknown[], negated: boolean) =>
     predicate(() => {
-      const [left, list] = sides(side, { kind: "list", value });
+      const [left, list] = sides(side, { kind: "list", value }, guard);
       return negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`;
     });
   const pattern = (operator: Fragment, value: string) =>
-    predicate(() => {
-      const [left, right] = sides(side, { kind: "pattern", value });
-      return fragment`${left} ${operator} ${right}`;
-    });
+    predicate(() => fragment`${column()} ${operator} ${value}`);
   const ref: AnyRef = {
     name: source.key,
     eq: (value) => compare(fragment`=`, value),
@@ -208,7 +210,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     notIn: (values) => matches(values, true),
     includes: (value) =>
       predicate(() => {
-        const [array, element] = sides(side, { kind: "element", value });
+        const [array, element] = sides(side, { kind: "element", value }, guard);
         return fragment`${element} = any(${array})`;
       }),
     like: (value) => pattern(fragment`like`, value),

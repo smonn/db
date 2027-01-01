@@ -11,6 +11,8 @@ import {
 } from "../internal/index.ts";
 
 type Column = Table["columns"][string];
+export type Subject = { readonly table: Table; readonly key: string; readonly definition: Column };
+export type JsonReplacer = (key: string, value: unknown) => unknown;
 
 /** The SQL type a column's elements are written as: its own, or its domain's base. */
 export function elementSqlType(column: Column): string {
@@ -32,21 +34,20 @@ function arrayWriteFailure(table: Table, column: string, cause: unknown): Error 
 // Postgres infers the array type from the column (ADR-0023). Stringify JSON elements first
 // so a nested JS array stays one element.
 export function arrayText(
-  table: Table,
-  column: string,
-  definition: Column,
+  { table, key, definition }: Subject,
   value: readonly unknown[],
+  replacer?: JsonReplacer,
 ): string {
   const type = elementSqlType(definition);
   const json = isJsonType(type);
   const float = type === "real" || type === "double precision";
   try {
     return formatArrayLiteral(
-      json ? value.map((item) => (item === null ? null : JSON.stringify(item))) : value,
+      json ? value.map((item) => (item === null ? null : JSON.stringify(item, replacer))) : value,
       float ? floatElementText : undefined,
     );
   } catch (error) {
-    throw arrayWriteFailure(table, column, error);
+    throw arrayWriteFailure(table, key, error);
   }
 }
 

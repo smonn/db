@@ -5,6 +5,7 @@ import { defineDatabase, defineTable } from "../definition/index.ts";
 import { createClient } from "./client.ts";
 import { from } from "./from.ts";
 import { insert } from "./insert.ts";
+import { sql } from "./sql.ts";
 import { update } from "./update.ts";
 
 const testDatabase = useTestDatabase();
@@ -39,6 +40,84 @@ it("writes a bare true in a jsonb column through update", async () => {
   await client.run(update(flags).set({ j: true }).allRows());
 
   expect(await client.all(from(flags))).toMatchObject([{ j: true }]);
+});
+
+it("refuses an expression as a JSONB value before an update can match an empty object", async () => {
+  await client.run(
+    insert(flags).valuesMany([
+      { id: 1, j: "alpha" },
+      { id: 7, j: {} },
+    ]),
+  );
+  const rhs = sql.expr`to_jsonb(${"alpha"}::text)`;
+  const change = update(flags).set({ js: [true] });
+  const control = change
+    .where((r) => sql.expr<boolean>`${r.j} = ${rhs}`)
+    .returning((r) => ({ id: r.id }));
+  expect(await client.all(control)).toStrictEqual([{ id: 1 }]);
+
+  const value: object = rhs;
+  const unsafe = change.where((r) => r.j.eq(value)).returning((r) => ({ id: r.id }));
+  await expect(client.all(unsafe)).rejects.toMatchObject({
+    message: 'Can\'t write column "j" of "public"."flags" as JSON',
+    cause: { message: "Use sql.expr to compare a JSONB value with a SQL expression or column" },
+  });
+  expect(await client.one(from(flags).where((r) => r.id.eq(7)))).toStrictEqual({
+    id: 7,
+    j: {},
+    js: null,
+  });
+});
+
+const widen = (value: object): object => value;
+const invalid = (column: string) => `column "${column}" of "public"."flags"`;
+
+it("rejects refs and expressions hidden in JSONB predicate values when rendering", () => {
+  const query = from(flags);
+  const expression: object = sql.expr`1`;
+  expect(() => query.where((r) => r.j.in([widen(r.id)])).toSql()).toThrow(invalid("j"));
+  expect(() => query.where((r) => r.j.notIn([{ key: [expression] }])).toSql()).toThrow(
+    invalid("j"),
+  );
+  expect(() => query.where((r) => r.j.eq({ key: widen(r.id) })).toSql()).toThrow(invalid("j"));
+  expect(() => query.where((r) => r.j.eq([widen(r.id)])).toSql()).toThrow(invalid("j"));
+  expect(() => query.where((r) => r.j.eq(expression)).toSql()).toThrow(invalid("j"));
+  expect(() => query.where((r) => r.js.includes(widen(r.j))).toSql()).toThrow(invalid("js"));
+  expect(() => query.where((r) => r.js.ne([expression])).toSql()).toThrow(invalid("js"));
+});
+
+it("checks the JSON a predicate binds without changing assignment values", () => {
+  const value = { toJSON: () => ({ nested: sql.expr`1` }) };
+  expect(() =>
+    from(flags)
+      .where((r) => r.j.eq(value))
+      .toSql(),
+  ).toThrow('"j"');
+  expect(
+    update(flags)
+      .set({ j: value, js: [value] })
+      .allRows()
+      .toSql().params,
+  ).toStrictEqual(['{"nested":{}}', String.raw`{"{\"nested\":{}}"}`]);
+});
+
+it("matches literal JSONB documents and compatible refs by value", async () => {
+  const name = { name: "id" };
+  await client.run(
+    insert(flags).valuesMany([
+      { id: 1, j: name, js: [[name]] },
+      { id: 2, j: [name], js: [name] },
+    ]),
+  );
+  const query = from(flags).pick("id");
+  expect(await client.all(query.where((r) => r.j.in([name])))).toStrictEqual([{ id: 1 }]);
+  expect(await client.all(query.where((r) => r.j.eq([name])))).toStrictEqual([{ id: 2 }]);
+  expect(await client.all(query.where((r) => r.js.includes(name)))).toStrictEqual([{ id: 2 }]);
+  const joined = from(flags)
+    .innerJoin(flags, (a, b) => a.j.eq(b.j))
+    .where((a) => a.j.eq(name))
+    .select((_a, b) => ({ id: b.id }));
+  expect(await client.all(joined)).toStrictEqual([{ id: 1 }]);
 });
 
 describe.each([true, false])("a bare %s in a jsonb column", (value) => {
