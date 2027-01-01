@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { defineDatabase, defineTable, type ComparableClass } from "../definition/index.ts";
 import { from } from "./from.ts";
-import type { ColumnRef, Orderable, Refs } from "./refs.ts";
+import type { Ordering } from "./expr.ts";
+import type { ColumnRef, Orderable, Refs, Selection } from "./refs.ts";
 import { sql } from "./sql.ts";
 
 const { scores, labels } = defineDatabase({
@@ -25,6 +26,8 @@ const keyRefs = <T, K extends keyof T & string>(s: Refs<T>, first: K, second: K)
   s[first],
   s[second],
 ];
+const nameOf = (term: Orderable) => ("name" in term ? term.name.toUpperCase() : "");
+const selectTerm = (term: Exclude<Orderable, Ordering>): Selection => ({ value: term });
 const orderedBare = <K extends "points" | "note">(first: K, second: K) =>
   from(scores).orderBy((s) => [s[first], s[second]]);
 
@@ -37,6 +40,14 @@ describe("orderBy terms", () => {
     expect(query.toSql().text).toBe(
       `select ${ALL} from "public"."scores" order by "scores"."id", "scores"."points", "scores"."note"`,
     );
+  });
+
+  it("read a ref's name, and select a term that is no ordering", () => {
+    const query = from(scores).select((s) => {
+      expect(nameOf(s.note)).toBe("NOTE");
+      return selectTerm(s.note);
+    });
+    expect(query.toSql().text).toBe('select "note" as "value" from "public"."scores"');
   });
 
   it("take nullable joined, jsonb, and array refs, Exprs, and orderings", () => {
