@@ -46,8 +46,13 @@ function contents(value: unknown): Iterable<unknown> | undefined {
     .map((property): unknown => property.value);
 }
 
+// Read by index, as a codec does, and leave a getter unread, since a second read can differ.
 function items(value: unknown): readonly unknown[] | undefined {
-  return Array.isArray(value) ? value : undefined;
+  if (!Array.isArray(value)) return undefined;
+  return Array.from(
+    { length: value.length },
+    (_, index): unknown => Reflect.getOwnPropertyDescriptor(value, index)?.value,
+  );
 }
 
 function jsonbMisuse(): TypeError {

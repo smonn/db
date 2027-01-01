@@ -193,12 +193,7 @@ function notAValue({ table, key }: Source): TypeError {
   );
 }
 
-/** Refuses a ref or an expression, which would bind as data, before a codec or the driver reads it. */
-function guardOperand({ source, definition }: Side, value: unknown, guard: ValueGuard): void {
-  if (!isJsonType(elementSqlType(definition))) {
-    if (guard.holdsQuery(value)) throw notAValue(source);
-    return;
-  }
+function guardDocument({ source, definition }: Side, value: unknown, guard: ValueGuard): void {
   if (definition["~codec"] === undefined) return;
   try {
     guard.document(value);
@@ -207,14 +202,42 @@ function guardOperand({ source, definition }: Side, value: unknown, guard: Value
   }
 }
 
+/** Copies each index after one read, so what `check` saw is what binds. A hole stays a hole. */
+function copyItems(value: readonly unknown[], check: (item: unknown) => void): unknown[] {
+  const copy: unknown[] = [];
+  copy.length = value.length;
+  // A subclass can override its own `forEach`.
+  Array.prototype.forEach.call(value, (item: unknown, index) => {
+    check(item);
+    copy[index] = item;
+  });
+  return copy;
+}
+
+/** Refuses a ref or an expression, which would bind as data, before a codec or the driver reads it. */
+function checkedOperand(side: Side, operand: Operand, guard: ValueGuard): Operand {
+  const { source, definition } = side;
+  const { kind, value } = operand;
+  if (isJsonType(elementSqlType(definition))) {
+    guardDocument(side, value, guard);
+    return operand;
+  }
+  const check = (item: unknown) => {
+    if (guard.holdsQuery(item)) throw notAValue(source);
+  };
+  const holdsItems = kind === "list" || (kind === "value" && definition.state.array);
+  if (holdsItems && Array.isArray(value)) return { kind, value: copyItems(value, check) };
+  check(value);
+  return operand;
+}
+
 export function sides(side: Side, operand: Operand, guard: ValueGuard): Sides {
   const {
     source: { table, key },
     definition,
   } = side;
   const { replacer } = guard;
-  const { kind, value } = operand;
-  guardOperand(side, value, guard);
+  const { kind, value } = checkedOperand(side, operand, guard);
   if (kind === "pattern") return [side.sql(), fragment`${value}`];
   const column = () => comparedColumn(side, kind === "element");
   if (kind === "value") return [column(), valueParam(side.source, value, false, replacer)];
