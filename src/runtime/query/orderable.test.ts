@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { defineDatabase, defineTable, type ComparableClass } from "../definition/index.ts";
 import { from } from "./from.ts";
 import type { ColumnRef, Orderable, Refs } from "./refs.ts";
@@ -48,5 +48,67 @@ describe("orderBy terms", () => {
     expect(query.toSql().text).toBe(
       'select "scores"."id" from "public"."scores" left join "public"."labels" on "labels"."score" = "scores"."id" order by "labels"."score", "labels"."body", "labels"."tags", "scores"."note", 2, "labels"."score" = $1, "labels"."score" desc',
     );
+  });
+});
+
+describe("a named object or a table as an orderBy term", () => {
+  const named = { name: "id" };
+  const single = from(scores);
+  const selected = single.select((s) => ({ id: s.id }));
+  const joined = single.leftJoin(labels, (s, l) => l.score.eq(s.id));
+  const joinedSelected = joined.select((s) => ({ id: s.id }));
+  const first = "orderBy: term 1 is no column, Expr, or ordering";
+  const second = "orderBy: term 2 is no column, Expr, or ordering";
+
+  it("is no Orderable", () => {
+    expectTypeOf<typeof named>().not.toExtend<Orderable>();
+    expectTypeOf<{ name: string; "~class": "text" }>().not.toExtend<Orderable>();
+    expectTypeOf<typeof scores>().not.toExtend<Orderable>();
+    expectTypeOf<(typeof named)[]>().not.toExtend<Orderable[]>();
+    expectTypeOf<(typeof scores)[]>().not.toExtend<Orderable[]>();
+  });
+
+  it("is refused before select", () => {
+    // @ts-expect-error -- a named object is no column
+    expect(() => single.orderBy(() => named)).toThrow(first);
+    // @ts-expect-error -- a table is no column
+    expect(() => single.orderBy(() => scores)).toThrow(first);
+    // @ts-expect-error -- a named object is no column
+    expect(() => single.orderBy((s) => [s.id, named])).toThrow(second);
+    // @ts-expect-error -- a table is no column
+    expect(() => single.orderBy((s) => [s.id, scores])).toThrow(second);
+  });
+
+  it("is refused after select", () => {
+    // @ts-expect-error -- a named object is no column
+    expect(() => selected.orderBy(() => named)).toThrow(first);
+    // @ts-expect-error -- a table is no column
+    expect(() => selected.orderBy(() => scores)).toThrow(first);
+    // @ts-expect-error -- a named object is no column
+    expect(() => selected.orderBy((s) => [s.id, named])).toThrow(second);
+    // @ts-expect-error -- a table is no column
+    expect(() => selected.orderBy((s) => [s.id, scores])).toThrow(second);
+  });
+
+  it("is refused on a join before select", () => {
+    // @ts-expect-error -- a named object is no column
+    expect(() => joined.orderBy(() => named)).toThrow(first);
+    // @ts-expect-error -- a table is no column
+    expect(() => joined.orderBy(() => scores)).toThrow(first);
+    // @ts-expect-error -- a named object is no column
+    expect(() => joined.orderBy((s) => [s.id, named])).toThrow(second);
+    // @ts-expect-error -- a table is no column
+    expect(() => joined.orderBy((s) => [s.id, scores])).toThrow(second);
+  });
+
+  it("is refused on a join after select", () => {
+    // @ts-expect-error -- a named object is no column
+    expect(() => joinedSelected.orderBy(() => named)).toThrow(first);
+    // @ts-expect-error -- a table is no column
+    expect(() => joinedSelected.orderBy(() => scores)).toThrow(first);
+    // @ts-expect-error -- a named object is no column
+    expect(() => joinedSelected.orderBy((s) => [s.id, named])).toThrow(second);
+    // @ts-expect-error -- a table is no column
+    expect(() => joinedSelected.orderBy((s) => [s.id, scores])).toThrow(second);
   });
 });

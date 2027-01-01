@@ -204,6 +204,7 @@ describe("a joined builder", () => {
     expect(() => joined.select(() => ({ id: lookalike }))).toThrow(
       'select: "id" is no column or Expr',
     );
+    // @ts-expect-error -- a named object is no column
     expect(() => joined.orderBy(() => [sql.expr`1`, lookalike])).toThrow(
       "orderBy: term 2 is no column, Expr, or ordering",
     );
