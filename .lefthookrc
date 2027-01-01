@@ -1,2 +1,6 @@
-# The shared hooks source this. With nothing printed, they search for Lefthook as they always did.
-LEFTHOOK_BIN="${LEFTHOOK_BIN:-$(node scripts/lefthook.ts 2>/dev/null)}"
+# The shared hooks source this, putting this checkout's Lefthook ahead of one on PATH (#1090).
+# pnpm links only the installed platform's folder, which holds just that binary.
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-darwin-arm64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-darwin-x64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-linux-arm64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-linux-x64/bin:$PATH"

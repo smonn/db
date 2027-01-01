@@ -1,0 +1,2 @@
+# The Git hooks source it with sh, which would keep a CR on the end of each value.
+.lefthookrc text eol=lf
