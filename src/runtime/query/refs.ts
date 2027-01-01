@@ -191,11 +191,14 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       return fragment`${left} ${operator} ${right}`;
     });
   };
+  const bound = (
+    operand: Parameters<typeof sides>[1],
+    render: (...pair: ReturnType<typeof sides>) => Fragment,
+  ) => predicate(() => render(...sides(side, operand, guard)));
   const matches = (value: readonly unknown[], negated: boolean) =>
-    predicate(() => {
-      const [left, list] = sides(side, { kind: "list", value }, guard);
-      return negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`;
-    });
+    bound({ kind: "list", value }, (left, list) =>
+      negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`,
+    );
   const pattern = (operator: Fragment, value: string) =>
     predicate(() => fragment`${column()} ${operator} ${value}`);
   const ref: AnyRef = {
@@ -209,10 +212,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
     in: (values) => matches(values, false),
     notIn: (values) => matches(values, true),
     includes: (value) =>
-      predicate(() => {
-        const [array, element] = sides(side, { kind: "element", value }, guard);
-        return fragment`${element} = any(${array})`;
-      }),
+      bound({ kind: "element", value }, (array, item) => fragment`${item} = any(${array})`),
     like: (value) => pattern(fragment`like`, value),
     ilike: (value) => pattern(fragment`ilike`, value),
     ...sortable(columns, () => qualifiedColumn(source)),
