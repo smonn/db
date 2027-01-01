@@ -1,6 +1,6 @@
 import { expectTypeOf, it } from "vitest";
 import type { ColumnRef, Expr } from "./index.ts";
-import type { JsonbOperand } from "./jsonb-predicates.ts";
+import type { ValueOperand } from "./predicate-values.ts";
 
 type Nullable = Expr<boolean | null>;
 type Document = { name: string; address?: { city: string } };
@@ -72,7 +72,7 @@ it("keeps excess property checks on typed documents", () => {
 
 it("accepts any-typed values, such as parsed JSON, at any depth", () => {
   type Parsed = ReturnType<typeof JSON.parse>;
-  type Checked<O> = JsonbOperand<O, "jsonb", { readonly ref: true }>;
+  type Checked<O> = ValueOperand<O, "jsonb", { readonly ref: true }>;
   expectTypeOf<Checked<Parsed>>().toBeUnknown();
   expectTypeOf<Checked<Parsed[]>>().toBeUnknown();
   expectTypeOf<Checked<{ id: Parsed; nested: { list: Parsed[] } }>>().toBeUnknown();

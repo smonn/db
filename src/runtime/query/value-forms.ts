@@ -177,14 +177,14 @@ export function assignedParam(table: Table, key: string, value: unknown): Fragme
   return valueParam({ table, key }, value, true);
 }
 
-export type JsonbGuard = {
+export type ValueGuard = {
   /** Checks an operand before a codec, which can copy a ref into plain data. */
   readonly operand: (value: unknown) => void;
   /** Checks what `JSON.stringify` visits, including what `toJSON` and getters return. */
   readonly replacer: JsonReplacer;
 };
 
-function guardOperand({ source, definition }: Side, value: unknown, guard: JsonbGuard): void {
+function guardOperand({ source, definition }: Side, value: unknown, guard: ValueGuard): void {
   if (definition["~codec"] === undefined || !isJsonType(elementSqlType(definition))) return;
   try {
     guard.operand(value);
@@ -193,7 +193,7 @@ function guardOperand({ source, definition }: Side, value: unknown, guard: Jsonb
   }
 }
 
-export function sides(side: Side, operand: Operand, guard: JsonbGuard): Sides {
+export function sides(side: Side, operand: Operand, guard: ValueGuard): Sides {
   const {
     source: { table, key },
     definition,
