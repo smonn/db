@@ -28,7 +28,7 @@ export type Side = ComparedColumn & { readonly sql: () => Fragment };
 type Sides = readonly [column: Fragment, operand: Fragment];
 type Operand =
   | { readonly kind: "list"; readonly value: readonly unknown[] }
-  | { readonly kind: "value" | "element"; readonly value: unknown };
+  | { readonly kind: "value" | "element" | "pattern"; readonly value: unknown };
 
 function missingFromDatabase(table: Table, column: string, what: string): Error {
   const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
@@ -177,30 +177,68 @@ export function assignedParam(table: Table, key: string, value: unknown): Fragme
   return valueParam({ table, key }, value, true);
 }
 
-export type JsonbGuard = {
-  /** Checks an operand before a codec, which can copy a ref into plain data. */
-  readonly operand: (value: unknown) => void;
+export type ValueGuard = {
+  /** Whether a value, or an item of an array at any depth, is a ref or an expression. */
+  readonly holdsQuery: (value: unknown) => boolean;
+  /** Checks a JSONB operand before a codec, which can copy a ref into plain data. */
+  readonly document: (value: unknown) => void;
   /** Checks what `JSON.stringify` visits, including what `toJSON` and getters return. */
   readonly replacer: JsonReplacer;
 };
 
-function guardOperand({ source, definition }: Side, value: unknown, guard: JsonbGuard): void {
-  if (definition["~codec"] === undefined || !isJsonType(elementSqlType(definition))) return;
+function notAValue({ table, key }: Source): TypeError {
+  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+  return new TypeError(
+    `Can't compare column ${quoteIdentifier(key)} of ${where} with a column or SQL expression as a value; compare a column directly, or use sql.expr`,
+  );
+}
+
+function guardDocument({ source, definition }: Side, value: unknown, guard: ValueGuard): void {
+  if (definition["~codec"] === undefined) return;
   try {
-    guard.operand(value);
+    guard.document(value);
   } catch (error) {
     throw jsonFailure(source, error);
   }
 }
 
-export function sides(side: Side, operand: Operand, guard: JsonbGuard): Sides {
+/** Copies each index after one read, so what `check` saw is what binds. A hole stays a hole. */
+function copyItems(value: readonly unknown[], check: (item: unknown) => void): unknown[] {
+  const copy: unknown[] = [];
+  copy.length = value.length;
+  // A subclass can override its own `forEach`.
+  Array.prototype.forEach.call(value, (item: unknown, index) => {
+    check(item);
+    copy[index] = item;
+  });
+  return copy;
+}
+
+/** Refuses a ref or an expression, which would bind as data, before a codec or the driver reads it. */
+function checkedOperand(side: Side, operand: Operand, guard: ValueGuard): Operand {
+  const { source, definition } = side;
+  const { kind, value } = operand;
+  if (isJsonType(elementSqlType(definition))) {
+    guardDocument(side, value, guard);
+    return operand;
+  }
+  const check = (item: unknown) => {
+    if (guard.holdsQuery(item)) throw notAValue(source);
+  };
+  const holdsItems = kind === "list" || (kind === "value" && definition.state.array);
+  if (holdsItems && Array.isArray(value)) return { kind, value: copyItems(value, check) };
+  check(value);
+  return operand;
+}
+
+export function sides(side: Side, operand: Operand, guard: ValueGuard): Sides {
   const {
     source: { table, key },
     definition,
   } = side;
   const { replacer } = guard;
-  const { kind, value } = operand;
-  guardOperand(side, value, guard);
+  const { kind, value } = checkedOperand(side, operand, guard);
+  if (kind === "pattern") return [side.sql(), fragment`${value}`];
   const column = () => comparedColumn(side, kind === "element");
   if (kind === "value") return [column(), valueParam(side.source, value, false, replacer)];
   // #752: unlike a whole array, a list or single element passes even a JS null through the codec.
