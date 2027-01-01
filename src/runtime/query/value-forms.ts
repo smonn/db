@@ -28,7 +28,7 @@ export type Side = ComparedColumn & { readonly sql: () => Fragment };
 type Sides = readonly [column: Fragment, operand: Fragment];
 type Operand =
   | { readonly kind: "list"; readonly value: readonly unknown[] }
-  | { readonly kind: "value" | "element"; readonly value: unknown };
+  | { readonly kind: "value" | "element" | "pattern"; readonly value: unknown };
 
 function missingFromDatabase(table: Table, column: string, what: string): Error {
   const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
@@ -178,16 +178,30 @@ export function assignedParam(table: Table, key: string, value: unknown): Fragme
 }
 
 export type ValueGuard = {
-  /** Checks an operand before a codec, which can copy a ref into plain data. */
-  readonly operand: (value: unknown) => void;
+  /** Whether a value, or an item of an array at any depth, is a ref or an expression. */
+  readonly holdsQuery: (value: unknown) => boolean;
+  /** Checks a JSONB operand before a codec, which can copy a ref into plain data. */
+  readonly document: (value: unknown) => void;
   /** Checks what `JSON.stringify` visits, including what `toJSON` and getters return. */
   readonly replacer: JsonReplacer;
 };
 
+function notAValue({ table, key }: Source): TypeError {
+  const where = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+  return new TypeError(
+    `Can't compare column ${quoteIdentifier(key)} of ${where} with a column or SQL expression as a value; compare a column directly, or use sql.expr`,
+  );
+}
+
+/** Refuses a ref or an expression, which would bind as data, before a codec or the driver reads it. */
 function guardOperand({ source, definition }: Side, value: unknown, guard: ValueGuard): void {
-  if (definition["~codec"] === undefined || !isJsonType(elementSqlType(definition))) return;
+  if (!isJsonType(elementSqlType(definition))) {
+    if (guard.holdsQuery(value)) throw notAValue(source);
+    return;
+  }
+  if (definition["~codec"] === undefined) return;
   try {
-    guard.operand(value);
+    guard.document(value);
   } catch (error) {
     throw jsonFailure(source, error);
   }
@@ -201,6 +215,7 @@ export function sides(side: Side, operand: Operand, guard: ValueGuard): Sides {
   const { replacer } = guard;
   const { kind, value } = operand;
   guardOperand(side, value, guard);
+  if (kind === "pattern") return [side.sql(), fragment`${value}`];
   const column = () => comparedColumn(side, kind === "element");
   if (kind === "value") return [column(), valueParam(side.source, value, false, replacer)];
   // #752: unlike a whole array, a list or single element passes even a JS null through the codec.

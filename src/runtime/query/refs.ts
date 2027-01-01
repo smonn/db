@@ -200,7 +200,7 @@ function refOf(source: ColumnSource, definition: Column): AnyRef {
       negated ? fragment`${left} <> all(${list})` : fragment`${left} = any(${list})`,
     );
   const pattern = (operator: Fragment, value: string) =>
-    predicate(() => fragment`${column()} ${operator} ${value}`);
+    bound({ kind: "pattern", value }, (left, right) => fragment`${left} ${operator} ${right}`);
   const ref: AnyRef = {
     name: source.key,
     eq: (value) => compare(fragment`=`, value),
