@@ -3,6 +3,9 @@ output:
   - summary
   - failure
 
+# Makes the hooks, which all worktrees share, run the current checkout's Lefthook (#1090).
+rc: ./.lefthookrc
+
 pre-commit:
   # Sequential: oxlint --fix and oxfmt both rewrite the same files.
   jobs:

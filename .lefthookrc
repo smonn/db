@@ -1,0 +1,2 @@
+# The shared hooks source this. With nothing printed, they search for Lefthook as they always did.
+LEFTHOOK_BIN="${LEFTHOOK_BIN:-$(node scripts/lefthook.ts 2>/dev/null)}"
