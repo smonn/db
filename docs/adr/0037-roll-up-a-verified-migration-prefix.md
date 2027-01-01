@@ -117,19 +117,9 @@ ADR-0030's diff path stays where it applies today: a recorded Current migration,
 - **Several baselines around hand-written files**: saves more when a seed comes early, but adds upgrade boundaries and data-dependent safety questions.
 - **Comparing catalogs with our own queries**: needs no extra tool, but can miss whatever the library doesn't model.
 
-## Rollout
-
-Published 0.6.0 [refused a prototype baseline](https://github.com/smonn/db/issues/110#issuecomment-8269021907), and refused original files against a Database started from one. It accepted the extra column. So the order matters:
-
-1. Ship a release that reads baselines, and upgrade every runner: app startup, deploy scripts, and CI.
-2. Bring every Database to at least the cutoff.
-3. Roll up, then deploy the baseline.
-4. For rollback, keep an app release that reads baselines and ships this one. An older release can't start against a Database created from it.
-
-Before the command ships, rerun that probe with the final encoding and the latest release, and benchmark the final code on representative histories, synthetic if need be.
-
 ## Consequences
 
+- Every runner must support baselines and every existing Database must reach the cutoff before deployment. Rollback requires a release that reads and ships the same baseline. [Version 0.6.0 rejected the prototype baseline](https://github.com/smonn/db/issues/110#issuecomment-8269021907) and the original files against a Database created from it.
 - The gain depends on where the first blocker sits. In a synthetic 120-file history with a cutoff of 100, median replay fell from 174.5 ms to 32.5 ms. With a seed at file 21 it fell only from 164.5 ms to 135.5 ms.
 - The starting SQL list leaves out foreign keys, indexes, and defaults, so many real histories may stop near their first file until it grows.
 - A developer whose Postgres runs only in Docker needs the Postgres client tools on the machine that rolls up.
