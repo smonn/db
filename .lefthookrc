@@ -1,0 +1,6 @@
+# The shared hooks source this, putting this checkout's Lefthook ahead of one on PATH (#1090).
+# pnpm links only the installed platform's folder, which holds just that binary.
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-darwin-arm64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-darwin-x64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-linux-arm64/bin:$PATH"
+PATH="$PWD/node_modules/.pnpm/node_modules/lefthook-linux-x64/bin:$PATH"
