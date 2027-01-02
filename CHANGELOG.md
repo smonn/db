@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.7.0](https://github.com/smonn/db/compare/v0.6.0...v0.7.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **queries:** reject named objects and tables as orderBy terms ([#1088](https://github.com/smonn/db/issues/1088))
+* **queries:** reject refs and expressions as filter values ([#1087](https://github.com/smonn/db/issues/1087))
+* **queries:** reject refs and expressions in JSONB predicate values ([#1085](https://github.com/smonn/db/issues/1085))
+* **queries:** reject incompatible and out-of-scope column operands ([#1081](https://github.com/smonn/db/issues/1081))
+* **queries:** type nullable comparisons and boolean operators ([#1079](https://github.com/smonn/db/issues/1079))
+* **driver:** require postgres.js 4.4 ([#1038](https://github.com/smonn/db/issues/1038))
+
+### Features
+
+* **definition:** support PostgreSQL json columns ([#1070](https://github.com/smonn/db/issues/1070)) ([d313592](https://github.com/smonn/db/commit/d313592486101a153aefb51556c99266d69536e8))
+* **diff:** return type refusals from diff ([#1055](https://github.com/smonn/db/issues/1055)) ([35b2564](https://github.com/smonn/db/commit/35b25646af8e771f288dd9ece23108d54f657ddd))
+* **queries:** export insert builder and SQL class types ([#1076](https://github.com/smonn/db/issues/1076)) ([ea66c58](https://github.com/smonn/db/commit/ea66c585606623a4062f023e4b75b20c85405c5b))
+* **runtime:** export migration errors from the package root ([#1080](https://github.com/smonn/db/issues/1080)) ([2eb4821](https://github.com/smonn/db/commit/2eb4821391c0bde5178aa495fa10e1696d23200a))
+
+
+### Bug Fixes
+
+* **cli:** name the file and line in definition load errors ([#1054](https://github.com/smonn/db/issues/1054)) ([17d3ce2](https://github.com/smonn/db/commit/17d3ce246b5cf9bac57d4662718a97020f9cb7bd))
+* **cli:** report missing Hazard kinds per statement ([#1067](https://github.com/smonn/db/issues/1067)) ([81a2025](https://github.com/smonn/db/commit/81a202563552390c9803caf5dcfd4b2b05cadc0a))
+* **definition:** clarify compile-time misuse errors ([#1073](https://github.com/smonn/db/issues/1073)) ([4f7af0c](https://github.com/smonn/db/commit/4f7af0cab58b89ac733979a0368d237b5aff9bf2))
+* **definition:** reject unknown table callback keys ([#1020](https://github.com/smonn/db/issues/1020)) ([34e0642](https://github.com/smonn/db/commit/34e06428c1bb53a387d1c5ec15d1d1e4ec3f1da5))
+* **diff:** classify default volatility by function OID ([#1065](https://github.com/smonn/db/issues/1065)) ([9cbfddc](https://github.com/smonn/db/commit/9cbfddc721923bc6987e719cc8e67131cfe661df))
+* **driver:** require postgres.js 4.4 ([#1038](https://github.com/smonn/db/issues/1038)) ([67f5837](https://github.com/smonn/db/commit/67f5837ce95330773f0d7e53533eb7a3536f2e06))
+* **generate:** check column survival during Dev replay ([#1035](https://github.com/smonn/db/issues/1035)) ([95db673](https://github.com/smonn/db/commit/95db67364d19f6241f4dfa1a1e883b25f566174c))
+* **generate:** check the Dev database again before generate wipes it ([#1051](https://github.com/smonn/db/issues/1051)) ([14c8d04](https://github.com/smonn/db/commit/14c8d0422af0748054658a9ca952871276200eef))
+* **generate:** explain how to recover from a new enum default ([#1063](https://github.com/smonn/db/issues/1063)) ([5480ca3](https://github.com/smonn/db/commit/5480ca305624604727e5f942fc38103efb2fde97))
+* **generate:** prove supported Dev replay updates ([#1036](https://github.com/smonn/db/issues/1036)) ([95db673](https://github.com/smonn/db/commit/95db67364d19f6241f4dfa1a1e883b25f566174c))
+* **generate:** report strict leftovers once ([#1077](https://github.com/smonn/db/issues/1077)) ([c0fc882](https://github.com/smonn/db/commit/c0fc8829f5fc03f2481b679764c692344c5c4f42))
+* **generate:** resolve replay scan renames per database ([#1034](https://github.com/smonn/db/issues/1034)) ([d1510d1](https://github.com/smonn/db/commit/d1510d1370e29dce4547dd9ac829696909ab9adf))
+* **generate:** scan a Dev diff under its declared renames ([#1052](https://github.com/smonn/db/issues/1052)) ([b53e9bd](https://github.com/smonn/db/commit/b53e9bdf4824f9e34cc5e8c90196f8f40312664f))
+* **generate:** start watch runs from what changed on disk ([#1045](https://github.com/smonn/db/issues/1045)) ([7dac413](https://github.com/smonn/db/commit/7dac413c5ee4215737f9de885e4aa45ef3d9ca2c))
+* **queries:** explain invalid builder arguments ([#1074](https://github.com/smonn/db/issues/1074)) ([322aaa5](https://github.com/smonn/db/commit/322aaa57d2bf471d226a48b1306a6c26aac988d7))
+* **queries:** name params in raw SQL array element errors ([#1069](https://github.com/smonn/db/issues/1069)) ([1948886](https://github.com/smonn/db/commit/1948886871239b889688ae88153b9810e441bd45))
+* **queries:** preserve negative zero in float parameters ([#1075](https://github.com/smonn/db/issues/1075)) ([30bd375](https://github.com/smonn/db/commit/30bd37507ad7833bb144a19d24d1c446ce350b3d))
+* **queries:** reject incompatible and out-of-scope column operands ([#1081](https://github.com/smonn/db/issues/1081)) ([f34669e](https://github.com/smonn/db/commit/f34669e96d3bb165a89ff09371d32e7f633cddb2))
+* **queries:** reject named objects and tables as orderBy terms ([#1088](https://github.com/smonn/db/issues/1088)) ([2c70ecd](https://github.com/smonn/db/commit/2c70ecd7b0f5c0493bc747af4a56a2884dd9a311))
+* **queries:** reject refs and expressions as filter values ([#1087](https://github.com/smonn/db/issues/1087)) ([8370f58](https://github.com/smonn/db/commit/8370f58457d8c310ffc54d75317685baca83b8d3))
+* **queries:** reject refs and expressions in JSONB predicate values ([#1085](https://github.com/smonn/db/issues/1085)) ([f647710](https://github.com/smonn/db/commit/f6477105dbca4ae986ba7fb4193ebcb6295db8b7))
+* **queries:** type nullable comparisons and boolean operators ([#1079](https://github.com/smonn/db/issues/1079)) ([24305e0](https://github.com/smonn/db/commit/24305e0fa9adf2ec1adbb571f20598c396b5ec00))
+* **query:** match elements in enum-domain arrays ([#1022](https://github.com/smonn/db/issues/1022)) ([5a13b5d](https://github.com/smonn/db/commit/5a13b5d673bef97e3bdc33c4fb2d91f77d305b71))
+
+
+### Performance Improvements
+
+* **diff:** compute the enum swaps once per diff ([#1053](https://github.com/smonn/db/issues/1053)) ([1c0d36a](https://github.com/smonn/db/commit/1c0d36a701621af8230a674e26c203936f7e8f2e))
+
 ## [0.6.0](https://github.com/smonn/db/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 
