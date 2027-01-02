@@ -132,7 +132,7 @@ export type Selected<S extends Selection> = {
 /** What `orderBy` takes: an ordering, or a bare column or Expr, which sorts ascending. */
 export type Orderable =
   | Ordering
-  | (SelectableColumn<unknown> & Partial<ColumnOperand<ComparableClass>>)
+  | (SelectableColumn<unknown> & RefBrand & ColumnOperand<ComparableClass>)
   | Expr;
 
 /** The column each ref reads, so a template, `select`, `orderBy`, and `eq` can tell a ref from a value. */
