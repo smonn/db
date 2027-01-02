@@ -1,14 +1,14 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Roll up a verified prefix of Committed migrations
 
 A roll-up replaces the longest safe prefix of the Committed migrations with one baseline file, so fresh databases, Shadow databases, and test runs stop replaying the whole history. The baseline keeps the sequence and Hash of the last file it replaces, lists every Hash it covers, and carries its own checksum, because verifying every existing Database is worth some extra metadata. It folds only SQL it recognizes and only when two clean replays match, since leaving a file alone costs speed while folding it wrongly loses data or a hand-written object.
 
-## Settled rules
+## Rules
 
-Once accepted, this supersedes [ADR-0008](0008-migration-file-format.md). ADR-0008's other rules carry over, and a history without a baseline keeps its format and hashes. The maintainer settled the rules in this section in the [design decision](https://github.com/smonn/db/issues/110#issuecomment-8258118716) and by approving the [pg_dump requirement](https://github.com/smonn/db/issues/110#issuecomment-8269082087).
+This decision supersedes [ADR-0008](0008-migration-file-format.md). ADR-0008's other rules carry over, and a history without a baseline keeps its format and hashes. The maintainer settled the rules in this section in the [design decision](https://github.com/smonn/db/issues/110#issuecomment-8258118716) and by approving the [pg_dump requirement](https://github.com/smonn/db/issues/110#issuecomment-8269082087).
 
 ### What rolls up
 
@@ -37,9 +37,7 @@ A fresh Database records one row for the baseline. Before running migration SQL,
 
 Above 100 active files, `generate` and `migrate` report the count and the known blocker, or suggest checking eligibility. Programmatic `migrate()` stays silent unless the caller opts in.
 
-## Proposed choices
-
-The maintainer hasn't approved these yet. Accepting this ADR accepts them.
+## Baseline format and command behavior
 
 ### Baseline encoding
 
@@ -102,8 +100,6 @@ Keep the base ref's baseline if it has one. Before removing the competing baseli
 The files it would replay are gone, and a diff isn't an equal substitute. Take a Dev database at 90, a baseline at 100, and a rename in 102 that the Definition doesn't declare. Replay keeps the column's data, while a diff drops the column and adds an empty one. A diff also records files whose seeds, backfills, and triggers never ran.
 
 ADR-0030's diff path stays where it applies today: a recorded Current migration, diverged or unfinished rows, or a `no-transaction` file to apply. It still loses data in those cases, prints its Hazards, and names the skipped files. It then records the baseline's row and the later files' rows.
-
-**For review:** the settled rule says to stop inside retired history and doesn't mention Dev databases. This proposal stops only the runs that would have replayed. A stricter reading also stops a Dev database with a recorded Current migration, which `generate` diffs today.
 
 ### Other commands
 
