@@ -22,3 +22,4 @@ Generate used to reset the Dev database whenever the Current migration or the Co
 - Generate prints one outcome line (`none`, `reset`, `replayed`, or `diffed`, with the files and any applied Hazards) and nothing on a run that changes neither `current.sql` nor the Dev database. Watch prints `ok no change` itself (ADR-0032).
 - `reset` is the only way to rebuild a Dev database that holds data, and ADR-0016's marker rule still applies to it.
 - `--json` reports the outcome as `devDatabase` (ADR-0033).
+- When replay would need files retired by a roll-up, [ADR-0037](0037-roll-up-a-verified-migration-prefix.md) requires `generate` to stop before running SQL. The diff path stays unchanged.

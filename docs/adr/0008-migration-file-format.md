@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0037
 ---
 
 # Migration file format, hash chain, and bookkeeping
